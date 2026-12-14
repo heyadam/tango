@@ -388,7 +388,11 @@ struct LayerRow: View {
                         Divider()
                     }
                     if layer.scene != nil {
-                        Button("Scene Pick", systemImage: "scope") { store.addTouchPatch("scenePick", for: layer.id) }
+                        ForEach(DocumentStore.scenePatchKinds, id: \.self) { kind in
+                            Button(store.registry.definition(kind)?.name ?? kind, systemImage: "scope") {
+                                store.addTouchPatch(kind, for: layer.id)
+                            }
+                        }
                     }
                     Button("Interaction", systemImage: "hand.tap") { store.addInteraction(for: layer.id) }
                     Divider()
@@ -471,7 +475,11 @@ struct LayerRow: View {
                         Divider()
                     }
                     if layer.scene != nil {
-                        Button("Scene Pick", systemImage: "scope") { store.addTouchPatch("scenePick", for: layer.id) }
+                        ForEach(DocumentStore.scenePatchKinds, id: \.self) { kind in
+                            Button(store.registry.definition(kind)?.name ?? kind, systemImage: "scope") {
+                                store.addTouchPatch(kind, for: layer.id)
+                            }
+                        }
                     }
                     Button("Interaction") { store.addInteraction(for: layer.id) }
                     Divider()

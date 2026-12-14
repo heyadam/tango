@@ -314,6 +314,8 @@ Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure th
 
 ### The examples
 
+Run `scripts/scene-studies.sh` to install optional developer fixtures under `.build/scene-studies/Examples/`.
+
 The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
 
 - [Afterlight](../Examples/Afterlight.tango) uses an animated water normal map, packed ARM, atmospheric perspective, glowing strips and 1,400 drifting sparks. The same easing curve moves the camera and offsets the ripples.
@@ -325,6 +327,23 @@ The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise
 - [Velocity](../Examples/Velocity.tango) changes camera angle when you tap the car. Speed drives an animated road, wheels and sparks in a looping chase shot. The landscape stays fixed. Lacquer changes the shared finish across the body panels.
 - [Sanctum](../Examples/Sanctum.tango) raises and rotates a nested mechanism when you tap its glowing center. A cutout dial lets touches pass through. Fire controls a shared emissive material.
 - `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, moving Automatic (1080×720), Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
+
+[Compare the Viewer renders before and after the lighting changes](https://github.com/heyadam/tango/blob/d661f796b353b131566c8ec5c46183394100425b/docs/assets/scene-lighting.jpg), including Cloudline at dawn, 10 seconds and 19 seconds. The captures use synchronous 2× rendering. The five-sample refinement runs in live previews only.
+
+Six more offline studies (spec 6.4–6.5, 7.2, 7.11 and 8) have commented graphs. Open a package directly and select Stage to inspect its objects. Each package keeps its Blender meshes in `assets/` as OBJ files. The scene sets their materials and reuses meshes for repeated parts such as keycaps, bumpers and trees.
+
+| Document | Try it | Follow in the graph |
+| --- | --- | --- |
+| [Product Studio](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/ProductStudio.tango) | Drag the camera, pinch to zoom and tap for mint enamel | Pan and Pinch into Orbit Camera, then the finish and key light. A textured face and coated lens reflect Softbox panels |
+| [Interactive Globe](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/InteractiveGlobe.tango) | Tap an orange pin, then turn the globe | Scene Pick and Sample & Hold remember the city. Project to Screen pins labels. Atlas.png is derived from Flight Tracker’s Natural Earth map |
+| [Mechanical Keyboard](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MechanicalKeyboard.tango) | Hold a key, then tap it for a click | Each key has a pick filter and spring for the dished cap and mark. A normal map adds grain to the keys |
+| [Marble Playground](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MarblePlayground.tango) | Tilt to steer or tap to drop again | Eight colliders feed a spherical body. Impacts trigger haptics |
+| [Mountain Drive](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MountainDrive.tango) | Tap to drive, then tap to rewind | Path 3D moves the van. Camera Follow eases the shot past eroded sandstone and spruces under Alpenglow |
+| [Exploded View](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/ExplodedView.tango) | Tap to open the speaker | One easing curve separates the parts and a projected label follows the driver |
+
+[Cloudline](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/Cloudline.tango) is a standalone alpine weather study (spec 6.4–6.5, 7.2 and 8). Leave **Now** selected for about 18 seconds to see the morning inversion burn off. The sun climbs, the temperature rises and humidity falls as the glacier emerges. Tap **Now** to replay or choose another hour for showers or moonlight. Alpine forecast uses sample data and integrates wind speed so switching hours preserves cloud motion.
+
+The Sky shader draws cirrus above the Massif texture and samples Inversion at six depths, with nearer billows traveling faster. The view eases into the pass as the deck lifts. Gaps in the moving layer cast shadows across the snow and reveal shafts of light that weaken as the mist clears. Both textures are generated interpretations of Chamonix. The `clearing` input opens gaps according to local moisture and exposure to sunlight. Eight 3D cloud volumes thin at different rates, leaving mist on the valley floor after the higher wisps disappear. Four travel across the valley and wrap offscreen, while the others roll along its edges.
 
 The bundled gallery includes the following scenes (spec 7.11 and 8).
 
