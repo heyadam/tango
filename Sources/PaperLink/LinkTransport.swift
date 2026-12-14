@@ -53,9 +53,9 @@ struct LinkReadBuffer {
         storage.append(data)
     }
 
-    mutating func next() -> LinkFrame.Parsed {
+    mutating func next(largestPayload: Int = LinkFrame.largestPayload) -> LinkFrame.Parsed {
         guard offset < storage.count else { return .incomplete }
-        let parsed = LinkFrame.parse(storage[offset...])
+        let parsed = LinkFrame.parse(storage[offset...], largestPayload: largestPayload)
         if case let .frame(_, length) = parsed {
             offset += length
         }
@@ -95,6 +95,10 @@ public final class LinkConnection {
     private var isReading = false
     /// How long to allow a transient `.waiting` state before closing the connection.
     var waitingTimeout: TimeInterval = 5
+    /// The largest payload taken from the other side: a frame that announces more closes
+    /// the connection before any of it is kept. The Mac, which a phone sends no files,
+    /// sets it to the largest picture a phone may send.
+    public var largestPayload = LinkFrame.largestPayload
     public private(set) var state = State.connecting
     public var onState: ((State) -> Void)?
     public var onFrame: ((LinkFrame) -> Void)?
@@ -213,7 +217,7 @@ public final class LinkConnection {
                 if let data { self.buffer.append(data) }
                 defer { self.buffer.compact() }
                 while true {
-                    switch self.buffer.next() {
+                    switch self.buffer.next(largestPayload: self.largestPayload) {
                     case .incomplete:
                         if isComplete || error != nil { return self.finish(error?.localizedDescription) }
                         return self.read()

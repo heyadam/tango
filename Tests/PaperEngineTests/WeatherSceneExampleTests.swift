@@ -47,6 +47,21 @@ import PaperFixtures
         #expect(runtime.resolved.find(example.sky)?.shader != nil)
     }
 
+    @Test func stormLightsTheAirAroundTheFlash() {
+        let (example, runtime) = start()
+        func spill() -> Double { object("Flash", runtime, example).number("intensity") }
+        #expect(spill() == 0)
+        tap(runtime, middle(of: example.tabs[1], runtime))
+        var peak = spill()
+        for _ in 0..<30 {
+            runtime.tick(dt: frame)
+            peak = max(peak, spill())
+        }
+        #expect(peak > 0)
+        runtime.advance(seconds: 1)
+        #expect(spill() == 0)
+    }
+
     @Test func eachTabBringsItsWeather() {
         for (index, mode) in W.modes.enumerated().reversed() {
             let (example, runtime) = start()

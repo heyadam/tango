@@ -20,6 +20,45 @@ import PaperModel
         editor.update(graph: store.levelGraph, selection: store.selectedNodes, reveal: store.revealNode)
     }
 
+    @Test func goToBroadcastFindsTheNearestMatchingSourceAlongTheOpenPath() throws {
+        let receiver = PatchNode(kind: "receive", inputs: ["name": .text("Accent")], valueType: .text)
+        let wrongType = PatchNode(kind: "broadcast", position: Point2(x: 400, y: 0),
+                                  inputs: ["name": .text("Accent")], valueType: .number)
+        let nearest = PatchNode(kind: "broadcast", inputs: ["name": .text("Accent")], valueType: .text)
+        let root = PatchNode(kind: "broadcast", inputs: ["name": .text("Accent")], valueType: .text)
+        let inner = ComponentDefinition(name: "Inner", root: Layer(kind: .view),
+                                        graph: Graph(nodes: [receiver, wrongType]))
+        let outer = ComponentDefinition(name: "Outer", root: Layer(kind: .view, children: [inner.instance()]),
+                                        graph: Graph(nodes: [nearest]))
+        var document = PaperModel.Document(screen: Layer(kind: .screen, children: [outer.instance()]),
+                                           graph: Graph(nodes: [root]))
+        document.components = [inner, outer]
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        let editor = PatchEditorView(store: store)
+        editor.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
+        let path = [outer.id, inner.id]
+
+        func goToBroadcast() throws {
+            update(editor, store)
+            let frame = try #require(editor.layoutFrame(of: receiver.id))
+            let menu = try #require(editor.contextMenu(at: CGPoint(x: frame.midX, y: frame.minY + 10)))
+            let action = try #require(menu.items.first { $0.title == "Go to Broadcast" })
+            _ = action.target?.perform(action.action)
+        }
+
+        store.showScope(path)
+        try goToBroadcast()
+        #expect(store.scopePath == [outer.id])
+        #expect(store.selectedNodes == [nearest.id])
+        store.deleteSelectedPatches()
+
+        store.showScope(path)
+        #expect(store.selectedNodes == [receiver.id])
+        try goToBroadcast()
+        #expect(store.scopePath.isEmpty)
+        #expect(store.selectedNodes == [root.id])
+    }
+
     @Test func centersOnceAndRestoresBothGraphs() throws {
         let store = DocumentStore()
         let parent = store.addView(.view)

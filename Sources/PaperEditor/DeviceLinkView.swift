@@ -14,8 +14,11 @@ struct DeviceLinkBridge: View {
     @Bindable var link: DeviceLink
     /// The window's Viewer, which turns its 3D iPhone as the phone is tilted.
     var session: ViewerSession?
-    /// For a document not saved yet: one id while its window is open.
-    @State private var untitled = UUID().uuidString
+    /// The window's chats, which a phone that designs is shown and asks.
+    var chats: AssistantChats?
+    /// For a document not saved yet: one id while its window is open. The window's own,
+    /// so it can say which prototype a phone's new one is.
+    let untitled: String
 
     /// The same for a file every time it is opened, so a phone keeps one copy of it.
     private var prototype: String {
@@ -62,11 +65,20 @@ struct DeviceLinkBridge: View {
             // In a view of its own: read here, the tilt would rebuild `trigger`, and compare
             // the document, thirty times a second.
             .background(PhoneTiltFollower(link: link, session: session, prototype: prototype))
+            .background {
+                if let chats { PhoneDesignFollower(link: link, store: store, chats: chats, prototype: prototype) }
+            }
             .onChange(of: prototype, initial: true) { old, new in
                 if old != new {
+                    link.playPhotoSheet(for: old, with: nil)
                     link.releaseInput(for: old)
                     link.playInput(for: old, with: nil)
                 }
+                store.sendPhotoSheet = { [weak link] event in link?.mirrorPhotoSheet(event, prototype: new) }
+                store.sendPhotoSelection = { [weak link] request, names, host in
+                    link?.sendPhotoSelection(request, names: names, prototype: new, host: host)
+                }
+                link.playPhotoSheet(for: new, host: { [weak session] in session?.controller?.photoSelectionHost }) { [weak session] event in session?.controller?.receivePhotoSheet(event) }
                 link.playInput(for: new) { [weak session] event, screen in
                     session?.controller?.playPhoneInput(event, onScreenOf: screen)
                 }
@@ -76,6 +88,9 @@ struct DeviceLinkBridge: View {
                 link.releaseInput(for: prototype)
                 link.playInput(for: prototype, with: nil)
                 link.withdraw(prototype: prototype)
+                link.playPhotoSheet(for: prototype, with: nil)
+                store.sendPhotoSelection = nil
+                store.sendPhotoSheet = nil
             }
     }
 }
@@ -94,6 +109,57 @@ private struct PhoneTiltFollower: View {
                     DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
                 })
             }
+    }
+}
+
+/// Shows paired phones this window's chat and does what they ask of it, while Design from
+/// iPhone is on, a phone that can design is connected and this is the window being sent.
+/// In a view of its own, as the tilt is: none of this is the prototype's to compare.
+private struct PhoneDesignFollower: View {
+    let link: DeviceLink
+    let store: DocumentStore
+    let chats: AssistantChats
+    let prototype: String
+    @State private var relay: PhoneDesignRelay?
+
+    private struct Trigger: Equatable {
+        var isOn: Bool
+        var prototype: String
+    }
+
+    private var trigger: Trigger {
+        Trigger(
+            isOn: link.isEnabled && link.allowsDesign && link.phones.contains(where: \.designs)
+                && OpenDocuments.shared.front?.store === store,
+            prototype: prototype
+        )
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: trigger, initial: true) { old, new in
+                if !new.isOn || old.prototype != new.prototype { stop(old.prototype) }
+                if new.isOn { start(new.prototype) }
+            }
+            .onDisappear { stop(prototype) }
+    }
+
+    private func start(_ prototype: String) {
+        guard relay == nil else { return }
+        let made = PhoneDesignRelay(chats: chats, prototype: prototype) { [weak link] in link?.publish(chat: $0) }
+        relay = made
+        link.design(for: prototype) { [weak made] request, picture, phone in
+            guard let made else { return "That prototype is no longer open on the Mac." }
+            return made.handle(request, picture: picture, from: phone)
+        }
+        made.start()
+    }
+
+    private func stop(_ prototype: String) {
+        guard let relay else { return }
+        relay.stop()
+        self.relay = nil
+        link.design(for: prototype, with: nil)
     }
 }
 
@@ -149,6 +215,11 @@ struct DeviceLinkPanel: View {
                         }
                     }
                 }
+                Divider()
+                Toggle("Design from iPhone", isOn: $link.allowsDesign)
+                    .toggleStyle(.switch)
+                Text("Experimental. A paired iPhone can ask the assistant to change the prototype in the front window, or to start a new one. It uses the assistant as you do on this Mac, with your account.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
                 if let key = link.key, let code = Self.code(for: key.text) {
                     HStack(alignment: .top, spacing: 12) {

@@ -250,7 +250,7 @@ public struct GestureArena: Sendable {
                 // A far move over a tiny step is faster than a Double holds.
                 let raw = (touch.current - touch.previous) * (1 / dt)
                 let blended = touch.velocity * 0.5 + raw * 0.5
-                touch.velocity = Point2(x: blended.x.clampedFinite, y: blended.y.clampedFinite)
+                touch.velocity = finite(blended)
             }
             touch.previous = touch.current
             let held = touch.isTracked && !touch.wasTaken && touch.travelled <= GestureMetrics.tapSlop
@@ -293,7 +293,7 @@ public struct GestureArena: Sendable {
             case .pan where recognizer.state == .active:
                 let speeds = recognizer.touches.compactMap { touches[$0]?.velocity }
                 if !speeds.isEmpty {
-                    recognizer.reading.velocity = speeds.reduce(.zero, +) * (1 / Double(speeds.count))
+                    recognizer.reading.velocity = average(speeds)
                 }
             case .pinch where recognizer.state == .active, .rotation where recognizer.state == .active:
                 if dt > 0 {
@@ -406,7 +406,7 @@ public struct GestureArena: Sendable {
     public mutating func move(id: Int, to point: Point2) {
         guard var touch = touches[id], touch.isDown else { return }
         touch.current = point
-        touch.travelled = max(touch.travelled, (point - touch.start).length)
+        touch.travelled = max(touch.travelled, (point - touch.start).length.clampedFinite)
         touches[id] = touch
         moved.insert(id)
     }
@@ -430,7 +430,7 @@ public struct GestureArena: Sendable {
             case .touch:
                 guard recognizer.state == .active, let id = recognizer.touches.first, ids.contains(id),
                       let touch = touches[id] else { continue }
-                recognizer.reading.translation = touch.current - touch.start
+                recognizer.reading.translation = finite(touch.current - touch.start)
                 recognizer.reading.position = touch.current
             case .tap:
                 if recognizer.state == .possible, leftSlop { recognizer.state = .failed }
@@ -442,7 +442,7 @@ public struct GestureArena: Sendable {
             case let .pan(direction, least, most):
                 let center = middle(of: recognizer)
                 if recognizer.state == .active {
-                    recognizer.reading.translation = recognizer.carried + (center - recognizer.base)
+                    recognizer.reading.translation = finite(recognizer.carried + (center - recognizer.base))
                     recognizer.reading.position = center
                 } else if recognizer.state == .possible {
                     let count = recognizer.touches.count
@@ -455,9 +455,9 @@ public struct GestureArena: Sendable {
                         break
                     }
                     // Measured from where it left the slop, so nothing jumps.
-                    recognizer.base = recognizer.origin + travel * (GestureMetrics.tapSlop / travel.length)
+                    recognizer.base = slopBoundary(from: recognizer.origin, travel: travel)
                     recognizer.carried = .zero
-                    recognizer.reading.translation = center - recognizer.base
+                    recognizer.reading.translation = finite(center - recognizer.base)
                     recognizer.reading.position = center
                     recognizer.reading.velocity = .zero
                     recognizers[key] = recognizer
@@ -493,7 +493,7 @@ public struct GestureArena: Sendable {
             case .scroll:
                 guard let id = recognizer.touches.first, ids.contains(id), let touch = touches[id] else { continue }
                 if recognizer.state == .active {
-                    recognizer.reading.translation = touch.current - recognizer.base
+                    recognizer.reading.translation = finite(touch.current - recognizer.base)
                     recognizer.reading.position = touch.current
                 } else if recognizer.state == .possible, leftSlop {
                     // Settled here, at the innermost scroll view's turn: what is inside it
@@ -512,7 +512,7 @@ public struct GestureArena: Sendable {
         settle()
         guard var touch = touches[id], touch.isDown else { return nil }
         touch.current = point
-        touch.travelled = max(touch.travelled, (point - touch.start).length)
+        touch.travelled = max(touch.travelled, (point - touch.start).length.clampedFinite)
         touch.isDown = false
         touches[id] = touch
 
@@ -524,7 +524,7 @@ public struct GestureArena: Sendable {
                 guard recognizer.touches.first == id, recognizer.state == .active else { break }
                 recognizer.state = .ended
                 recognizer.reading.isActive = false
-                recognizer.reading.translation = point - touch.start
+                recognizer.reading.translation = finite(point - touch.start)
                 recognizer.reading.position = point
                 if touch.isTap {
                     recognizer.reading.tapped = true
@@ -570,7 +570,7 @@ public struct GestureArena: Sendable {
                 if recognizer.state == .active {
                     // Where it lifted is the last place it went.
                     let center = middle(of: recognizer)
-                    recognizer.reading.translation = recognizer.carried + (center - recognizer.base)
+                    recognizer.reading.translation = finite(recognizer.carried + (center - recognizer.base))
                     recognizer.reading.position = center
                     if left.count < max(least, 1) {
                         finish(&recognizer)
@@ -613,7 +613,7 @@ public struct GestureArena: Sendable {
             case .scroll:
                 guard recognizer.touches.first == id else { break }
                 if recognizer.state == .active {
-                    recognizer.reading.translation = point - recognizer.base
+                    recognizer.reading.translation = finite(point - recognizer.base)
                     finish(&recognizer)
                 } else if recognizer.state == .possible {
                     recognizer.state = .failed
@@ -757,9 +757,23 @@ public struct GestureArena: Sendable {
     private func middle(of recognizer: Recognizer) -> Point2 { middle(of: recognizer.touches) }
 
     private func middle(of ids: [Int]) -> Point2 {
-        let points = ids.compactMap { touches[$0]?.current }
+        average(ids.compactMap { touches[$0]?.current })
+    }
+
+    private func finite(_ point: Point2) -> Point2 {
+        Point2(x: point.x.clampedFinite, y: point.y.clampedFinite)
+    }
+
+    private func average(_ points: [Point2]) -> Point2 {
         guard !points.isEmpty else { return .zero }
-        return points.reduce(.zero, +) * (1 / Double(points.count))
+        let weight = 1 / Double(points.count)
+        return finite(points.reduce(.zero) { $0 + $1 * weight })
+    }
+
+    private func slopBoundary(from origin: Point2, travel: Point2) -> Point2 {
+        let length = travel.length
+        guard length.isFinite else { return origin }
+        return finite(origin + travel * (GestureMetrics.tapSlop / max(length, GestureMetrics.tapSlop)))
     }
 
     /// How far apart a recognizer's two fingers are, and the angle from the first to the second.
@@ -894,7 +908,7 @@ public struct GestureArena: Sendable {
         let travel = touch.current - touch.start
         let sideways = abs(travel.x) > abs(travel.y)
         let along = waiting.filter { isHorizontal($0) == sideways }
-        let distance = sideways ? travel.x : travel.y
+        let distance = (sideways ? travel.x : travel.y).clampedFinite
         let chosen: Key
         if let able = along.first(where: { canScroll($0.owner, distance) }) ?? along.first {
             chosen = able
@@ -916,9 +930,10 @@ public struct GestureArena: Sendable {
             chosen = waiting[0]
         }
         for key in waiting where key != chosen { recognizers[key]?.state = .failed }
-        recognizers[chosen]?.base = touch.start + travel * (GestureMetrics.tapSlop / max(travel.length, GestureMetrics.tapSlop))
+        let base = slopBoundary(from: touch.start, travel: travel)
+        recognizers[chosen]?.base = base
         if begin(chosen), var scroll = recognizers[chosen] {
-            scroll.reading.translation = touch.current - scroll.base
+            scroll.reading.translation = finite(touch.current - scroll.base)
             scroll.reading.position = touch.current
             recognizers[chosen] = scroll
         }

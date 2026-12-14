@@ -210,9 +210,15 @@ public enum PolyHaven {
         for (id, value) in object {
             guard isSlug(id), let item = value as? [String: Any] else { continue }
             var slim: [String: Any] = [:]
-            for key in ["name", "authors", "categories", "tags", "download_count"] { slim[key] = item[key] }
+            slim["name"] = item["name"] as? String
+            slim["categories"] = item["categories"] as? [String]
+            slim["tags"] = item["tags"] as? [String]
+            // The patch reads the author names (the keys). Keep their roles when supplied as text.
+            slim["authors"] = (item["authors"] as? [String: Any])?.mapValues { $0 as? String ?? "" }
+            slim["download_count"] = (item["download_count"] as? NSNumber)?.doubleValue.clampedFinite
             kept[id] = slim
         }
+        guard JSONSerialization.isValidJSONObject(kept) else { return nil }
         return try? JSONSerialization.data(withJSONObject: kept, options: [.sortedKeys])
     }
 
@@ -240,7 +246,7 @@ public enum PolyHaven {
                 id: id, name: item["name"] as? String ?? id, authors: authors,
                 categories: (item["categories"] as? [String] ?? []).map { $0.lowercased() },
                 tags: (item["tags"] as? [String] ?? []).map { $0.lowercased() },
-                downloads: (item["download_count"] as? NSNumber)?.doubleValue ?? 0
+                downloads: (item["download_count"] as? NSNumber)?.doubleValue.clampedFinite ?? 0
             )
         }
         return found.sorted { $0.downloads != $1.downloads ? $0.downloads > $1.downloads : $0.id < $1.id }

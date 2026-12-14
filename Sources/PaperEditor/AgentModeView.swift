@@ -107,6 +107,7 @@ struct AgentChatSurface: View {
     @State private var isDropTarget = false
     @State private var pasteMonitor: Any?
     @State private var home = WindowFinder.Found()
+    @State private var suppressFocusOnChatSwitch = false
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObserveInjection private var inject
@@ -147,8 +148,17 @@ struct AgentChatSurface: View {
                     draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
                     typing: $typing,
                     isDropTarget: isDropTarget,
-                    changeModel: { chats.setModel($0) },
-                    changeAgents: { chats.setAgents($0) },
+                    changeModel: {
+                        let previous = chats.currentID
+                        chats.setModel($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                    },
+                    changeAgents: {
+                        let previous = chats.currentID
+                        chats.setAgents($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                    },
+                    onNewChat: { chats.newChat() },
                     prominent: true,
                     onEscape: {
                         if store.agentPane != nil {
@@ -191,7 +201,13 @@ struct AgentChatSurface: View {
             store.pastesPicturesIntoChat = nil
         }
         .onChange(of: store.assistantFocusRequest) { typing = true }
-        .onChange(of: chats.currentID) { typing = true }
+        .onChange(of: chats.currentID) {
+            if suppressFocusOnChatSwitch {
+                suppressFocusOnChatSwitch = false
+            } else {
+                typing = true
+            }
+        }
         .enableInjection()
     }
 
@@ -791,7 +807,11 @@ private struct AgentToolChip: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
         .help(helpText)
         .popover(isPresented: $showsPopover, arrowEdge: .bottom) {
-            if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
+            if let clip = entry.clip {
+                AssistantClipPlayer(clip: clip)
+                    .frame(width: 400)
+                    .padding()
+            } else if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label("Prototype Snapshot", systemImage: "eye")
@@ -834,6 +854,7 @@ private struct AgentToolChip: View {
 
     private var helpText: String {
         if isProblem { return "Click to read the full issue" }
+        if entry.clip != nil { return "Click to play the recording" }
         if hasPicture {
             return isEditSummonable
                 ? "Click to inspect what the agent saw and what it changed"

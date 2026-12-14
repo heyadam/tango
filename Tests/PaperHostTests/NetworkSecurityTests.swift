@@ -99,6 +99,41 @@ private nonisolated final class MockURLProtocol: URLProtocol, @unchecked Sendabl
         #expect(PrototypeNetwork.guarded(URLRequest(url: remote)).value(forHTTPHeaderField: "Origin") == nil)
     }
 
+    @Test func prototypeHTTPAndWebSocketRequestsDropInvalidHeaderNames() throws {
+        let headers = [
+            "Authorization": "Bearer t", "X-Valid_1": "kept",
+            "Origin ": "dropped", "Cookie ": "dropped", "X-Foo: bar": "dropped",
+            "X-Name\n": "dropped", "": "dropped", "Sécurity": "dropped",
+        ]
+        let url = try #require(URL(string: "https://example.com/live"))
+        let http = PrototypeNetwork.urlRequest(for: NetworkRequest(url: url.absoluteString, headers: headers), url: url)
+        let socket = try #require(PrototypeSockets.handshake(for: "wss://example.com/live", headers: headers))
+        for request in [http, socket] {
+            let fields = try #require(request.allHTTPHeaderFields)
+            #expect(Set(fields.keys.map { $0.lowercased() }) == ["authorization", "x-valid_1"])
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+            #expect(request.value(forHTTPHeaderField: "X-Valid_1") == "kept")
+        }
+    }
+
+    @Test(arguments: [
+        ("get", "GET"), ("  pOsT\t", "POST"), ("PUT", "PUT"), ("PATCH", "PATCH"),
+        ("DELETE", "DELETE"), (" head ", "HEAD"), ("options", "OPTIONS"),
+        ("TRACE", "GET"), ("POST\n", "GET"), ("PO\r\nST", "GET"),
+    ]) func prototypeNetworkNormalizesMethodsBeforeAttachingABody(method: String, expected: String) throws {
+        let url = try #require(URL(string: "https://example.com/live"))
+        let body = "{}"
+        let request = PrototypeNetwork.urlRequest(for: NetworkRequest(url: url.absoluteString, method: method, body: body), url: url)
+        #expect(request.httpMethod == expected)
+        if expected == "GET" || expected == "HEAD" {
+            #expect(request.httpBody == nil)
+            #expect(request.value(forHTTPHeaderField: "Content-Type") == nil)
+        } else {
+            #expect(request.httpBody == Data(body.utf8))
+            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        }
+    }
+
     /// A WebSocket's handshake goes by a Network Request's rules: only ws and wss with a
     /// host, no headers that belong to the connection, and `Origin: null` to the agent port.
     @Test func aWebSocketHandshakeGoesByTheNetworkRules() throws {

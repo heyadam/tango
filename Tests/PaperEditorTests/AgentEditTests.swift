@@ -358,6 +358,33 @@ import PaperRender
         }
     }
 
+    /// The layout the reference teaches follows the screen: built at one size, the content
+    /// fills another, the list takes what is left and the button stays pinned to the bottom.
+    @Test func theLayoutExampleFollowsTheScreensSize() throws {
+        let operations = try #require(try JSONSerialization.jsonObject(with: Data(AssistantPrompt.layoutExample.utf8)) as? [[String: Any]])
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        let result = edit(store, operations)
+        #expect(result.errors == [], "\(result.errors)")
+        for size in [Size2(width: 402, height: 874), Size2(width: 700, height: 500)] {
+            var document = store.runtimeDocument
+            document.screen.set(.size, .size(size))
+            let runtime = Runtime(document: document, registry: store.runtimeRegistry)
+            runtime.advance(seconds: 0.1)
+            func frame(_ name: String) throws -> CGRect {
+                let id = try #require(store.document.screen.flattened.first { $0.name == name }).id
+                return try #require(runtime.resolved.find(id)).frame
+            }
+            let content = try frame("Content")
+            #expect(content.width == CGFloat(size.width) && content.height == CGFloat(size.height), "\(size)")
+            let messages = try frame("Messages")
+            #expect(messages.width == CGFloat(size.width) - 40, "\(size)")
+            #expect(messages.height > 0 && messages.height < CGFloat(size.height) - 128, "\(size)")
+            let compose = try frame("Compose")
+            #expect(abs(compose.midX - CGFloat(size.width) / 2) < 0.5, "\(size)")
+            #expect(abs(compose.maxY - (CGFloat(size.height) - 32)) < 0.5, "\(size)")
+        }
+    }
+
     /// The batches the reference shows an agent are run as written, so they cannot go stale.
     @Test func theReferenceExamplesBuildAViewWithAPublishedPort() throws {
         func operations(_ text: String) throws -> [[String: Any]] {

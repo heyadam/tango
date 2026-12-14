@@ -42,7 +42,10 @@ public struct LinkFrame: Equatable, Sendable {
 
     /// Nothing is copied until the whole frame is here, so a large file arriving in many
     /// pieces costs a look at two lengths each time, not a copy of what has arrived.
-    public static func parse(_ buffer: Data) -> Parsed {
+    ///
+    /// `largestPayload` is the most this side takes with any message it expects: a frame
+    /// that announces more is refused at its lengths, before its payload is buffered.
+    public static func parse(_ buffer: Data, largestPayload: Int = LinkFrame.largestPayload) -> Parsed {
         let count = buffer.count
         // Not yet a whole start: it is a frame so far only if it begins as one does.
         guard buffer.prefix(4).elementsEqual(magic.prefix(min(count, 4))) else { return .invalid }

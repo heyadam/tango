@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in tango does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Search the open and closed issues first, in case it is already reported.
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 27.1
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: tango version
+      description: The About item in the app menu, or the commit if you built it.
+      placeholder: 0.4, or a commit such as db4b747
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The steps that cause it.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: Document or papertool command
+      description: The smallest `.tango` document that shows it, zipped (a `.tango` document is a package), or a `papertool` command that does.
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or recording
+      description: For anything visual. Drag the file here.
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash report
+      description: For a crash, the report from Console. Paste it, or attach it as a .txt file.

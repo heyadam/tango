@@ -30,6 +30,38 @@ import Testing
         return try #require(find(document), "\(text.prefix(600))")
     }
 
+    @Test func duplicateAndScatterKeepIndependentPortsAndAssets() throws {
+        let store = DocumentStore()
+        let id = store.addView(.scene)
+        let plane = try #require(store.addSceneObject(.plane, named: "Hill", to: id))
+        func set(_ key: String, _ value: Value) {
+            store.setSceneInput(SceneUse.Key(object: plane, input: key), of: id, to: value)
+        }
+        set("heightMap", .text("Peak.png"))
+        set("scaleX", .number(22))
+        set("scaleY", .number(3))
+        set("relief", .number(2))
+        set("texture", .text("Rock.jpg"))
+        let clone = try #require(store.duplicateSceneObject(plane, in: id))
+        let emitter = try #require(store.scatterSceneObject(on: plane, in: id))
+        set("scaleX", .number(10))
+        let layer = try #require(store.document.layer(id))
+        let scene = try #require(layer.scene)
+        #expect(scene.object(clone)?.name == "Hill 2")
+        #expect(scene.object(clone)?.number("scaleX") == 22)
+        let copies = try #require(scene.object(emitter))
+        #expect(copies.value("placement") == .text("Surface"))
+        #expect(copies.number("spreadX") == 22 && copies.number("relief") == 6)
+        #expect(SceneSections.matching(scene.objects, filter: "PARTICLES") == [copies])
+        let names: Set<String> = ["Peak.png", "Rock.jpg"]
+        #expect(DocumentFragment.assetNames(in: [layer], among: names) == names)
+        let pasted = DocumentFragment.renaming(layer, ["Peak.png": "Peak 2.png"])
+        #expect(pasted.scene?.object(emitter)?.value("heightMap") == .text("Peak 2.png"))
+        #expect(scene.object(emitter)?.value("heightMap") == .text("Peak.png"))
+        let node = try #require(store.viewNode(for: id))
+        #expect(store.registry.ports(for: node).input("scene.\(emitter).scatterMask")?.type == .text)
+    }
+
     @Test func aSceneIsEditedThroughTheStoreAndEveryStepUndoes() throws {
         let store = DocumentStore()
         let undo = UndoManager()
@@ -161,6 +193,24 @@ import Testing
         #expect(store.document.layer(id)?.scene?.number("cameraYaw") == 40)
     }
 
+    @Test func sceneReferencesResolveAfterInsertionAndSurviveRenames() throws {
+        let store = DocumentStore()
+        let result = edit(store, [["op": "add_view", "kind": "scene", "name": "Room", "objects": [
+            ["name": "Knob", "shape": "sphere", "material": "Brass", "parent": "Door"],
+            ["name": "Brass", "shape": "material", "metalness": 0.91],
+            ["name": "Door", "shape": "group"],
+        ]]])
+        #expect(result.errors.isEmpty)
+        let layer = try #require(store.document.screen.children.first)
+        let door = try #require(layer.scene?.object(named: "Door"))
+        store.renameSceneObject(door.id, to: "Panel", in: layer.id)
+        let scene = try #require(store.document.layer(layer.id)?.scene)
+        #expect(scene.object(named: "Knob")?.parentID == door.id)
+        #expect(scene.applyingMaterials().object(named: "Knob")?.number("metalness") == 0.91)
+        let invalid = edit(store, [["op": "set_scene", "view": "Room", "objects": [["name": "Panel", "parent": "Panel"]]]])
+        #expect(!invalid.errors.isEmpty)
+    }
+
     @Test func anAgentBuildsAndChangesAScene() throws {
         let store = DocumentStore()
         let made = edit(store, [
@@ -200,6 +250,27 @@ import Testing
         #expect((told["objects"] as? [[String: Any]])?.map { $0["name"] as? String } == ["Ball", "Ring"])
         #expect((told["inputs"] as? [String: Any])?["environment"] as? String == "Night")
         #expect((read["in"] as? [String])?.contains("Ball Rotation Y: number") == true)
+    }
+
+    @Test func anAgentRenamesASceneObjectByItsID() throws {
+        let store = DocumentStore()
+        let made = edit(store, [["op": "add_view", "kind": "scene", "name": "Stage", "ref": "stage", "objects": [
+            ["name": "Ball", "shape": "sphere"], ["name": "Cube", "shape": "box"],
+        ]]])
+        #expect(made.errors == [], "\(made.errors)")
+        let stage = try #require(store.document.screen.flattened.first { $0.name == "Stage" })
+        let told = try #require((try described(store, "Stage")["scene"] as? [String: Any])?["objects"] as? [[String: Any]])
+        let id = try #require(told.first { $0["name"] as? String == "Ball" }?["id"] as? String)
+
+        let renamed = edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": id, "name": "Planet", "roughness": 0.2]]]])
+        #expect(renamed.errors == [], "\(renamed.errors)")
+        let scene = try #require(store.document.layer(stage.id)?.scene)
+        #expect(scene.objects.map(\.name) == ["Planet", "Cube"])
+        #expect(scene.object(id)?.number("roughness") == 0.2)
+
+        #expect(edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": id, "name": "Cube"]]]]).errors.count == 1)
+        #expect(edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": "nope", "name": "Ghost"]]]]).errors.count == 1)
+        #expect(store.document.layer(stage.id)?.scene?.objects.map(\.name) == ["Planet", "Cube"])
     }
 
     @Test func anAgentReachesGlowSizeClearnessSoftnessAndEmitters() throws {

@@ -37,6 +37,7 @@ public final class AssistantSession: Identifiable {
         public var symbol = "wand.and.stars"
         /// What the assistant saw, when the action was a look at the prototype.
         public var picture: Data?
+        var clip: AssistantClip?
         /// What an `edit_document` step changed, for Agent mode's interactive tool chips.
         public var editSummary: EditSummary?
         public var changes: Changes?
@@ -94,6 +95,16 @@ public final class AssistantSession: Identifiable {
             default: rawValue.capitalized
             }
         }
+
+        /// Compact label for the composer trigger pill and popover segmented strip.
+        public var shortTitle: String {
+            switch self {
+            case .standard: "Auto"
+            case .medium: "Med"
+            case .xhigh: "XHigh"
+            default: rawValue.capitalized
+            }
+        }
     }
 
     public let id = UUID()
@@ -125,6 +136,7 @@ public final class AssistantSession: Identifiable {
             // refused): agents it left working have nobody to report to, so they stop, and
             // nothing they made is handed over or answered into a later conversation.
             answersEnded &+= 1
+            cancelRecording()
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
             onIdle?()
@@ -217,6 +229,13 @@ public final class AssistantSession: Identifiable {
     public private(set) var attaching = 0
     /// Something the composer should say, such as a file that could not be read.
     public var composerNotice: String?
+    /// Current context window occupancy for this conversation, reported by the transport or
+    /// estimated after a turn when a provider/local server omits token usage.
+    public private(set) var contextUsage: ContextUsage?
+    /// Whether the designer dismissed the high-context warning banner for this chat.
+    public var dismissedContextWarning = false
+    /// Character length of the system prompt sent when this chat connected, for fallback estimation.
+    @ObservationIgnored private var connectedSystemPromptLength = 0
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
         didSet { if model != oldValue, !followingSettings { newChat() } }
@@ -279,6 +298,7 @@ public final class AssistantSession: Identifiable {
         switch model.provider {
         case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
         case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
+        case .openCode: return "OpenCode Go has no fast mode here, so it answers at its usual speed."
         case .local: return nil
         case .claude, .openAI: break
         }
@@ -840,20 +860,64 @@ public final class AssistantSession: Identifiable {
         if isWorking, status != Self.stopping, status != Self.redirecting { status = "Working…" }
     }
 
+    @ObservationIgnored private var recording: Task<Void, Never>?
+
+    private func cancelRecording() {
+        recording?.cancel()
+        recording = nil
+    }
+
+    private func record(_ input: [String: Any], call: String) {
+        guard recording == nil else {
+            answer(call, AssistantToolResult(text: "Wait for the current recording.", isError: true, summary: "Already recording"), symbol: "video")
+            return
+        }
+        let reviewing = input["review"] != nil
+        status = reviewing ? "Reviewing recording…" : "Recording prototype…"
+        let latest = entries.last { $0.clip != nil }?.clip
+        let plan = withOwnRefs { Result { () throws -> AssistantRecording? in
+            if reviewing { return nil }
+            return try AssistantRecording(store: store, input: input)
+        } }
+        recording = Task { [weak self] in
+            do {
+                let result: AssistantToolResult
+                let clip: AssistantClip?
+                if let capture = try plan.get() {
+                    (result, clip) = try await capture.run()
+                } else if let latest {
+                    result = try await latest.review(input)
+                    clip = nil
+                } else {
+                    throw AssistantToolbox.Problem("Record the prototype first. This chat has no recording to review.")
+                }
+                guard let self, !Task.isCancelled else { return }
+                // Bound disk use. Older actions still have their last frame.
+                if clip != nil {
+                    let older = entries.indices.filter { entries[$0].clip != nil }.dropLast(2)
+                    for index in older { entries[index].clip = nil }
+                }
+                recording = nil
+                answer(call, result, symbol: "video", picture: result.images.last, clip: clip)
+                onProgress?()
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                recording = nil
+                let reason = (error as? AssistantToolbox.Problem)?.message ?? error.localizedDescription
+                answer(call, AssistantToolResult(text: reason, isError: true, summary: "Could not record · \(reason)"), symbol: "video")
+            }
+        }
+    }
+
     /// Answers a call the line is waiting on.
-    private func answer(_ call: String, _ result: AssistantToolResult) {
+    private func answer(_ call: String, _ result: AssistantToolResult, symbol: String = "person.2",
+                        picture: Data? = nil, clip: AssistantClip? = nil) {
         if !result.isError || entries.last?.text != result.summary {
-            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
+            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: symbol,
+                                 picture: picture, clip: clip))
         }
         let text = withAppliedNote(result.text, isWorking ? takeAppliedNote() : nil)
-        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": result.isError]
-        if !result.images.isEmpty {
-            answer["images"] = result.images.map { $0.base64EncodedString() }
-            answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
-        }
-        transport?.send(answer)
-        timing.enter(.waiting, at: now())
-        if isWorking { status = "Working…" }
+        sendResult(call, text, isError: result.isError, images: result.images)
     }
 
     /// The agent the lead or the person means by an id such as `agent-2`.
@@ -870,9 +934,16 @@ public final class AssistantSession: Identifiable {
     /// `store.assistantReferences`, which is then emptied). While an answer is in progress
     /// the message waits its turn. Returns once it is on its way; the answer arrives later.
     public func send(_ text: String, references: [AssistantReference]? = nil) async {
+        if enqueue(text, references: references) { await sendNext() }
+    }
+
+    /// The part of `send` that waits for nothing: the message is in `queued` (or has
+    /// answered the open question) when this returns. True when `sendNext` is to follow.
+    /// For a caller that counts what waits, which `send` would only tell once it had begun.
+    func enqueue(_ text: String, references: [AssistantReference]? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         // A question is waiting: what is typed is the answer to it, not a new message. What
         // was attached goes with the answer, and is used up by it as by a message.
         if let question = openQuestion {
@@ -885,7 +956,7 @@ public final class AssistantSession: Identifiable {
             } else {
                 reply(question.id, trimmed, attached: with)
             }
-            return
+            return false
         }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
@@ -895,7 +966,7 @@ public final class AssistantSession: Identifiable {
         ))
         variations = 0
         holdsQueue = false
-        await sendNext()
+        return true
     }
 
     /// Mid-flight steering: interrupts the current answer (keeping live edits built so far)
@@ -1024,6 +1095,7 @@ public final class AssistantSession: Identifiable {
 
     /// Stops the answer in progress.
     public func stop() {
+        cancelRecording()
         stops &+= 1
         endThought()
         dismissQuestion()
@@ -1102,6 +1174,7 @@ public final class AssistantSession: Identifiable {
     /// Stops the line to the model and nothing else: no batch is settled and no undo step
     /// ends. For letting a chat go when `close` was not called first.
     func stopLine() {
+        cancelRecording()
         for team in teams { team.close() }
         starting?.cancel()
         starting = nil
@@ -1157,6 +1230,9 @@ public final class AssistantSession: Identifiable {
         status = ""
         answeringModel = nil
         fastState = nil
+        contextUsage = nil
+        dismissedContextWarning = false
+        connectedSystemPromptLength = 0
         turnBefore = nil
         turnSteps = 0
         lastAssistantDocument = nil
@@ -1280,6 +1356,7 @@ public final class AssistantSession: Identifiable {
         }
         let leads = agents
         let prompt = systemPrompt(agents: leads)
+        connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -1372,7 +1449,11 @@ public final class AssistantSession: Identifiable {
             // A line that sends calls whole, with no start, ends the thought here.
             endThought()
             let input = message["input"] as? [String: Any] ?? [:]
-            timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
+            timing.enter(["view_prototype", "interact_prototype", "record_prototype"].contains(name) ? .looking : .applying, at: now())
+            if name == "record_prototype" {
+                record(input, call: id)
+                return
+            }
             // A question is answered when the person has answered it.
             if name == QuestionTool.name {
                 ask(input, call: id)
@@ -1448,6 +1529,17 @@ public final class AssistantSession: Identifiable {
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":
             fastState = FastState(isOn: message["state"] as? String == "on", reason: message["reason"] as? String)
+        case "usage":
+            let openRouter = AssistantSettings.openRouterModels(defaults)
+            if let parsed = AssistantContextWindow.parse(
+                message,
+                model: model,
+                answeringModel: answeringModel,
+                previousLimit: contextUsage?.limit,
+                openRouterModels: openRouter
+            ) {
+                contextUsage = parsed
+            }
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":
@@ -1456,6 +1548,20 @@ public final class AssistantSession: Identifiable {
             isWorking = false
             finishedAnswers += 1
             status = ""
+            // When the transport did not report exact token usage (for example a local server),
+            // compute a clearly labeled fallback estimate so the context ring remains informative.
+            if contextUsage == nil || contextUsage?.isEstimated == true {
+                let estimated = AssistantContextWindow.estimate(
+                    systemPromptLength: connectedSystemPromptLength,
+                    entries: entries
+                )
+                let limit = AssistantContextWindow.limit(
+                    for: model,
+                    answeringModel: answeringModel,
+                    openRouterModels: AssistantSettings.openRouterModels(defaults)
+                )
+                contextUsage = ContextUsage(used: estimated, limit: limit, isEstimated: true)
+            }
             if let before = turnBefore, before != store.fullDocument {
                 let summary = editSummary(from: before)
                 entries.append(Entry(
@@ -1590,12 +1696,13 @@ public final class AssistantSession: Identifiable {
     }
 
     /// Whether what went wrong is the model's provider refusing who is asking: signed out
-    /// (Claude Code, Codex or Antigravity), or a key it does not take (`authentication_error`,
-    /// `invalid x-api-key`, a 401). A program that is not installed is not: signing in cannot
-    /// help that.
+    /// (Claude Code, Codex, Antigravity or OpenCode), or a key it does not take
+    /// (`authentication_error`, `invalid x-api-key`, a 401). A program that is not installed
+    /// is not, nor an OpenCode account without Go: signing in cannot help those.
     static func isSignInProblem(_ problem: String) -> Bool {
         let lowered = problem.lowercased()
         if lowered.contains("was not found on this mac") { return false }
+        if lowered.contains("no opencode go subscription") { return false }
         let phrases = [
             "auth login", "/login", "authenticate", "authentication_error", "authentication required",
             "invalid api key", "invalid x-api-key", "not logged in", "not signed in on this mac", "unauthorized",
@@ -1624,6 +1731,7 @@ public final class AssistantSession: Identifiable {
         switch provider {
         case .openAI: "Sign In to Codex…"
         case .gemini: "Sign In to Antigravity…"
+        case .openCode: "Sign In to OpenCode…"
         default: "Sign In to Claude…"
         }
     }
@@ -1648,10 +1756,10 @@ public final class AssistantSession: Identifiable {
         } else if signedOut, onAccount {
             Entry(kind: .signIn, text: Self.signedOutText(for: model.provider))
         } else {
-            // OpenAI's and Gemini's keys refused say so already (`AIService.problem`).
+            // A refused key already names itself.
             Entry(kind: .problem, text: problem)
         }
-        // The first problem is what the answer ended on; the line's exit after it adds nothing.
+        // The first problem is the one the answer ended on.
         if turnMark != nil, turnProblem == nil { turnProblem = shown.text }
         entries.append(shown)
         if signedOut, model.provider == .claude, !onAccount {
@@ -1665,93 +1773,5 @@ public final class AssistantSession: Identifiable {
             isWorking = false
             status = ""
         }
-    }
-
-    // MARK: Signing in
-
-    /// How the program a provider answers through is signed in to from Terminal: the
-    /// program's name, the arguments that sign in, and what to run by hand when it is not
-    /// installed.
-    static func signInCommand(for provider: AssistantProvider) -> (program: String, arguments: [String], byHand: String) {
-        switch provider {
-        case .openAI:
-            ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
-        case .gemini:
-            ("agy", ["acp", "--login"], "Install Antigravity's command line program, then run `agy acp --login` in Terminal and sign in with your Google account.")
-        default:
-            ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
-        }
-    }
-
-    /// What to run in Terminal to see what a provider's program says of its sign-in, when
-    /// Tango could not tell.
-    static func statusCommand(for provider: AssistantProvider) -> String {
-        switch provider {
-        case .openAI: "codex login status"
-        case .gemini: "agy usage --json"
-        default: "claude auth status"
-        }
-    }
-
-    /// Opens Terminal on the sign-in of the program the model's provider answers through
-    /// (Claude Code, Codex or Antigravity), which finishes in the browser.
-    public func signIn() {
-        let provider = model.provider
-        let byHand = Self.signInCommand(for: provider).byHand
-        Task {
-            guard let launch = await Self.signInLaunch(for: provider) else {
-                entries.append(Entry(kind: .problem, text: byHand))
-                return
-            }
-            do {
-                try Self.openSignIn(launch)
-            } catch {
-                entries.append(Entry(kind: .problem, text: byHand))
-                return
-            }
-            // The next message starts fresh, so it picks up the new login.
-            let kept = entries, waiting = queued
-            newChat()
-            queued = waiting
-            entries = kept + [Entry(kind: .notice, text: "Finish signing in in Terminal and your browser, then send your message again.")]
-        }
-    }
-
-    /// What Terminal runs to sign a provider's program in, found as Settings' check finds it:
-    /// Claude Code the agent's SDK installed or the person did (`WelcomeAIStatus.findClaude`),
-    /// and Codex or `agy` on the PATH or where their installers put them. Nil when the
-    /// program is not on this Mac. Settings' Sign In button runs the same.
-    static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
-        let command = signInCommand(for: provider)
-        let found = provider == .openAI || provider == .gemini
-            ? await ProcessTransport.findProgram(command.program)
-            : await WelcomeAIStatus.findClaude()
-        guard let program = found else { return nil }
-        // Installed with npm, the program is a script Node runs, and a Terminal script may
-        // not have the PATH the person's shell sets up: it is started with the one found.
-        let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
-        return (
-            URL(fileURLWithPath: "/usr/bin/env"),
-            ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
-            "Sign In to \(provider == .claude ? "Claude" : provider.accountProgram ?? provider.name).command"
-        )
-    }
-
-    /// Writes the sign-in into a Terminal script in the app's Assistant folder and opens it.
-    static func openSignIn(_ launch: (program: URL, arguments: [String], script: String)) throws {
-        let text = ProcessTransport.signInScript(program: launch.program, arguments: launch.arguments)
-        let script = try writeSignInScript(text, named: launch.script, in: ProcessTransport.directory)
-        NSWorkspace.shared.open(script)
-    }
-
-    /// Writes a Terminal script named `name` into `directory`, made first if need be (only
-    /// Claude's sidecar install makes the app's Assistant folder, so a Mac that has used only
-    /// Codex or Antigravity has none), and makes it runnable.
-    static func writeSignInScript(_ text: String, named name: String, in directory: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let script = directory.appendingPathComponent(name)
-        try text.write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        return script
     }
 }

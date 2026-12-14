@@ -264,7 +264,7 @@ extension DocumentStore {
             assistantReferences.append(ref)
         }
         isPickingViewerView = false
-        if viewMode == .agent {
+        if viewMode == .agent || (showsSidebar && sidebarMode == .assistant) {
             requestAssistantFocus()
         } else {
             showsQuickPrompt = true
@@ -551,13 +551,14 @@ extension DocumentStore {
     /// The ports a patch is drawn with. A view's patch has an input for every property;
     /// it shows the chosen and the cabled ones, and all of a component's own ports.
     public func visiblePorts(for node: PatchNode) -> NodePorts {
-        let all = registry.ports(for: node)
-        guard node.kind == PatchKind.view, let layer = node.layerID.flatMap({ document.layer($0) }) else { return all }
+        guard node.kind == PatchKind.view, let layer = node.layerID.flatMap({ document.layer($0) }) else {
+            return registry.ports(for: node)
+        }
+        let all = registry.ports(for: node, sceneInputs: shownScenePorts(of: layer, on: node))
         var inputs = shownInputs(of: layer, on: node).compactMap { all.input($0.id) }
         // A scene has an input for everything about every object in it: like the view's own
         // inputs they show when chosen or cabled.
-        let scene = shownScenePorts(of: layer, on: node)
-        inputs += all.inputs.filter { ViewInput(id: $0.id) == nil && (SceneUse.key(port: $0.id) == nil || scene.contains($0.id)) }
+        inputs += all.inputs.filter { ViewInput(id: $0.id) == nil }
         // Offset, velocity and dragging are a scroll view's; a component shows its own outputs.
         // The frame outputs show when chosen or cabled, like inputs. What is published from
         // inside always shows.
@@ -930,7 +931,8 @@ extension DocumentStore {
     }
 
     /// Patch kinds that attach to a layer and report touches on it.
-    public static let touchPatchKinds = [
+    static let scenePatchKinds = ["scenePick", "sceneObject", "project3D", "unproject3D", "surfaceSample", "drag3D"]
+    public static let touchPatchKinds = scenePatchKinds + [
         PatchKind.interaction, "scroll", "layerSize", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
@@ -939,6 +941,7 @@ extension DocumentStore {
     /// Whether a patch that attaches to views can attach to this one: Text Input reads a
     /// text field, Video Time a video, and Navigate shows a screen.
     public static func fits(_ patchKind: String, _ layer: Layer) -> Bool {
+        if scenePatchKinds.contains(patchKind) { return layer.scene != nil }
         if patchKind == PatchKind.navigate { return layer.isPage }
         return viewKind(for: patchKind).map { $0 == layer.kind } ?? true
     }
@@ -1169,13 +1172,26 @@ extension DocumentStore {
 
     /// The Broadcast patch a Receive patch listens to, if there is one.
     public func broadcaster(for receiver: PatchNode) -> PatchNode? {
+        broadcastSource(for: receiver)?.node
+    }
+
+    func broadcastSource(for receiver: PatchNode) -> (node: PatchNode, path: [ComponentID])? {
         guard receiver.kind == "receive" else { return nil }
         let name = receiver.inputs["name"]?.textValue ?? "Variable"
         let type = registry.valueType(for: receiver)
-        return document.graph.nodes.first {
-            $0.kind == "broadcast" && ($0.inputs["name"]?.textValue ?? "Variable") == name
-                && registry.valueType(for: $0) == type
+        func match(_ graph: Graph) -> PatchNode? {
+            graph.nodes.first {
+                $0.kind == "broadcast" && ($0.inputs["name"]?.textValue ?? "Variable") == name
+                    && registry.valueType(for: $0) == type
+            }
         }
+        var path = scopePath
+        while let id = path.popLast() {
+            if let graph = fullDocument.component(id)?.graph, let node = match(graph) {
+                return (node, path + [id])
+            }
+        }
+        return match(fullDocument.graph).map { ($0, []) }
     }
 
     // MARK: Inspecting a patch
@@ -1639,13 +1655,22 @@ extension DocumentStore {
             return seen
         }
         inner.formUnion(reachable(from: inner, downstream: true).intersection(reachable(from: inner, downstream: false)))
+        // Published ports keep their inner patches with a moved view.
+        let namedVariables = ["broadcast", "receive"]
+        for view in graph.nodes where view.layerID.map(movedLayers.contains) == true {
+            for port in view.published ?? [] {
+                if let patch = graph.node(port.inner.node), !namedVariables.contains(patch.kind) {
+                    inner.insert(patch.id)
+                }
+            }
+        }
         var grew = true
         while grew {
             grew = false
             // A Broadcast or Receive talks to its other half by name, not by cable. Inside
             // the component the name would be private to it, so they stay outside.
             for node in graph.nodes
-            where !inner.contains(node.id) && node.layerID == nil && !["broadcast", "receive"].contains(node.kind) {
+            where !inner.contains(node.id) && node.layerID == nil && !namedVariables.contains(node.kind) {
                 let neighbors = graph.connections.compactMap { connection -> NodeID? in
                     if connection.from.node == node.id { return connection.to.node }
                     if connection.to.node == node.id { return connection.from.node }
@@ -1843,17 +1868,93 @@ extension DocumentStore {
     /// Adds a shape to a scene, or a model read from one of the document's assets.
     @discardableResult
     public func addSceneObject(_ shape: SceneObject.Shape, model: String? = nil, named name: String? = nil, to id: LayerID) -> String? {
-        guard let scene = document.layer(id)?.scene else { return nil }
         let base = name ?? (shape == .model ? (model.map { ($0 as NSString).deletingPathExtension } ?? "Model") : shape.displayName)
+        return insertSceneObject(SceneObject(name: base, shape: shape, model: model), in: id, action: "Add \(shape.displayName)")
+    }
+
+    /// Copies stored material and placement. A new ID keeps the original cables on their object.
+    @discardableResult
+    func duplicateSceneObject(_ source: String, in id: LayerID) -> String? {
+        guard let scene = document.layer(id)?.scene, var copy = scene.object(source) else { return nil }
+        if copy.shape == .group {
+            return duplicateSceneObjects([source], in: id).first
+        }
+        copy.id = SceneObject.newID()
+        return insertSceneObject(copy, in: id, action: "Duplicate Object")
+    }
+
+    /// Seed an ordinary emitter from a plane. Bake its stored scale into the field extent
+    /// so the size of each copy is still in scene units.
+    @discardableResult
+    func scatterSceneObject(on source: String, in id: LayerID) -> String? {
+        guard let plane = document.layer(id)?.scene?.object(source), plane.shape == .plane else { return nil }
+        var values = plane.values.filter { ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "heightMap"].contains($0.key) }
+        let size = SceneMath.size(of: plane)
+        values["spreadX"] = .number(Double(size.x))
+        values["spreadZ"] = .number(Double(size.z))
+        values["relief"] = .number((plane.number("relief") * Double(size.y)).clampedFinite(-1e4...1e4))
+        values["placement"] = .text("Surface")
+        values["particle"] = .text("Box")
+        values["size"] = .number(Double(min(size.x, size.z)) * 0.025)
+        let copies = SceneObject(name: "\(plane.name) Scatter", shape: .particles, parentID: plane.parentID, values: values)
+        return insertSceneObject(copies, in: id, action: "Scatter on Plane")
+    }
+
+    private func insertSceneObject(_ source: SceneObject, in id: LayerID, action: String) -> String? {
+        guard let scene = document.layer(id)?.scene else { return nil }
+        let base = source.name
         var unique = base
         var index = 2
         while scene.objects.contains(where: { $0.name == unique }) {
             unique = "\(base) \(index)"
             index += 1
         }
-        let object = SceneObject(name: unique, shape: shape, model: model)
-        setScene(of: id, named: "Add \(shape.displayName)") { $0.objects.append(object) }
+        var object = source
+        object.name = unique
+        setScene(of: id, named: action) { $0.objects.append(object) }
         return object.id
+    }
+
+    /// The preset uses the immutable ID so a rename does not break the interaction.
+    @discardableResult
+    func addScenePick(_ source: String, in id: LayerID) -> NodeID? {
+        addScenePatch("scenePick", targeting: source, in: id)
+    }
+
+    @discardableResult
+    func addScenePatch(_ kind: String, targeting source: String, in id: LayerID) -> NodeID? {
+        guard Self.scenePatchKinds.contains(kind), kind != "unproject3D",
+              let item = document.layer(id)?.scene?.object(source), item.shape != .material,
+              let definition = registry.definition(kind) else { return nil }
+        if kind == "scenePick" || kind == "drag3D" {
+            guard item.shape == .group || SceneObject.inputs(for: item.shape).contains(where: { $0.id == "pickable" }) else { return nil }
+        }
+        if kind == "surfaceSample", item.shape != .plane && item.shape != .ocean { return nil }
+        let title = kind == "scenePick" ? "Pick" : definition.name
+        let node = PatchNode(kind: kind, position: PatchGrid.snap(freePatchPosition()),
+                             name: "\(title) \(item.name)", inputs: ["target": .text(item.id)], layerID: id)
+        apply("Add \(definition.name)") { $0.graph.add(node) }
+        revealInGraph(node.id)
+        return node.id
+    }
+
+    /// Move the stored finish to an editable shared resource. Cables remain
+    /// on the original object's ports as individual overrides.
+    @discardableResult
+    func extractMaterial(from source: String, in id: LayerID) -> String? {
+        guard let scene = document.layer(id)?.scene, let object = scene.object(source),
+              object.takesMaterial, object.materialID == nil else { return nil }
+        let base = object.name + " Finish"
+        var name = base, index = 2
+        while scene.objects.contains(where: { $0.name == name }) { name = "\(base) \(index)"; index += 1 }
+        let finish = SceneObject(name: name, shape: .material, values: object.values.filter { SceneObject.materialKeys.contains($0.key) })
+        setScene(of: id, named: "Make Shared Material") { scene in
+            guard let i = scene.objects.firstIndex(where: { $0.id == source }) else { return }
+            scene.objects[i].materialID = finish.id
+            for key in finish.values.keys { scene.objects[i].values[key] = nil }
+            scene.objects.append(finish)
+        }
+        return finish.id
     }
 
     public func removeSceneObject(_ object: String, from id: LayerID) {
