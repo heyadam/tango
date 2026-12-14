@@ -100,12 +100,12 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
   - a `scale`, with `scaleX`/`scaleY`/`scaleZ` that follow it until stored (`SceneObject.follows`; `SceneMath.size(of:)`). Normals go through the inverse transpose, so a squashed shape is lit as its shape is;
   - `color`, `metalness`, `roughness` and `visible`;
   - the material inputs described below (emission, opacity and transmission, softness, texture).
-- **The scene's own inputs**: `cameraOrthographic`, `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, Softbox, Alpenglow or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `exposure`, `rayTracing`, `rayQuality`, `bloom`, `bloomThreshold`, `toneMap`, `saturation`, `contrast`, `vignette`, `contactShade`, `bounceLight`, `edgeSmoothing` and `refineStill`.
+- **The scene's own inputs**: `cameraOrthographic`, `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, Softbox, Alpenglow or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `weatherTime`, `rain`, `snow`, `windX`, `windZ`, `wetness`, `snowCover`, `mistHeight`, `mistDensity`, `temporal`, `exposure`, `rayTracing`, `rayQuality`, `bloom`, `bloomThreshold`, `toneMap`, `saturation`, `contrast`, `vignette`, `contactShade`, `bounceLight`, `edgeSmoothing` and `refineStill`.
 - y is up; the camera circles its target (the origin by default); the field of view is across the view's shorter side (`SceneMath`, pure and tested: `screenPoint` says where a point of the scene lands).
 - **Inputs are ports on the view's patch**, ids `scene.<input>` and `scene.<object id>.<input>` (`SceneUse.portID`, `SceneUse.key(port:)`).
   - An object's id is short, never changes and names its ports, so a rename keeps cables; the port's name is "<Object> Rotation Y".
   - `normalize` mirrors the objects (`SceneEntry` with id, name and shape, rebuilt on open for older files) onto `PatchNode.scene`, which is how `PatchRegistry.ports(for:)` (`scenePorts`) knows them without the layer; `settlePublished` drops a cable whose object is gone.
-  - Object ports depend on the shape. They **show only when chosen or cabled** (`store.shownScenePorts`, `setScenePort`; `ViewType.scene.preset` starts with Camera Yaw and Pitch). Runtime compilation requests connected scene ports in declaration order. The editor requests visible ones. A value-only change to a root scene can reuse the compiled graph when the object entries, expansion and all other document data match. Geometry preparation also survives a camera-only edit.
+  - Object ports depend on the shape. They **show only when chosen or cabled** (`store.shownScenePorts`, `setScenePort`; `ViewType.scene.preset` starts with Camera Yaw and Pitch). Runtime compilation requests connected scene ports in declaration order. The editor requests visible ones. A value-only change to a root scene can reuse the compiled graph when the object entries, expansion and all other document data match. Camera-only edits reuse the prepared draw list. For partial edits, a single surface without light spill can reuse its uniforms if the object, fitted transform and model and map revision still match.
 - **At run time** cabled `scene.` ports go to `ResolvedLayer.scene`, which is simply the `SceneUse` with what cables bring written over it (`setSceneInputs`). A scene has no clock: it asks for no frame, and `SceneSurface` draws again only when the scene, the size, the scale or a model's file changed. As with a shader's inputs, a loop into one does not repeat the view.
 
 ### Groups, materials and picking
@@ -115,7 +115,7 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - **Group** is a pivot with local position, rotation, uniform scale and visibility. Set **Parent** on any spatial object. The stored transform becomes local to that group. Groups can nest. A hidden or zero-scale group hides its branch. Removing a group releases direct children to the root with their local values unchanged. Duplicate Object on a group copies its subtree with fresh IDs and keeps links to shared materials. Cables stay on the original objects.
 - **Material** stores a shared surface finish, including texture maps and UV controls, for primitives, models and particles. Choose **Make Shared Material** to move an object's stored finish to a new material, or add one directly. Assign it using **Material** on another object. Local stored values and cables take precedence. Reset a single override from the row menu or use **Reset Material Overrides** to clear stored overrides together. Cables remain. Removing a material clears its references.
 - Group and material nodes use ordinary scene input ports. Both are invisible. The document stores optional scene-local `parentID` and `materialID` references. Normalization drops invalid links and breaks cycles. `SceneUse.applyingMaterials()` merges sparse values after cables arrive. `SceneSpace` computes inherited visibility and world matrices, including for local lights, emitters and water. Light range stays in world units.
-- **Scene Pick** casts from the rendered camera through the touch, filters the closest hit by Target and reports the hit position in world units. Turn off **Pickable** on decorative objects to pass touches through them. The editor can still select these objects. Primitives and loaded models use triangles. File meshes have bounds per block of 32 triangles, evaluated at the same animated pose as rendering. Models with no file assigned pass touches through. Live hosts skip models still loading and refresh hover under a stationary pointer when geometry arrives. A host without file information uses a unit box for a named model. Water and displaced planes use flat footprints. Texture alpha is ignored. Light sources, clouds and particles are skipped.
+- **Scene Pick** casts from the rendered camera through the touch, filters the closest hit by Target and reports the hit position in world units. Turn off **Pickable** on decorative objects to pass touches through them. The editor can still select these objects. Primitives and loaded models use triangles. File meshes have bounds per block of 32 triangles, evaluated at the same animated pose as rendering. Models with no file assigned pass touches through. Live hosts skip models still loading and refresh hover under a stationary pointer when geometry arrives. A host without file information uses a unit box for a named model. Water and displaced planes use flat footprints. Displaced spheres and imported models use the undisplaced mesh for picking. Texture alpha is ignored. Light sources, clouds and particles are skipped.
 - In `set_scene` use `shape: "group"` or `shape: "material"`. Set `parent` and `material` by name or ID, including objects defined later in the same operation. An empty string unlinks a reference. Send null for an input to drop its stored override.
 
 ### Drawing
@@ -141,6 +141,18 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - `fogDensity` sets exponential extinction per scene unit past `fogStart` (try 0.1 starting at 3). Light tends toward `fogColor` before exposure. Fog respects coverage, leaves the backdrop and clear areas alone and includes extra distance traveled by reflections and refractions. Clouds use their entry distance.
 - `lightSoftness` controls the angular spread of shadow rays. Zero gives hard shadows. The default is 0.045. Without rays this has no effect.
 
+### Weather and temporal previews
+
+Select a Scene view, open **Weather** and set Rain or Snow to 0.6. Cable a Time patch to **Weather Time** for motion. The input is in seconds, so you can scrub or freeze the entire effect with the same graph. No weather input starts an internal clock. These controls extend the scene and patch model in spec 6.4–6.5, 7.2, 7.8 and 8.
+
+- Rain and Snow range from 0 to 1. They scale the number of streaks and flakes in a 22-unit cube around the camera. A single depth-tested draw handles up to 24,000 drops and 16,000 flakes. With both amounts zero the draw is skipped. Wind X and Wind Z are velocities in world units per second.
+- Wetness and Snow Cover also range from 0 to 1. They affect upward-facing surfaces independently of precipitation. Leave Wetness high as Rain falls to zero for reflective pavement after a shower. The wet film responds to wind and rain impacts. Snow Cover lightens and roughens surfaces. These are material effects without collision or accumulation simulation.
+- Mist Height sets the bank’s world Y coordinate. Mist Density controls extinction per unit below its wind-driven boundary. It shades scene geometry using Fog Color, alongside the existing distance fog.
+
+Under **Rendering → Temporal Preview**, Off is the default. MetalFX AA uses native resolution, MetalFX Upscale renders at two thirds of each dimension and MetalFX Performance renders at half. These modes apply to moving live previews with Backdrop enabled. At rest, the renderer releases temporal history and can run Refine Still. Synchronous captures, transparent scenes, unsupported devices, the iOS simulator and output dimensions outside 64–4096 pixels use the ordinary four-sample path.
+
+Each eligible view owns its scaler in `SceneTemporal.swift`. Eight subpixel offsets vary the projection. The motion pass reprojects resolved depth through the previous camera and uses differences in radiance to reduce history on changing pixels. This approximates motion on independently animated objects, so fast silhouettes can leave trails. A change of size or mode replaces the scaler. Model or environment changes reset history. MetalFX resolves HDR color before bloom and tone mapping. `WeatherPreviewTests` exercises the three modes, fallback, motion, clock freezing and surface changes.
+
 ### The scene's Metal shaders
 
 - **They are `.metal` files, compiled when Tango is built** (`Sources/PaperRender/Shaders/`):
@@ -148,7 +160,8 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
   - `SceneLights.h` supplies local lights, mapped directional shadows and shaft integration. `SceneCutout.metal` compiles the alpha-test variant separately so ordinary surfaces keep early depth rejection.
   - `SceneTraced.metal`: `#define TANGO_TRACED 1` and `#include "Scene.metal"`, which adds only `scene_fragment_traced`. The other entry points are behind `#if !TANGO_TRACED`, so each is in the library once.
   - `Ocean.metal` draws the displaced grid and spray. It shares the scene uniforms, surroundings and fog in `SceneLighting.h` with the main scene shaders.
-  - `ScenePost.metal`: depth of field, bloom and toning.
+  - `SceneWeather.metal` draws rain and snow. The surface response lives in `Scene.metal` and the low mist in `SceneLighting.h`.
+  - `ScenePost.metal` handles reprojection, depth of field, bloom and toning.
 - `swift build`/`swift test` and Xcode (both apps, through the package) compile a target's `.metal` files into its `default.metallib` in `Bundle.module` (`TangoKit_PaperRender.bundle`), which `SceneRendering.library` loads. Nothing is compiled from source at run time.
 - So a mistake in a shader **fails the build**, with the compiler's message and line, instead of an `assertionFailure` the first time a scene is drawn. And the first scene no longer waits for the source to compile: that took about half a second on an M4 Max when Metal's own cache was cold, 10 ms warm; now setting up takes about 2 ms in all (`ScenePerformanceTests.settingUpScenesIsQuick`, `SCENE_PERF=1`).
 - It needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`; CI fetches it when `xcrun metal` is missing).
@@ -169,6 +182,18 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - Until the file is here, or when it cannot be read, the scene stands in the Studio (`environmentProblem` says why, in the Inspector's footer).
 - **`backdrop`** draws the surroundings behind everything, opaque, at roughness 0: a triangle over the view at the far plane (`scene_backdrop`, `SceneRendering.backdrop`, `inverseViewProjection`), first in the solid pass with depth ignored.
 - The HDRI's sun does not move the scene's directional light; set `lightIntensity` low and aim it by hand.
+
+### Surface finishes
+
+Choose **Finish** on an object or shared material (spec 6.4–6.5, 7.8 and 8). The patch input is `surfaceFinish`. Presets supply defaults. Stored values and cables override them, so resetting a single property returns it to the preset. An ARM map continues to supply unset roughness and metalness. Standard is the default for existing scenes.
+
+- **Brushed Aluminum** combines anisotropic GGX highlights with two frequencies of fine grooves that change the normal, roughness and reflectance.
+- **Carbon Fiber** weaves alternating pairs of fibers over and under each other with a glossy coating. The pattern fades to its average as it gets too small to resolve.
+- **Frosted Glass** resolves the solid scene and backdrop into a mipmapped HDR texture only when visible glass needs it. Roughness widens the filter and Transmission admits more of the result. This works without rays. The blur excludes other transparent objects and other views. Ordinary glass keeps its existing transmission path.
+- **Detail Scale** controls pattern frequency in texture space. Scratches, Fingerprints and Edge Wear each take 0–1. Wear uses distance to the edge on plane and box faces, and local curvature on other surfaces. These details affect primary shading. Secondary ray hits still use the underlying material and maps.
+- **Subsurface Scattering** (0–1) approximates single scattering under the directional light. Scatter Color and Optical Thickness control how far each color travels. With Shadow Span enabled, the light’s depth map estimates the distance from the first lit surface to the visible point. Separate occluders can add to that distance. Without the map the shader assumes a one-unit path. The surface stays solid unless opacity or transmission is changed separately.
+
+`SceneMaterials.h` implements the primary surface effects. The renderer specializes opaque pipelines using a Metal function constant so ordinary opaque geometry skips the procedural code. `SceneReflections.metal` omits shadow and occlusion ray code for ordinary opaque surfaces at Reflections quality. `SceneFinishTests` covers shared values, rendered finishes, glass blur, backlighting and displaced rock silhouettes.
 
 ### Materials' maps
 
@@ -223,7 +248,7 @@ Choose **Add to Scene → Light**. Set Position, Color, Intensity and Range. Bea
 
 - `SceneLight` binds the first 12 visible sources with positive power and usable range in scene order. Falloff is inverse square with a finite core and fades out at Range. The main material shader, secondary hits and water share the local lighting calculation. Enable Cast Shadows on individual sources for traced shadows in Full and Interactive on the main surface pass. For point lights the haze integral is analytic, with fog evaluated at the closest point. Spots use 20 samples.
 - **Lighting → Shadow Span** enables a 1536² directional depth map centered on the camera target. Set the width in scene units. Zero (default) disables the pass. The extent snaps to texels and fades at the edges. Sun Shafts uses the same map for 24 visibility samples on the view ray. These work without hardware ray tracing.
-- `SceneShadows` draws solid geometry with the same vertex programs and cutout threshold as the color pass, including moving instances. Transparent objects, clouds and the ocean do not cast into the map. Water can receive mapped shadows. The main directional light uses the darker of mapped and traced shadows where both are present.
+- `SceneShadows` draws solid geometry with the same vertex programs and cutout threshold as the color pass, including moving instances. Transparent objects, clouds and the ocean do not cast into the map. The depth map can be reused while the projection and prepared objects stay unchanged. Camera-facing billboards disable reuse. Water can receive mapped shadows. The main directional light uses the darker of mapped and traced shadows where both are present.
 
 ### Terrain and surface scatter
 
@@ -231,6 +256,8 @@ Choose **Add to Scene → Light**. Set Position, Color, Intensity and Range. Bea
 2. Choose **Scatter on Plane**. The new Particles object copies the plane's stored position, rotation, dimensions, height map and relief. It is independent. Cable shared values to keep later edits synchronized. Spread X and Z describe the field. Copy size is independent of field width.
 3. Choose Surface for random headings on upright copies or Billboard to turn toward the camera around the local vertical. Plane copies stand upright in both modes. The local bottom sits at the sampled height. Scatter Mask uses linear red as a probability, with black empty and white full. The seed keeps surviving copies fixed. Cable Time to animate Sway from the base. Velocity and Spread Y only apply in Volume.
 4. Choose an RGBA texture and raise Alpha Cutoff above zero for foliage, fencing or perforated signs. Rejected pixels write neither color nor depth. Cutout and displaced surfaces are excluded from the static ray structure. Use mapped shadows for them.
+
+For rocks, choose **Sphere → Surface → Height Map**. A shared high-density sphere displaces vertices along the normal, sampling the height field from three directions and blending by orientation. The base color uses those projections too, avoiding a pinched pole. Other maps use the original UVs. A **Model** uses its own UVs and vertex normals. Its existing vertices set the detail limit, and discontinuous normals or UVs can open seams. Relief defaults to 0.05 for spheres and models. Both cast displaced directional shadows, and both use the same static-ray and picking limitations as other displaced surfaces.
 
 ### Ocean
 
@@ -288,7 +315,7 @@ Run `SCENE_PERF=1 swift test --filter SceneVignetteTests` on an idle Mac. An App
 
 The same command alternates exposure in Greenhouse and Velocity, taking the median of 15 `Runtime.update(document:)` calls. Greenhouse took 0.053 ms and Velocity took 0.051 ms on this machine. The edit measurement excludes undo, evaluation and drawing. Neither benchmark predicts a phone’s frame rate.
 
-`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the seven new studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
+`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the ten newer studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
 
 Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure the five live frames after motion stops in Mountain Drive, Product Studio and Mechanical Keyboard. It reports 50 frames after one warm-up cycle and excludes asset loading and synchronous resets. Set `SCENE_TEST_PICTURES` to an existing directory to save each final frame.
 
@@ -314,7 +341,14 @@ Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure th
 
 ### The examples
 
-Run `scripts/scene-studies.sh` to install optional developer fixtures under `.build/scene-studies/Examples/`.
+The original eight vignettes remain in `Examples/`. The extra studies below are [optional developer fixtures](../scripts/scene-studies.sh) under `.build/scene-studies/Examples/`. Their links point to the archived versions.
+
+[Material Study](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MaterialStudy.tango) demonstrates [surface finishes](#surface-finishes) in a stack of five samples (spec 7.11). Tap to separate them and sweep the light around the resin. Tap again to close. The orange fins move with the frosted pane. The basalt uses an original color texture and a local height field from Wildwood. [Inspect the stack and four close-ups](https://github.com/heyadam/tango/blob/d661f796b353b131566c8ec5c46183394100425b/docs/assets/material-study.jpg).
+
+Open either [weather study](https://github.com/heyadam/tango/blob/d661f796b353b131566c8ec5c46183394100425b/docs/assets/weather-studies.jpg) from `.build/scene-studies/Examples/` in Tango (spec 7.11). Tap anywhere to ease the weather over 3.6 seconds, then tap again to reverse it. Both work offline and keep their models, textures and editable graphs in the document.
+
+- [Midnight](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/Midnight.tango) moves toward a neon cinema as the rain lets up. Watch the signs reflected in the wet crossing. The street uses Blender lanterns and overhead cables, original sign artwork and materials from Rainfall. Its live preview uses MetalFX Performance.
+- [Alpine](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/Alpine.tango) sends four gondolas along two cables above a village as snow and mist thin in sunlight. One graph clock drives the cars and weather. The landscape combines a Blender ridge with local rock and spruce assets. Its live preview uses MetalFX Upscale.
 
 The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
 

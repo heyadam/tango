@@ -102,6 +102,45 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         String(UUID().uuidString.filter { $0.isLetter || $0.isNumber }.prefix(8)).lowercased()
     }
 
+    /// Defaults for a finish stay sparse. Switching back to Standard restores
+    /// the original material, and an individual override always wins.
+    public enum Finish: String, CaseIterable, Sendable {
+        case standard = "Standard"
+        case aluminum = "Brushed Aluminum"
+        case glass = "Frosted Glass"
+        case carbon = "Carbon Fiber"
+
+        func preset(_ key: String) -> Double? {
+            switch (self, key) {
+            case (.aluminum, "metalness"): 0.96
+            case (.aluminum, "roughness"): 0.31
+            case (.aluminum, "anisotropy"): -0.88
+            case (.glass, "transmission"): 0.84
+            case (.glass, "roughness"): 0.46
+            case (.carbon, "roughness"): 0.37
+            case (.carbon, "clearcoat"): 0.72
+            case (.carbon, "coatRoughness"): 0.18
+            default: nil
+            }
+        }
+    }
+
+    public var finish: Finish {
+        guard case let .text(name) = values["surfaceFinish"] else { return .standard }
+        return Finish(rawValue: name) ?? .standard
+    }
+
+    public static let finishInputs: [SceneInput] = [
+        SceneInput("surfaceFinish", "Finish", .text(Finish.standard.rawValue), options: Finish.allCases.map(\.rawValue)),
+        SceneInput("detailScale", "Detail Scale", .number(1)),
+        SceneInput("scratches", "Scratches", .number(0)),
+        SceneInput("fingerprints", "Fingerprints", .number(0)),
+        SceneInput("edgeWear", "Edge Wear", .number(0)),
+        SceneInput("subsurface", "Subsurface Scattering", .number(0)),
+        SceneInput("scatterColor", "Scatter Color", .color(.white)),
+        SceneInput("thickness", "Optical Thickness", .number(1)),
+    ]
+
     /// What every object has. Distances are in the scene's units (a shape is one unit
     /// across), angles in degrees, y is up.
     public static let inputs: [SceneInput] = [
@@ -138,7 +177,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
         SceneInput("lightSpill", "Light Spill", .number(1)),
-    ] + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs
+    ] + finishInputs + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs
 
     public static let textureInputs: [SceneInput] = [
         // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
@@ -157,7 +196,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("alphaCutoff", "Alpha Cutoff", .number(0)),
     ]
 
-    /// Planes and surface scatter read the same linear height field across their extent.
+    /// Linear red-channel displacement. Surface scatter matches the plane's height field.
     public static let reliefInputs: [SceneInput] = [
         SceneInput("heightMap", "Height Map", .text("")),
         SceneInput("relief", "Relief", .number(1)),
@@ -234,7 +273,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// The most copies an emitter draws.
     public static let mostParticles = 20_000
 
-    public static let materialKeys: Set<String> = Set(textureInputs.map(\.id)).union([
+    public static let materialKeys: Set<String> = Set((textureInputs + finishInputs).map(\.id)).union([
         "color", "metalness", "roughness", "clearcoat", "coatRoughness", "sheen", "anisotropy", "opacity", "transmission", "ior", "softness",
         "emission", "emissionColor", "lightSpill",
     ])
@@ -265,15 +304,15 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
             return inputs.filter { shared.contains($0.id) } + oceanInputs
         }
         let own: [SceneInput] = switch shape {
-        case .model: modelInputs
+        case .model: modelInputs + reliefInputs
         case .particles: particleInputs + modelInputs + reliefInputs
-        case .plane: reliefInputs
+        case .plane, .sphere: reliefInputs
         case .cloud: cloudInputs + particleInputs.filter { $0.id == "seed" }
         default: []
         }
         var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
-        if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
+        if shape == .cloud { others.formUnion((textureInputs + finishInputs).map(\.id)) }
         if shape == .cloud || shape == .particles { others.formUnion(["lightSpill", "pickable"]) }
         return inputs.filter { !others.contains($0.id) }
     }
@@ -292,6 +331,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     public func value(_ input: String) -> Value {
         if let stored = values[input] { return stored }
         if let leader = SceneObject.follows[input] { return value(leader) }
+        if input == "relief", shape == .sphere || shape == .model { return .number(0.05) }
+        if values["surfaceFinish"] != nil, let preset = finish.preset(input) { return .number(preset) }
         if shape == .ocean && input == "color" { return .color(ColorValue(red: 0.09, green: 0.37, blue: 0.45)) }
         return SceneObject.input(input)?.defaultValue ?? .number(0)
     }
@@ -390,6 +431,17 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("fogDensity", "Fog Density", .number(0)),
         SceneInput("fogStart", "Fog Start", .number(0)),
         SceneInput("fogColor", "Fog Color", .color(ColorValue(white: 0.7))),
+        // The graph supplies elapsed seconds so a stopped clock freezes the entire volume.
+        SceneInput("weatherTime", "Weather Time", .number(0)),
+        SceneInput("rain", "Rain", .number(0)),
+        SceneInput("snow", "Snow", .number(0)),
+        SceneInput("windX", "Wind X", .number(0)),
+        SceneInput("windZ", "Wind Z", .number(0)),
+        SceneInput("wetness", "Wetness", .number(0)),
+        SceneInput("snowCover", "Snow Cover", .number(0)),
+        SceneInput("mistHeight", "Mist Height", .number(0)),
+        SceneInput("mistDensity", "Mist Density", .number(0)),
+        SceneInput("temporal", "Temporal Preview", .text("Off"), options: ["Off", "MetalFX AA", "MetalFX Upscale", "MetalFX Performance"]),
         SceneInput("exposure", "Exposure", .number(1)),
         SceneInput("rayTracing", "Ray Tracing", .bool(true)),
         SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive", "Reflections", "Automatic"]),
