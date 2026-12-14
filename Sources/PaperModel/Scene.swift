@@ -357,7 +357,7 @@ public struct SceneUse: Codable, Hashable, Sendable {
         self.values = values
     }
 
-    public static let environments = ["Studio", "Daylight", "Sunset", "Night"]
+    public static let environments = ["Studio", "Daylight", "Sunset", "Night", "Softbox", "Alpenglow"]
 
     /// The camera turns round its target: yaw round the vertical, pitch above
     /// the horizon, at a distance. The light is a direction, given the same way.
@@ -401,6 +401,8 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("vignette", "Vignette", .number(0)),
         SceneInput("toneMap", "Tone Mapping", .text("ACES"), options: ["ACES", "Reinhard", "Linear"]),
         SceneInput("edgeSmoothing", "Edge Smoothing", .number(0)),
+        SceneInput("bounceLight", "Bounce Light", .number(0)),
+        SceneInput("refineStill", "Refine Still", .bool(false)),
         SceneInput("contactShade", "Contact Shade", .number(0)),
     ]
 

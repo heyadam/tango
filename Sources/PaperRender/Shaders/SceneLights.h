@@ -5,6 +5,7 @@ struct LocalLight {
     float4 position;
     float4 radiance;
     float4 axis;
+    float4 shadow;
 };
 
 static float lamp_weight(constant LocalLight &lamp, float3 fromLamp) {
@@ -20,9 +21,10 @@ static float lamp_weight(constant LocalLight &lamp, float3 fromLamp) {
 // Inverse-square falloff with a finite core. A roughness floor bounds the
 // subpixel highlights from point sources on near-mirror surfaces.
 static float3 local_lighting(constant SceneUniforms &scene, constant LocalLight *lights, float3 world,
-                             float3 normal, float3 eye, float3 matte, float3 mirror, float roughness) {
+                             float3 normal, float3 eye, float3 matte, float3 mirror, float roughness, uint blocked = 0) {
     float3 result = 0.0;
     for (uint i = 0; i < uint(scene.camera.w); i++) {
+        if (blocked & (1u << i)) { continue; }
         constant LocalLight &lamp = lights[i];
         float3 delta = lamp.position.xyz - world;
         if (dot(delta, delta) * lamp.position.w >= 1.0 || dot(delta, normal) <= 0.0) { continue; }
@@ -77,12 +79,26 @@ static float3 light_haze(constant SceneUniforms &scene, constant LocalLight *lig
     return result;
 }
 
-static float sunlight_at(constant SceneUniforms &scene, depth2d<float> shadows, float3 p) {
+static float sunlight_at(constant SceneUniforms &scene, depth2d<float> shadows, float3 p, float3 receiver = float3(0)) {
     constexpr sampler compare(filter::linear, address::clamp_to_edge, compare_func::less_equal);
     float3 clip = (scene.sunlight * float4(p, 1)).xyz;
     float edge = max(max(abs(clip.x), abs(clip.y)), abs(clip.z * 2 - 1));
     float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
-    float sun = shadows.sample_compare(compare, uv, clip.z - 0.00014);
+    float z = clip.z - 0.00014;
+    float sun;
+    if (scene.zenith.w > 0.0 && any(receiver != 0.0)) {
+        // Follow the receiver plane at each tap so grazing light doesn't stripe
+        // flat surfaces. The depth span is four times the width of the map.
+        float2 slope = (scene.sunlight * float4(receiver, 0)).xy * scene.shadow.x * float2(0.5, -0.5);
+        slope /= 4.0 * max(0.08, dot(receiver, scene.lightDirection.xyz));
+        float2 a = float2(1.35, 0.55) * (0.5 + scene.lightDirection.w) / shadows.get_width();
+        float2 b = float2(-a.y, a.x);
+        float da = dot(slope, a), db = dot(slope, b);
+        sun = (shadows.sample_compare(compare, uv + a, z + da) + shadows.sample_compare(compare, uv - a, z - da)
+             + shadows.sample_compare(compare, uv + b, z + db) + shadows.sample_compare(compare, uv - b, z - db)) * 0.25;
+    } else {
+        sun = shadows.sample_compare(compare, uv, z);
+    }
     return mix(sun, 1.0, smoothstep(0.86, 1.0, edge));
 }
 

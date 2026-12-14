@@ -42,7 +42,7 @@ final class SceneShadows {
     func render(_ scene: SceneUse, items: [SceneItem], uniforms: inout SceneRendering.SceneUniforms,
                 rendering: SceneRendering, buffer: MTLCommandBuffer) -> MTLTexture? {
         let span = SceneRendering.clamp(scene.number("shadowSpan"), 0, 2000)
-        guard span >= 0.01, !items.isEmpty else { map = nil; return nil }
+        guard span >= 0.01, items.contains(where: { $0.uniforms.isSolid }) else { map = nil; return nil }
         if map == nil { map = Self.texture(device: rendering.compiler.device, size: 1536) }
         guard let map else { return nil }
         let pass = MTLRenderPassDescriptor()
@@ -73,7 +73,7 @@ final class SceneShadows {
         encoder.setDepthStencilState(rendering.depth)
         encoder.setDepthBias(1, slopeScale: 1.2, clamp: 0.002)
         encoder.setFragmentSamplerState(rendering.sampler, index: 0)
-        for item in items {
+        for item in items where item.uniforms.isSolid {
             encoder.setRenderPipelineState(item.particles == nil ? rendering.shadow : rendering.shadowCopies)
             rendering.draw(item, on: encoder)
         }

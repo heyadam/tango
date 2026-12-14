@@ -106,7 +106,7 @@ public final class ViewerView: NSView {
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
             registry: store.runtimeRegistry, sendsRequests: sendsRequests,
-            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false
+            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false, loadsModelsInBackground: true
         )
         ai = AIService(apple: host.apple)
         restartToken = store.restartToken
@@ -745,7 +745,7 @@ public final class ViewerView: NSView {
         // the GPU to finish it, unless it is being recorded, which reads it back at once.
         advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart, waits: recorder != nil)
         // A touch that just lifted is still fading out of the recording.
-        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
+        if !host.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
             link.isPaused = true
         }
     }

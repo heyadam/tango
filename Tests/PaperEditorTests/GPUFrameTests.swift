@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PaperEngine
+import PaperHost
 import PaperModel
 @testable import PaperRender
 import QuartzCore
@@ -10,12 +11,15 @@ import Testing
 /// How scene and shader views reach the GPU: what is kept from one frame to the next, what
 /// is made only when asked for, and frames that do not wait for the GPU.
 @Suite struct GPUFrameTests {
-    static func picture(_ renderer: LayerRenderer, size: CGSize) -> Data? {
+    static func picture(_ renderer: LayerRenderer, size: CGSize, scale: CGFloat = 1) -> Data? {
         let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,
+            bitmapDataPlanes: nil, pixelsWide: Double(size.width * scale).whole, pixelsHigh: Double(size.height * scale).whole, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         )
         guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        // Match the Viewer’s top-left origin, including in saved benchmark pictures.
+        context.cgContext.translateBy(x: 0, y: size.height * scale)
+        context.cgContext.scaleBy(x: scale, y: -scale)
         renderer.rootLayer.render(in: context.cgContext)
         return rep.representation(using: .png, properties: [:])
     }
@@ -35,6 +39,53 @@ import Testing
     }
 
     // MARK: Frames that do not wait
+
+    @Test func stillRefinementRestartsOnEditAndSleepsWithoutTicking() throws {
+        var doc = SceneViewTests.document([SceneObject(shape: .box)], values: [
+            "refineStill": .bool(true), "rayTracing": .bool(false), "environment": .text("Softbox"),
+        ])
+        let host = PrototypeHost(package: DocumentPackage(document: doc), sendsRequests: false)
+        host.layout(in: CGRect(x: 0, y: 0, width: 200, height: 200), fills: false, backingScale: 1)
+        let dt = 1.0 / 60
+        #expect(host.runtime.settle(within: 0.2))
+        #expect(host.step(dt: dt, waits: false))
+        let start = host.runtime.time
+        #expect(host.step(frames: 2, of: dt, waits: false))
+        #expect(abs(host.runtime.time - start - 2 * dt) < 1e-8)
+
+        doc.screen.children[0].scene?.values["cameraYaw"] = .number(25)
+        host.update(document: doc)
+        #expect(host.step(dt: dt, waits: false))
+        let time = host.runtime.time
+        for _ in 0..<4 {
+            #expect(host.needsAnotherFrame)
+            host.step(dt: dt, waits: false)
+        }
+        #expect(host.runtime.time == time)
+        #expect(!host.needsAnotherFrame)
+        #expect(!host.step(dt: dt, waits: true))
+        #expect(host.runtime.time > time)
+    }
+
+    @Test func bounceLightChangesOnlyTheReceivingSideOfAStep() throws {
+        let panel = SceneObject(id: "panel", shape: .box, values: [
+            "scaleX": .number(2), "scaleY": .number(2), "scaleZ": .number(0.1),
+        ])
+        let trim = SceneObject(id: "trim", shape: .box, values: [
+            "scaleZ": .number(0.1), "z": .number(0.06), "color": .color(SceneViewTests.red), "emission": .number(2),
+        ])
+        var doc = SceneViewTests.document([panel, trim], values: [
+            "environment": .text("Alpenglow"), "rayTracing": .bool(false), "exposure": .number(0.45),
+        ])
+        let before = try #require(ViewerSnapshot.bitmap(of: doc))
+        doc.screen.children[0].scene?.values["bounceLight"] = .number(1)
+        let after = try #require(ViewerSnapshot.bitmap(of: doc))
+        let edge = SIMD3<Float>(0.55, 0, 0.05)
+        let plain = try SceneViewTests.color(before, at: edge, in: doc)
+        let lit = try SceneViewTests.color(after, at: edge, in: doc)
+        #expect(lit[0] > plain[0])
+        #expect(try SceneViewTests.color(before, at: .zero, in: doc) == SceneViewTests.color(after, at: .zero, in: doc))
+    }
 
     /// A frame that did not wait is shown only once the GPU has finished it, and the surface
     /// handed out to draw into is never the one on screen, nor the one shown just before it
@@ -225,18 +276,114 @@ import Testing
         }
     }
 
-    @Test func picturesOnlyCloudsAndBloomNeedAreMadeOnlyWhenTheyAreThere() throws {
+    @Test func aPartialMaterialOverridePreservesTheModelsEmissionMap() throws {
+        let rendering = try #require(SceneRendering.shared)
+        let geometry = try #require(rendering.geometry(for: .box))
+        var part = ScenePart(geometry: geometry, emissionMap: rendering.white)
+        part.apply(SceneMaterialMaps(normal: rendering.dark))
+        #expect(part.normalMap === rendering.dark)
+        #expect(part.emissionMap === rendering.white)
+        part.apply(SceneMaterialMaps(emission: rendering.dark))
+        #expect(part.emissionMap === rendering.dark)
+    }
+
+    @Test func meshUploadPacksIndexedNormalsAndTextureCoordinatesInTriangleOrder() throws {
+        let device = try #require(ShaderCompiler.shared?.device)
+        let mesh = SceneMesh.plane(divisions: 2)
+        let geometry = try #require(SceneGeometry(mesh, device: device))
+        let vertices = geometry.vertices.contents().assumingMemoryBound(to: Float.self)
+        let corners = geometry.corners.contents().assumingMemoryBound(to: Float.self)
+        for (corner, index) in mesh.indices.enumerated() {
+            let i = Int(index)
+            let p = mesh.positions[i], n = mesh.normals[i], uv = mesh.uvs[i]
+            let vertex = UnsafeBufferPointer(start: vertices + i * 8, count: 8)
+            let hit = UnsafeBufferPointer(start: corners + corner * 5, count: 5)
+            #expect(Array(vertex) == [p.x, p.y, p.z, n.x, n.y, n.z, uv.x, uv.y])
+            #expect(Array(hit) == [n.x, n.y, n.z, uv.x, uv.y])
+        }
+    }
+
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays })
+    func aMirrorKeepsOffscreenGeometryAndRefreshesItsMaterial() throws {
+        let mirror = SceneObject(id: "Mirror", shape: .box, values: [
+            "metalness": .number(1), "roughness": .number(0.05), "color": .color(.white)
+        ])
+        var ball = SceneViewTests.ball("Behind camera", SceneViewTests.red, at: SIMD3(0, 0, 5))
+        ball.values["emission"] = .number(1)
+        ball.values["lightSpill"] = .number(0)
+        var document = SceneViewTests.document([mirror, ball])
+        let renderer = LayerRenderer()
+        let size = CGSize(width: 200, height: 200)
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        let runtime = Runtime(document: document)
+        func reflected() throws -> [Int] {
+            runtime.update(document: document)
+            runtime.tick(dt: 0)
+            renderer.render(runtime.resolved)
+            let data = try #require(Self.picture(renderer, size: size))
+            let rep = NSBitmapImageRep(data: data)
+            return try SceneViewTests.color(rep, at: .zero, in: document)
+        }
+        #expect(SceneViewTests.isMostly(0, try reflected()))
+        document.screen.children[0].scene?.values["cameraDistance"] = .number(2.5)
+        #expect(SceneViewTests.isMostly(0, try reflected()))
+        document.screen.children[0].scene?.objects[1].values["color"] = .color(SceneViewTests.blue)
+        #expect(SceneViewTests.isMostly(2, try reflected()))
+    }
+
+    @Test func sceneTargetsFollowVisibleDepthWriters() throws {
         let rendering = try #require(SceneRendering.shared)
         let size = CGSize(width: 64, height: 48)
         let plain = SceneSurface(rendering: rendering)
         plain.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)]), size: size, scale: 1)
         #expect(plain.madeOnDemand == (false, false))
         let cloudy = SceneSurface(rendering: rendering)
-        cloudy.draw(SceneUse(objects: [SceneObject(id: "puff", name: "Puff", shape: .cloud)]), size: size, scale: 1)
+        let puff = SceneObject(id: "puff", shape: .cloud)
+        var scene = SceneUse(objects: [puff, SceneObject(id: "box", shape: .box, values: ["x": .number(20)])])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            cloudy.draw(scene, size: size, scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        let sky = try frame()
+        #expect(sky.draws == 1)
+        #expect(cloudy.madeOnDemand == (false, false))
+        scene.objects[1].values["x"] = .number(0)
+        let mixed = try frame()
+        #expect(mixed.draws == 2)
         #expect(cloudy.madeOnDemand == (true, false))
+        scene.objects[0].values["density"] = .number(0)
+        let cleared = try frame()
+        #expect(cleared.draws == 1)
+        if rendering.compiler.device.supportsFamily(.apple1) {
+            #expect(mixed.targetBytes >= cleared.targetBytes + 64 * 48 * 48)
+        }
         let glowing = SceneSurface(rendering: rendering)
         glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)], values: ["bloom": .number(1)]), size: size, scale: 1)
         #expect(glowing.madeOnDemand == (false, true))
+    }
+
+    @Test func cameraCullingKeepsPartialMeshesAndTracksCameraChanges() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var scene = SceneUse(objects: [
+            SceneObject(shape: .box, values: ["x": .number(1.2), "rotationY": .number(45)]),
+            SceneObject(shape: .sphere, values: ["z": .number(5)]),
+            SceneObject(shape: .box, values: ["x": .number(10)]),
+        ], values: ["cameraPitch": .number(0), "rayTracing": .bool(false)])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            surface.draw(scene, size: CGSize(width: 96, height: 96), scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        for orthographic in [false, true] {
+            scene.values["cameraOrthographic"] = .bool(orthographic)
+            scene.values["cameraTargetX"] = .number(0)
+            #expect(try frame().draws == 1)
+            scene.values["cameraTargetX"] = .number(10)
+            #expect(try frame().draws == 1)
+            scene.values["cameraTargetX"] = .number(20)
+            #expect(try frame().draws == 0)
+        }
     }
 
     @Test func aCloudSeenStraightAlongAnAxisHasNoSeamWhereTheWayIsZero() throws {
