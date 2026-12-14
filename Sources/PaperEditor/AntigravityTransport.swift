@@ -35,7 +35,21 @@ public final class AntigravityTransport: ACPTransport {
     /// runs in the system's containment; telemetry stays off; `--agent` is the chat's agent.
     static let arguments = ["acp", "--process-per-session", "--disable-telemetry", "--sandbox", "--agent", agentName]
 
+    override class var clearedEnvironment: [String] { Array(AntigravityAccount.removedEnvironment) }
+
+    override func launchEnvironment(_ launch: Launch) -> [String: String] {
+        ["AGY_CLI_DISABLE_AUTO_UPDATE": "true", "PYTHONUNBUFFERED": "1", "BROWSER": "/usr/bin/false"]
+    }
+
     override func launchArguments(_ launch: Launch) -> [String] { Self.arguments }
+
+    override func sessionParams(folder: URL, toolServer: ToolServerAddress?) -> [String: Any] {
+        var params = super.sessionParams(folder: folder, toolServer: toolServer)
+        if toolServer != nil {
+            params["_meta"] = ["antigravity": ["eagerMcpServers": [ChatToolServer.name]]]
+        }
+        return params
+    }
 
     /// The chat's agent: the program's own prompt, tools and the person's rules left out
     /// (`excludeDefaultComponents`), no built-in tools (`tools: []`), and the system prompt as
@@ -103,12 +117,53 @@ public final class AntigravityTransport: ACPTransport {
 
     /// Which of the chat's tools an ACP tool call is, or nil when it is anything else. agy
     /// (1.5.23) names an MCP tool's call `mcp_<server>_<tool>` in a `name` field beside ACP's
-    /// own, with kind `other` (and a title, "Run mcp_tango_edit_document", which is never
-    /// read: only the program's own name for a tool it registered counts).
+    /// own, with kind `other`. agy 1.5.26 may instead call `call_mcp_tool` with kind `execute`.
     override func chatTool(_ fields: [String: Any]) -> String? {
+        if Self.isLazyCall(fields) {
+            guard fields["kind"] as? String == "execute" else { return nil }
+            let input = fields["rawInput"] as? [String: Any] ?? [:]
+            guard input["ServerName"] as? String == ChatToolServer.name, let tool = input["ToolName"] as? String else { return nil }
+            return chatToolNames.first { $0 == tool }
+        }
         if let kind = fields["kind"] as? String, kind != "other" { return nil }
         guard let said = fields["name"] as? String else { return nil }
         return Self.toolName(in: said, names: chatToolNames)
+    }
+
+    static func isLazyCall(_ fields: [String: Any]) -> Bool {
+        fields["name"] as? String == "call_mcp_tool"
+    }
+
+    override func configOptionsUpdated(_ update: [String: Any]) {
+        guard update["sessionUpdate"] as? String == "config_option_update",
+              let options = update["configOptions"] as? [[String: Any]] else { return }
+        let previous = option(.model)?["currentValue"] as? String
+        configOptions = options
+        if let model = option(.model)?["currentValue"] as? String, !model.isEmpty, model != previous {
+            emit(["type": "model", "model": model])
+        }
+        let thinking = option(.thinking)
+        if startingThought != nil, thinking == nil || !Self.values(of: thinking ?? [:]).contains(where: { $0.value == startingThought }) {
+            startingThought = thinking?["currentValue"] as? String
+        }
+    }
+
+    override func keepsToolField(_ key: String) -> Bool { key != "content" && key != "rawOutput" }
+
+    override func toolInput(of fields: [String: Any]) -> [String: Any]? {
+        let input = fields["rawInput"] as? [String: Any]
+        return Self.isLazyCall(fields) ? input?["Arguments"] as? [String: Any] : input
+    }
+
+    override class func match(effort: String, in choices: [(value: String, name: String)]) -> String? {
+        ACPConfigOptions.match(effort: effort, in: choices)
+    }
+
+    override class func words(for error: Error) -> String { AntigravityAccount.words(for: error) }
+    override class func words(for text: String) -> String { AntigravityAccount.words(for: text) }
+
+    override class func turnProblem(stopReason: String?, error: Any?, meta: Any?) -> String? {
+        AntigravityAccount.problem(stopReason: stopReason, error: error, meta: meta)
     }
 
     /// The tool a call's `name` is: exactly `mcp_tango_<tool>`.

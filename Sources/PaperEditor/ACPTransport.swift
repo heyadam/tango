@@ -75,11 +75,11 @@ public class ACPTransport: AssistantTransport {
     /// (`promptCapabilities.image` in its answer to `initialize`).
     private(set) var agentTakesImages = true
     /// The session's options (model, thinking level), as the program last listed them.
-    private(set) var configOptions: [[String: Any]] = []
+    var configOptions: [[String: Any]] = []
     /// The thinking level asked for, applied before each turn; nil is the program's own.
     private var effort: String?
     /// The thinking level the session started at: what Default goes back to.
-    private var startingThought: String?
+    var startingThought: String?
     private var thoughtThisTurn = false
     /// Whether the program said how full the context is during this turn (`usage_update`).
     private var sawUsageUpdateThisTurn = false
@@ -88,7 +88,7 @@ public class ACPTransport: AssistantTransport {
     private var stoppedUnsent: Set<Int> = []
     private var nextTurn = 1
     /// The ACP tool calls seen, by id: what each update said, merged.
-    private var seen: [String: [String: Any]] = [:]
+    private(set) var seen: [String: [String: Any]] = [:]
     /// Calls of the chat's own tools announced with `tool_start` and not yet matched with the
     /// call the tool server received.
     private var announced: [(useId: String, name: String, input: [String: Any]?)] = []
@@ -468,11 +468,13 @@ public class ACPTransport: AssistantTransport {
             prompt(message)
         case "tool_result":
             guard let id = message["id"] as? String, let continuation = waiting.removeValue(forKey: id) else { return }
+            var text = message["text"] as? String ?? ""
             let images = message["images"] as? [String] ?? []
             let types = message["imageMediaTypes"] as? [String] ?? []
+            if !sendsPictures, !images.isEmpty { text += "\n(\(images.count) picture(s) could not be shown to this model.)" }
             continuation.resume(returning: ChatToolServer.Result(
-                text: message["text"] as? String ?? "",
-                images: images.enumerated().map { index, data in (data, index < types.count ? types[index] : "image/jpeg") },
+                text: text,
+                images: sendsPictures ? images.enumerated().map { index, data in (data, index < types.count ? types[index] : "image/jpeg") } : [],
                 isError: message["isError"] as? Bool ?? false
             ))
         case "interrupt":
@@ -596,13 +598,14 @@ public class ACPTransport: AssistantTransport {
                 if !self.sawUsageUpdateThisTurn, let usage = answer["usage"] as? [String: Any] {
                     self.emitUsage(usage)
                 }
-                if let problem = Self.problem(stopReason: answer["stopReason"] as? String) {
+                if let problem = Self.turnProblem(stopReason: answer["stopReason"] as? String, error: answer["error"], meta: answer["_meta"]) {
                     self.emit(["type": "error", "message": problem])
                 }
             } catch {
                 self.emit(["type": "error", "message": self.words(forPrompt: error)])
             }
             self.announced.removeAll()
+            self.seen.removeAll()
             self.emit(["type": "done"])
         }
     }
@@ -653,7 +656,7 @@ public class ACPTransport: AssistantTransport {
     }
 
     /// The program's thinking level for one of the app's (`AssistantSession.Effort`).
-    static func match(effort: String, in choices: [(value: String, name: String)]) -> String? {
+    class func match(effort: String, in choices: [(value: String, name: String)]) -> String? {
         let words: [String] = switch effort.lowercased() {
         case "low": ["low"]
         case "medium": ["medium", "med"]
@@ -709,7 +712,7 @@ public class ACPTransport: AssistantTransport {
             sawUsageUpdateThisTurn = true
             emitUsage(update)
         default:
-            break
+            configOptionsUpdated(update)
         }
     }
 
@@ -746,13 +749,21 @@ public class ACPTransport: AssistantTransport {
     private func noteToolCall(_ update: [String: Any]) {
         guard let id = update["toolCallId"] as? String else { return }
         var fields = seen[id] ?? [:]
-        for (key, value) in update where !(value is NSNull) { fields[key] = value }
+        for (key, value) in update where !(value is NSNull) && keepsToolField(key) { fields[key] = value }
         seen[id] = fields
         guard !announcedIDs.contains(id), let name = chatTool(fields) else { return }
         announcedIDs.insert(id)
-        announced.append((id, name, fields["rawInput"] as? [String: Any]))
+        announced.append((id, name, toolInput(of: fields)))
         emit(["type": "tool_start", "name": name, "useId": id])
     }
+
+    func configOptionsUpdated(_ update: [String: Any]) {}
+
+    func keepsToolField(_ key: String) -> Bool { true }
+
+    func toolInput(of fields: [String: Any]) -> [String: Any]? { fields["rawInput"] as? [String: Any] }
+
+    class func turnProblem(stopReason: String?, error _: Any?, meta _: Any?) -> String? { problem(stopReason: stopReason) }
 
     /// The names of the chat's tools, as the tool server offers them.
     var chatToolNames: [String] {
@@ -803,8 +814,7 @@ public class ACPTransport: AssistantTransport {
         }
     }
 
-    /// The announced call this one is: the one of that name with the same input, else the
-    /// oldest of that name (agy's `rawInput` holds a summary of its own, not the arguments).
+    /// The announced call: the same input, else the oldest of that name.
     private func claim(_ name: String, _ arguments: [String: Any]) -> String? {
         let given = NSDictionary(dictionary: arguments)
         var at = announced.firstIndex { $0.name == name && $0.input.map { NSDictionary(dictionary: $0).isEqual(given) } == true }
@@ -837,11 +847,11 @@ public class ACPTransport: AssistantTransport {
         return isSignedOut(error.localizedDescription)
     }
 
-    static func words(for error: Error) -> String {
+    class func words(for error: Error) -> String {
         isSignedOut(error) ? signedOut : error.localizedDescription
     }
 
-    static func words(for text: String) -> String {
+    class func words(for text: String) -> String {
         isSignedOut(text) ? signedOut : text
     }
 
