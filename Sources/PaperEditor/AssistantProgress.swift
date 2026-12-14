@@ -12,6 +12,7 @@ public enum AssistantProgress {
         case "edit_document": "Planning changes…"
         case "view_prototype": "Getting ready to look…"
         case "interact_prototype": "Planning how to use the prototype…"
+        case "record_prototype": "Planning a recording…"
         case "undo": "Undoing…"
         case "redo": "Redoing…"
         case AgentTools.run: "Briefing agents…"
@@ -29,8 +30,9 @@ public enum AssistantProgress {
             let name = (item["name"] as? String).flatMap { $0.isEmpty ? nil : " “\($0)”" } ?? ""
             return "\(count == 1 ? "1 agent" : "\(count) agents") briefed · Briefing\(name)…"
         }
-        let what = tool == "interact_prototype" ? touch(item) : operation(item, resolve: resolve)
-        let tally = tool == "interact_prototype"
+        let interaction = tool == "interact_prototype" || tool == "record_prototype"
+        let what = interaction ? touch(item) : operation(item, resolve: resolve)
+        let tally = interaction
             ? (count == 1 ? "1 step" : "\(count) steps")
             : (count == 1 ? "1 change" : "\(count) changes")
         return "\(tally) planned · \(what)…"

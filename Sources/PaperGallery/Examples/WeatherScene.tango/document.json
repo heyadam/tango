@@ -1803,6 +1803,16 @@
           "node" : "73AFB9BF-5CAF-46B2-B1C4-939AB67E73BA",
           "port" : "trigger"
         }
+      },
+      {
+        "from" : {
+          "node" : "B3D8E51A-2AF3-44C2-8BBC-1BA1C4D0E789",
+          "port" : "lightning"
+        },
+        "to" : {
+          "node" : "073C7D59-3834-4C21-B9D8-5D8501F2366D",
+          "port" : "scene.Flash.intensity"
+        }
       }
     ],
     "nodes" : [
@@ -4793,6 +4803,46 @@
                 "z" : {
                   "type" : "number",
                   "value" : 0.3
+                }
+              }
+            },
+            {
+              "id" : "Flash",
+              "name" : "Lightning spill",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 0.8509803921568627,
+                    "red" : 0.7372549019607844
+                  }
+                },
+                "haze" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 1.6
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.36
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.34
                 }
               }
             }

@@ -34,6 +34,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.graphics-design
         NSHighResolutionCapable: true
+        NSPhotoLibraryUsageDescription: Tango shows your Mac photo library in the viewer so you can choose photos for a prototype.
         NSCameraUsageDescription: A prototype you are running shows the camera or takes a photo.
         NSMicrophoneUsageDescription: A prototype you are running reacts to how loud it is, or listens to what you say.
         NSLocationWhenInUseUsageDescription: A prototype you are running uses your location.
@@ -45,6 +46,13 @@ targets:
             LSTypeIsPackage: true
             LSItemContentTypes:
               - com.tango.document
+          # A shared prototype as one file (a stored zip of the package): opened, and saved
+          # only with Save As, as a .tango (PaperDocument refuses to write over the .tangoz).
+          - CFBundleTypeName: tango Shared Prototype
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.tango.prototype
           - CFBundleTypeName: tango Extension
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
@@ -67,6 +75,13 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - tango
+          - UTTypeIdentifier: com.tango.prototype
+            UTTypeDescription: Tango Prototype
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - tangoz
         NSLocalNetworkUsageDescription: tango sends the prototype you are making to the tango app on a paired iPhone nearby.
         NSBonjourServices: [_tango._tcp]
         # Sparkle: the feed is an asset of the newest published (not draft) GitHub release, and
@@ -82,6 +97,7 @@ targets:
         com.apple.security.device.camera: true
         com.apple.security.device.audio-input: true
         com.apple.security.personal-information.location: true
+        com.apple.security.personal-information.photos-library: true
         # JavaScript patches, drawn views and extensions run in JavaScriptCore, which compiles.
         com.apple.security.cs.allow-jit: true
     settings:
@@ -131,8 +147,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        # Portrait only, but resizable: an iPhone Duo's inner screen, split view and the
+        # Duo's fold all change the window, and the player fits the prototype to it.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIRequiresFullScreen: true
         # Prototypes run at the display's full rate.
         CADisableMinimumFrameDurationOnPhone: true
         NSLocalNetworkUsageDescription: tango looks for your Mac nearby to play the prototypes you make on it.
@@ -150,12 +167,22 @@ targets:
             LSHandlerRank: Default
             LSTypeIsPackage: true
             LSItemContentTypes: [com.tango.document]
+          # A shared prototype as one file, which travels as a download or over AirDrop.
+          - CFBundleTypeName: tango Shared Prototype
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [com.tango.prototype]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.tango.document
             UTTypeDescription: tango Prototype
             UTTypeConformsTo: [com.apple.package]
             UTTypeTagSpecification:
               public.filename-extension: [tango]
+          - UTTypeIdentifier: com.tango.prototype
+            UTTypeDescription: Tango Prototype
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [tangoz]
         LSSupportsOpeningDocumentsInPlace: false
     settings:
       base:

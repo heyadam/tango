@@ -21,7 +21,7 @@ public enum ComponentLibrary {
         ], templates: []),
         Group(name: "Bars", components: [statusBar, navigationBar, largeTitleBar, tabBar, toolbar, homeIndicator], templates: []),
         Group(name: "Lists", components: [listRow, swipeActionsRow], templates: [listSection, form]),
-        Group(name: "Presentations", components: [alert, actionSheet, contextMenu, keyboard], templates: [sheet]),
+        Group(name: "Presentations", components: [alert, actionSheet, contextMenu, keyboard], templates: [sheet, photoPicker]),
         Group(name: "Materials", components: [], templates: [glassPane]),
     ]
 

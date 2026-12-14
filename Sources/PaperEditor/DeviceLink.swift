@@ -60,6 +60,8 @@ public final class DeviceLink {
         /// Whether its app can design (`LinkMessage.Feature.design`): only such a phone is
         /// sent a chat, or answered about a request.
         public var designs = false
+        public var mirrorsPhotoSheets = false
+        public var mirrorsPhotoSelections = false
     }
 
     public var isEnabled: Bool {
@@ -95,7 +97,7 @@ public final class DeviceLink {
     private func hello(_ offered: (models: [DesignChat.Model], model: String?)?) -> LinkMessage.Hello {
         .init(
             kinds: PrototypeHost.kinds, name: Host.current().localizedName ?? "Mac",
-            features: allowsDesign ? [LinkMessage.Feature.design] : nil,
+            features: [LinkMessage.Feature.photoSheet, LinkMessage.Feature.photoSelection] + (allowsDesign ? [LinkMessage.Feature.design] : []),
             models: offered.map { Array($0.models.prefix(DesignChat.mostModels)) }, model: offered?.model
         )
     }
@@ -189,6 +191,98 @@ public final class DeviceLink {
     /// Plays the input a phone mirrors for `prototype` with `handler`; nil stops.
     public func playInput(for prototype: String, with handler: ((InputEvent, CGSize) -> Void)?) {
         inputHandlers[prototype] = handler
+    }
+
+    @ObservationIgnored private var sheetHandlers: [String: (PhotoSheetEvent) -> Void] = [:]
+    private var activeSheet: (prototype: String, open: PhotoSheetEvent, phone: Int?)?
+
+    @ObservationIgnored private var selectionHosts: [String: () -> PrototypeHost?] = [:]
+    private var selectionPeers = Set<Int>()
+    private var selectionRoute: (prototype: String, request: UUID, sender: Int?)?
+    private var receivingSelectionFrom: Int?
+    private var selectionTask: Task<Void, Never>?
+
+    func playPhotoSheet(for prototype: String, host: (() -> PrototypeHost?)? = nil, with handler: ((PhotoSheetEvent) -> Void)?) {
+        selectionHosts[prototype] = host
+        sheetHandlers[prototype] = handler
+    }
+
+    /// The Mac coordinates a single presentation across the viewers playing this prototype.
+    func mirrorPhotoSheet(_ event: PhotoSheetEvent, prototype: String, from phone: Int? = nil) {
+        guard isEnabled, source?.prototype == prototype else { return }
+        switch event {
+        case .present:
+            if let activeSheet {
+                guard event.request != activeSheet.open.request else { return }
+                // Keep the first presentation and reject the competing request at its source.
+                let cancelled = PhotoSheetEvent.dismiss(request: event.request)
+                if let phone { peers[phone]?.connection.send(.photoSheet(prototype: prototype, event: cancelled)) }
+                else { sheetHandlers[prototype]?(cancelled) }
+                return
+            }
+            clearSelectionRoute()
+            selectionPeers = Set(phones.filter { $0.mirrorsPhotoSheets && $0.mirrorsPhotoSelections }.map(\.id))
+            activeSheet = (prototype, event, phone)
+        case .dismiss:
+            guard activeSheet?.open.request == event.request else { return }
+            activeSheet = nil
+            selectionRoute = (prototype, event.request, phone)
+        }
+        if phone != nil { sheetHandlers[prototype]?(event) }
+        for target in phones where target.mirrorsPhotoSheets && target.id != phone {
+            peers[target.id]?.connection.send(.photoSheet(prototype: prototype, event: event))
+        }
+    }
+
+    private func clearSelectionRoute() {
+        selectionTask?.cancel()
+        selectionTask = nil
+        receivingSelectionFrom = nil
+        selectionRoute = nil
+        selectionPeers.removeAll()
+    }
+
+    func sendPhotoSelection(_ request: UUID, names: [String], prototype: String, host: PrototypeHost) {
+        guard let route = selectionRoute, route.prototype == prototype, route.request == request,
+              route.sender == nil, !selectionPeers.isEmpty else { return }
+        selectionTask?.cancel()
+        selectionTask = Task {
+            do {
+                let payload = try await host.photoSelectionPayload(names)
+                guard !Task.isCancelled else { return }
+                deliverPhotoSelection(request, payload: payload, prototype: prototype, from: nil)
+            } catch {
+                if !Task.isCancelled { problem = "The selected photos could not be sent to the paired viewer." }
+            }
+        }
+    }
+
+    func deliverPhotoSelection(_ request: UUID, payload: Data, prototype: String, from phone: Int?) {
+        guard let route = selectionRoute, route.request == request, route.prototype == prototype, source?.prototype == prototype,
+              route.sender == phone, !payload.isEmpty, payload.count <= LinkedPhotoSelection.maxBytes else { return }
+        if let phone, !selectionPeers.contains(phone) { return }
+        selectionRoute = nil
+        let frame = LinkFrame(.photoSelection(prototype: prototype, request: request), payload: payload)
+        for id in selectionPeers where id != phone { peers[id]?.connection.send(frame) }
+        if phone != nil, let host = selectionHosts[prototype]?() {
+            selectionTask?.cancel()
+            receivingSelectionFrom = phone
+            selectionTask = Task {
+                do { try await host.receivePhotoSelection(request, payload: payload) }
+                catch { if !Task.isCancelled { problem = "The selected photos could not be opened in the Mac viewer." } }
+            }
+        }
+    }
+
+    private func endPhotoSheet() {
+        clearSelectionRoute()
+        guard let sheet = activeSheet else { return }
+        activeSheet = nil
+        let end = PhotoSheetEvent.dismiss(request: sheet.open.request)
+        sheetHandlers[sheet.prototype]?(end)
+        for target in phones where target.mirrorsPhotoSheets {
+            peers[target.id]?.connection.send(.photoSheet(prototype: sheet.prototype, event: end))
+        }
     }
 
     /// Lets go of every finger and key phones hold in `prototype`, through its handler:
@@ -285,6 +379,7 @@ public final class DeviceLink {
     }
 
     private func stop() {
+        endPhotoSheet()
         server.stop()
         for peer in peers.values { peer.connection.close() }
         peers = [:]
@@ -304,13 +399,20 @@ public final class DeviceLink {
 
     // MARK: Phones
 
+    static func incomingPayloadLimit(after hello: LinkMessage.Hello?, photoLimit: Int = LinkedPhotoSelection.maxBytes) -> Int {
+        guard let hello, hello.link == LinkMessage.version, hello.offers(LinkMessage.Feature.photoSelection) else {
+            return DesignRequest.largestPicture
+        }
+        return max(DesignRequest.largestPicture, photoLimit)
+    }
+
     private func accept(_ connection: LinkConnection) {
         // Anything can open a connection; only one with the key gets past the handshake.
         // So they are few, and one that has not said hello in time is dropped.
         guard peers.count < Self.mostPeers else { return connection.close() }
-        // A phone sends no files, only a picture with what it asks of the assistant: more
-        // than that is not buffered, whatever a frame may carry the other way.
-        connection.largestPayload = DesignRequest.largestPicture
+        // Bound incoming frames before hello. Only a paired photo-capable player
+        // needs room for an entire confirmed selection.
+        connection.largestPayload = Self.incomingPayloadLimit(after: nil)
         let id = nextPeer
         nextPeer += 1
         peers[id] = (connection, LinkOutbox())
@@ -325,6 +427,9 @@ public final class DeviceLink {
             case .ready:
                 connection?.send(.hello(self.hello))
             case .closed:
+                if self.activeSheet?.phone == id { self.endPhotoSheet() }
+                self.selectionPeers.remove(id)
+                if self.selectionRoute?.sender == id || self.receivingSelectionFrom == id { self.clearSelectionRoute() }
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
                 if self.motionPhone == id { self.phoneMotion = nil; self.motionPhone = nil }
@@ -340,11 +445,14 @@ public final class DeviceLink {
         switch frame.message {
         case let .hello(hello):
             guard hello.link == LinkMessage.version else { return peer.connection.close() }
+            let receivesSelections = hello.offers(LinkMessage.Feature.photoSelection)
+            peer.connection.largestPayload = Self.incomingPayloadLimit(after: hello)
             phones.removeAll { $0.id == id }
             phones.append(Phone(
                 id: id, name: hello.name,
                 notice: hello.kinds == PrototypeHost.kinds ? nil : "Its app is a different version from this tango.",
-                designs: hello.offers(LinkMessage.Feature.design)
+                designs: hello.offers(LinkMessage.Feature.design), mirrorsPhotoSheets: hello.offers(LinkMessage.Feature.photoSheet),
+                mirrorsPhotoSelections: receivesSelections
             ))
             sendChat(to: id)
             // It gets the prototype as it is now.
@@ -356,7 +464,12 @@ public final class DeviceLink {
             }
         case let .need(wanted):
             for blob in peers[id]?.outbox.blobs(for: wanted) ?? [] { peer.connection.send(blob) }
-        case let .applied(_, revision):
+        case let .applied(prototype, revision):
+            if let sheet = activeSheet, sheet.prototype == prototype, sheet.phone != id,
+               phones.contains(where: { $0.id == id && $0.mirrorsPhotoSheets && $0.shows == nil }) {
+                if phones.contains(where: { $0.id == id && $0.mirrorsPhotoSelections }) { selectionPeers.insert(id) }
+                peer.connection.send(.photoSheet(prototype: prototype, event: sheet.open))
+            }
             peers[id]?.outbox.answered(revision: revision)
             update(id) { $0.shows = revision; if $0.notice?.hasPrefix("Its app") != true { $0.notice = nil } }
             pump(id)
@@ -375,6 +488,12 @@ public final class DeviceLink {
             } else if motion.prototype == source?.prototype, phones.contains(where: { $0.id == id }) {
                 phoneMotion = motion
                 motionPhone = id
+            }
+        case let .photoSelection(prototype, request):
+            deliverPhotoSelection(request, payload: frame.payload, prototype: prototype, from: id)
+        case let .photoSheet(prototype, event):
+            if phones.contains(where: { $0.id == id && $0.mirrorsPhotoSheets }) {
+                mirrorPhotoSheet(event, prototype: prototype, from: id)
             }
         case let .input(input):
             // Only from a phone that said hello, for a prototype a window plays, with a
@@ -420,6 +539,7 @@ public final class DeviceLink {
         guard isEnabled else { return }
         let other = self.source?.prototype != source.prototype
         if let old = self.source, other { close(old.prototype) }
+        if self.source?.restartToken != source.restartToken { endPhotoSheet() }
         self.source = source
         snapshot = nil
         build()
@@ -438,6 +558,8 @@ public final class DeviceLink {
     /// Tells every phone a prototype is over, and takes back what of it had not gone out:
     /// an update left waiting would bring it back.
     private func close(_ prototype: String) {
+        clearSelectionRoute()
+        if activeSheet?.prototype == prototype { endPhotoSheet() }
         // What phones held in it is let go of here: the phone's own releases may come
         // after it has stopped showing it.
         releaseInput(phone: nil, prototype: prototype)
