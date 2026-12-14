@@ -152,6 +152,9 @@ final class LoggingTransport: AssistantTransport {
                     switch message["type"] as? String {
                     case "tool_call":
                         self?.write("<- tool_call \(message["name"] as? String ?? "?") \(Self.json(message["input"] ?? [:]))")
+                    case "usage":
+                        let counts = message.filter { ["input", "output", "cached", "used"].contains($0.key) }
+                        self?.write("<- usage \(Self.json(counts))")
                     case "done": self?.write("<- done")
                     case "error": self?.write("<- error \(message["message"] as? String ?? "")")
                     default: break

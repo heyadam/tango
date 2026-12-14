@@ -86,7 +86,7 @@ extension ScenePreparation.Plan {
         if name == "edit_document", let operations = input["operations"] as? [[String: Any]],
            let plan = Self(operations) { return plan }
         let preview = name == "edit_document" ? input["preview"] as? [String: Any] : input
-        guard (name == "view_prototype" || name == "edit_document"), preview?["shots"] != nil else { return nil }
+        guard (name == "view_prototype" || name == "edit_document"), preview?["shots"] != nil || preview?["review"] != nil else { return nil }
         return Self(folder: AssistantToolbox.sceneInbox)
     }
 }

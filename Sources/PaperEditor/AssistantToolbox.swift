@@ -14,6 +14,22 @@ public struct AssistantToolResult {
     var pendingDiagnostic: (@MainActor () async -> AssistantToolResult)?
     var pendingShots: [@MainActor () -> Data?] = []
     var previewOnly = false
+    var review: SceneReview.Capture?
+    private var heroMetrics: SceneDiagnostics.Metrics?
+
+    mutating func finishReview(sheet: Data?) {
+        guard let review else { return }
+        self.review = nil
+        guard !images.isEmpty else { return }
+        if let heroMetrics { review.notes += review.state.assess(heroMetrics, scene: review.scene) }
+        if let key = review.key, let sheet {
+            images = [sheet]
+            review.notes += "\nContact sheet in reading order · hero, alternate angle (+32°), center crop of hero."
+            if let yaw = review.yaw { review.notes += " Hero yaw \(Value.format(yaw))°." }
+            review.state.cached = (key, sheet, review.notes)
+        }
+        text += review.notes
+    }
 
     /// Each shot owns a snapshot. Yield between renders without holding a
     /// transaction or the chat’s temporary refs across a suspension.
@@ -33,10 +49,17 @@ public struct AssistantToolResult {
             appendShot(jpeg)
         }
         pendingShots.removeAll()
+        let sheet = review?.key != nil && images.count == 2
+            ? await SceneReview.compose(hero: images[0], alternate: images[1]) : nil
+        finishReview(sheet: sheet)
     }
     mutating func appendShot(_ image: Data) {
         images.append(image)
-        if let check = SceneDiagnostics.picture(image) { text += "\nShot \(images.count) · " + check }
+        if let metrics = SceneDiagnostics.metrics(image) {
+            if images.count == 1, review != nil { heroMetrics = metrics }
+            let note = "\nShot \(images.count) · " + metrics.summary
+            if let review { review.notes += note } else { text += note }
+        }
     }
     public var image: Data? { images.first }
     public var isError = false
@@ -64,6 +87,7 @@ public struct AssistantToolbox {
     /// The undo menu's name for one batch of edits.
     public let editName: String
     var preparation: ScenePreparation?
+    var sceneReview: SceneReview?
     var sceneImportFolder = Self.sceneInbox
 
     public init(store: DocumentStore, editName: String = "Agent Edit") {
@@ -347,6 +371,7 @@ public struct AssistantToolbox {
         var combined = result
         combined.images += looked.images
         combined.pendingShots = looked.pendingShots
+        combined.review = looked.review
         combined.previewOnly = true
         combined.text += "\n\nPreview: " + looked.text
         return combined
@@ -355,7 +380,7 @@ public struct AssistantToolbox {
     // MARK: Looking
 
     private func view(_ input: [String: Any]) -> AssistantToolResult {
-        if input["shots"] != nil {
+        if input["shots"] != nil || input["review"] != nil {
             do {
                 return try sceneShots(layerID(input["scene"], Batch()), input, start: startScreen(input))
             } catch {

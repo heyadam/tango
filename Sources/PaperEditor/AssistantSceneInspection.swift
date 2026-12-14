@@ -139,35 +139,76 @@ extension AssistantToolbox {
         let edited = store.document
         let preview = store.runtimeDocument
         let scope = store.scope
-        guard let shots = query["shots"] as? [[String: Any]], (1...4).contains(shots.count),
+        let requested = query["shots"] as? [[String: Any]]
+        let simple = requested?.count == 1 && requested?.first?.isEmpty == true
+        let sheet = query["review"] as? Bool ?? (simple && sceneReview?.needsSheet == true)
+        if sheet && query["shots"] != nil && !simple { throw Problem("Use review or custom shots separately.") }
+        guard sheet || (1...4).contains(requested?.count ?? 0),
               let original = edited.layer(id)?.scene,
               let node = edited.graph.viewNode(layer: id) else {
             throw Problem("Supply a scene view and one to four shots.")
         }
         let screen = store.screen(holding: id)?.id
         if let start, let screen, start != screen { throw Problem("That scene belongs to another screen.") }
-        let report = try inspectScene(id, [:])
-        var result = AssistantToolResult(text: "Fresh previews in order \(Self.json(shots))\n" + report.text, summary: "Rendered \(shots.count) shots")
+        let startPage = start ?? screen
         let assets = store.assets, registry = store.runtimeRegistry
-        for shot in shots {
-            var document = edited
-            var scene = original
-            for (key, port) in ["yaw": "cameraYaw", "pitch": "cameraPitch", "distance": "cameraDistance"] where shot[key] != nil {
-                guard let n = Self.number(shot[key]), key != "distance" || (0.05...1000).contains(n) else {
-                    throw Problem("Invalid shot \(key).")
+        let report = try inspectScene(id, [:])
+        var result = AssistantToolResult(text: report.text, summary: "Rendered scene")
+        if sheet {
+            let key = SceneReview.Key(scene: id, screen: startPage, scope: scope,
+                                      revision: store.documentRevision, registry: store.registryRevision, assets: assets)
+            if let cached = sceneReview?.cached, cached.key == key {
+                result.text = "Reused unchanged contact sheet.\n" + report.text + cached.notes
+                result.images = [cached.image]
+                result.summary = "Reused scene preview"
+                return result
+            }
+            let capture = SceneReview.Capture(state: sceneReview ?? SceneReview(), scene: id, key: key)
+            result.review = capture
+            let target = scope.map { id == edited.screen.id ? $0 : ComponentExpansion.derive($0, id) } ?? id
+            // Read the camera at the exact frame used for the hero, including any cables.
+            result.pendingShots.append {
+                let frames = ViewerSnapshot.bitmaps(of: scope == nil ? edited : preview, assets: assets,
+                    registry: registry, steps: [.wait(0), .look], startScreen: startPage) { tree in
+                    capture.yaw = tree.find(target)?.scene?.number("cameraYaw")
                 }
-                document.graph.disconnect(input: PortRef(node: node.id, port: SceneUse.portID(port)))
-                scene.values[port] = .number(n)
+                return frames.first.flatMap { ViewerSnapshot.jpeg(from: $0) }
             }
-            document.screen.update(id) { $0.scene = scene }
-            if let scope { document = preview.merging(inside: document, of: scope) }
-            let tap = Self.point(shot["tap"])
-            guard shot["tap"] == nil || tap != nil, let seconds = Self.number(shot["seconds"] ?? 0), (0...30).contains(seconds) else {
-                throw Problem("Use seconds 0–30 and tap {x,y}.")
+            result.pendingShots.append {
+                guard let yaw = capture.yaw, yaw.isFinite else { return nil }
+                var document = edited
+                document.graph.disconnect(input: PortRef(node: node.id, port: SceneUse.portID("cameraYaw")))
+                document.screen.update(id) { $0.scene?.values["cameraYaw"] = .number(yaw + 32) }
+                if let scope { document = preview.merging(inside: document, of: scope) }
+                return ViewerSnapshot.jpeg(of: document, assets: assets, registry: registry, startScreen: startPage)
             }
-            result.pendingShots.append { [document] in
-                ViewerSnapshot.jpeg(of: document, assets: assets, registry: registry, tap: tap,
-                                    seconds: seconds, startScreen: start ?? screen)
+            result.summary = "Rendered contact sheet"
+        } else if let shots = requested {
+            result.text = "Fresh previews in order \(Self.json(shots))\n" + report.text
+            result.summary = "Rendered \(shots.count) shots"
+            if simple, let sceneReview {
+                result.review = SceneReview.Capture(state: sceneReview, scene: id, key: nil)
+            }
+            for shot in shots {
+                var document = edited
+                var scene = original
+                for (key, port) in ["yaw": "cameraYaw", "pitch": "cameraPitch", "distance": "cameraDistance"] where shot[key] != nil {
+                    guard let n = Self.number(shot[key]), key != "distance" || (0.05...1000).contains(n) else {
+                        throw Problem("Invalid shot \(key).")
+                    }
+                    document.graph.disconnect(input: PortRef(node: node.id, port: SceneUse.portID(port)))
+                    scene.values[port] = .number(n)
+                }
+                document.screen.update(id) { $0.scene = scene }
+                if let scope { document = preview.merging(inside: document, of: scope) }
+                let tap = Self.point(shot["tap"])
+                guard shot["tap"] == nil || tap != nil, let seconds = Self.number(shot["seconds"] ?? 0), (0...30).contains(seconds) else {
+                    throw Problem("Use seconds 0–30 and tap {x,y}.")
+                }
+                result.pendingShots.append { [document] in
+                    ViewerSnapshot.jpeg(of: document, assets: assets, registry: registry, tap: tap,
+                                        seconds: seconds, startScreen: start ?? screen)
+                }
             }
         }
         if preparation == nil {
@@ -176,6 +217,9 @@ extension AssistantToolbox {
                 result.appendShot(image)
             }
             result.pendingShots.removeAll()
+            let image = sheet && result.images.count == 2
+                ? SceneReview.sheet(hero: result.images[0], alternate: result.images[1]) : nil
+            result.finishReview(sheet: image)
         }
         return result
     }
