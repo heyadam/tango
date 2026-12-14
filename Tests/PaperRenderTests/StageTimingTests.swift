@@ -20,6 +20,8 @@ import Testing
         #expect(skipped.skippedScenes == 1)
         #expect(skipped.completed == 0)
         #expect(skipped.total == nil)
+        let partial = GPUTiming(passes: [.init(name: "Shader", start: 1, end: 1.002)], skippedScenes: 1)
+        #expect(partial.total == nil)
         let aborted = GPUTiming(passes: [.init(name: "Shader", start: 1, end: 1.001)], failedScenes: 1)
         #expect(aborted.failures == 1)
         #expect(aborted.total == nil)
@@ -41,6 +43,9 @@ import Testing
         }
         let first = await frame(1)
         #expect(first.completed == 1)
+        surface.settle()
+        #expect(surface.hasPresented(.normal))
+        #expect(!surface.hasPresented(.depth))
         #expect(first.counterStatus == "off")
         #expect(first.stages.isEmpty)
         #expect(first.scenes.first?.shadowStatus == "rendered")
@@ -74,6 +79,7 @@ import Testing
         let again = await frame(4)
         #expect(again.cachedScenes == 1)
         let invalid = await frame(5, size: .zero)
+        #expect(!surface.hasPresented(.normal))
         #expect(invalid.failedScenes == 1)
         #expect(invalid.total == nil)
     }

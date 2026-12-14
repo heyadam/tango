@@ -68,6 +68,7 @@ for feature in ("hud", "counters"):
         assert baseline["counters"] == {"off": 4} and "off" not in enabled["counters"]
     print(feature, "OK")
 
+profile("Cloudline", "--compare", "rays", "--runs", "1", "--warmup", "1", "--frames", "2", valid=False)
 profile("Midnight", "--frames", "0", valid=False)
 profile("Midnight", "--view", "depth", valid=False)
 with TemporaryDirectory() as folder:

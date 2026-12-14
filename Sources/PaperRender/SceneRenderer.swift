@@ -75,11 +75,13 @@ final class SceneRendering {
     let average: MTLRenderPipelineState
     let tone: MTLRenderPipelineState
     // Keep pipeline creation and all diagnostic branches out of normal shaders.
-    private enum Inspection { case mesh, copies, traced, display }
+    private enum Inspection { case mesh, copies, traced, display, coverage, coverageCopies }
     private let makeInspection: (Inspection) throws -> MTLRenderPipelineState
     private(set) lazy var debugMesh = try? makeInspection(.mesh)
     private(set) lazy var debugCopies = try? makeInspection(.copies)
     private(set) lazy var debugTraced = try? makeInspection(.traced)
+    private(set) lazy var debugCoverage = try? makeInspection(.coverage)
+    private(set) lazy var debugCoverageCopies = try? makeInspection(.coverageCopies)
     private(set) lazy var debugDisplay = try? makeInspection(.display)
     /// Reads a picture of light between its pixels, and nothing past its edges.
     let clampedSampler: MTLSamplerState
@@ -189,6 +191,8 @@ final class SceneRendering {
             case .mesh: try make(traced: false, fragment: "scene_debug")
             case .copies: try make(traced: false, vertex: "particle_vertex", fragment: "scene_debug")
             case .traced: try make(traced: true, fragment: "scene_debug")
+            case .coverage: try make(traced: false, blending: true, fragment: "scene_debug")
+            case .coverageCopies: try make(traced: false, blending: true, vertex: "particle_vertex", fragment: "scene_debug")
             case .display: try post("post_debug", .bgra8Unorm)
             }
         }
@@ -754,18 +758,27 @@ final class SceneSurface {
     /// The results, drawn into in turn and shown once finished, as a shader view's are.
     private lazy var ring: SurfaceRing = {
         let ring = SurfaceRing(showingIn: display)
-        ring.onFailure = { [weak self] in
-            guard let self else { return }
-            shown = nil
-            sampleCount = 0
-            history = nil
-            preview = nil
-            rayBindings = nil
-            built = nil
-            shadows.invalidate()
-        }
+        ring.onFailure = { [weak self] in self?.invalidateFrame() }
         return ring
     }()
+
+    private func invalidateFrame() {
+        shown = nil
+        sampleCount = 0
+        needsRefinement = false
+        history = nil
+        preview = nil
+        rayBindings = nil
+        built = nil
+        shadows.invalidate()
+    }
+
+    /// Check after draining the ring. A failed draw leaves the previous
+    /// surface visible, so display.contents alone cannot validate a capture.
+    func hasPresented(_ mode: SceneDebugMode) -> Bool {
+        shown?.debug == mode && display.contents != nil
+    }
+
     /// The scene's light, four samples a pixel, and resolved to one.
     private var samples: MTLTexture?
     private var light: MTLTexture?
@@ -1180,7 +1193,7 @@ final class SceneSurface {
         // frame must have been built.
         var submitted = false
         defer { if !submitted { buffer.commit() } }
-        let inspectRays = debugMode == .reflections || debugMode == .shadows
+        let inspectRays = debugMode == .reflections || debugMode == .shadows || debugMode == .rayDensity
         let rays = scene.value("rayTracing").boolValue && (!meshInspection || inspectRays) ? trace(draws, into: buffer) : nil
         uniforms.settings.y = rays == nil ? 0 : 1
         // Check the hit before following any indirect vertex or texture address.
@@ -1223,6 +1236,8 @@ final class SceneSurface {
             debugUnavailableReason = "Depth requires a visible opaque surface in this scene."
         } else if meshInspection && ordered.isEmpty {
             debugUnavailableReason = "This view requires a visible mesh or particle."
+        } else if debugMode == .rayDensity && rays == nil {
+            debugUnavailableReason = "Ray density requires enabled tracing, a supported GPU and traceable geometry."
         } else if debugMode == .shadows && shadowMap == nil && (rays == nil || uniforms.lightColor.w >= 1.5) {
             debugUnavailableReason = "Enable a directional shadow map or Interactive or Full ray tracing."
         }
@@ -1322,11 +1337,18 @@ final class SceneSurface {
                 encoder.setCullMode(item.cloud ? .front : item.part.isOpen ? .none : .back)
             }
             if meshInspection {
-                // Draw the first visible material, even when the surface is glass.
-                // Discarded texels and the ordinary depth test still apply.
-                encoder.setDepthStencilState(rendering.depth)
-                let traced = rays != nil && item.uniforms.detail.x == 0 && item.particles == nil
-                guard let pipeline = item.particles != nil ? rendering.debugCopies : (traced ? rendering.debugTraced : rendering.debugMesh) else {
+                let pipeline: MTLRenderPipelineState?
+                if debugMode == .overdraw {
+                    // Count all surviving layers, including those hidden by closer geometry.
+                    encoder.setDepthStencilState(rendering.depthIgnored)
+                    pipeline = item.particles != nil ? rendering.debugCoverageCopies : rendering.debugCoverage
+                } else {
+                    // Draw the nearest material, even when the surface is glass.
+                    encoder.setDepthStencilState(rendering.depth)
+                    let traced = rays != nil && item.uniforms.detail.x == 0 && item.particles == nil
+                    pipeline = item.particles != nil ? rendering.debugCopies : (traced ? rendering.debugTraced : rendering.debugMesh)
+                }
+                guard let pipeline else {
                     debugUnavailableReason = "The material inspection shader is unavailable."
                     continue
                 }
@@ -1377,6 +1399,7 @@ final class SceneSurface {
         // The glow: the brightest light at a quarter of the size, blurred, then at an eighth,
         // blurred again; then everything toned into the picture shown.
         let bloom = SceneRendering.clamp(scene.number("bloom"), 0, 10)
+        var postFailed = false
         func post(_ pipeline: MTLRenderPipelineState, into target: MTLTexture, reading textures: [MTLTexture], step: SIMD2<Float>, threshold: Float = 0, lens: SIMD4<Float>? = nil) {
             let into = MTLRenderPassDescriptor()
             into.colorAttachments[0].texture = target
@@ -1391,8 +1414,8 @@ final class SceneSurface {
                 else { name = "Bloom" }
                 counters.attach(into, name: name)
             }
-            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else {
-                timing?.failedScenes += 1
+            guard !postFailed, let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else {
+                postFailed = true
                 return
             }
             var settings = lens ?? SIMD4<Float>(step.x, step.y, bloom, threshold)
@@ -1490,6 +1513,12 @@ final class SceneSurface {
         } else {
             post(rendering.tone, into: output.texture, reading: [light, dark, dark], step: .zero)
         }
+        // A partially encoded post chain has undefined output. Commit the
+        // resource work above via defer, without publishing it to the ring.
+        guard !postFailed else {
+            invalidateFrame()
+            return
+        }
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
         if let timing {
@@ -1542,6 +1571,21 @@ final class SceneSurface {
 
     /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
     func settle() { ring.settle() }
+
+    #if os(macOS)
+    /// Only read after settle(), while the normal frame is frozen.
+    var inspectionTargets: [(String, MTLTexture)] {
+        guard shown?.debug == .normal, let light else { return [] }
+        var targets = [("Scene radiance", light)]
+        if let behindGlass { targets.append(("Before glass", behindGlass)) }
+        if let focused { targets.append(("Depth of field", focused)) }
+        if let near, let wide {
+            targets.append(("Near bloom", near.0))
+            targets.append(("Wide bloom", wide.0))
+        }
+        return targets
+    }
+    #endif
 
     // These immutable bindings belong to the prepared objects. A camera or light
     // change can reuse the material buffer and residency list with the structure.

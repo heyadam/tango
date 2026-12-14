@@ -82,6 +82,7 @@ nonisolated struct ScenePreparation: Sendable {
 
 extension ScenePreparation.Plan {
     @MainActor static func work(_ name: String, _ input: [String: Any]) -> Self? {
+        if AssistantToolbox.diagnosticNames.contains(name) { return Self(folder: AssistantToolbox.sceneInbox) }
         if name == "edit_document", let operations = input["operations"] as? [[String: Any]],
            let plan = Self(operations) { return plan }
         let preview = name == "edit_document" ? input["preview"] as? [String: Any] : input

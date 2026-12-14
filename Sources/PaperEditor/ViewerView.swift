@@ -57,14 +57,21 @@ public final class ViewerView: NSView {
     /// Live assistant snapshots always show the prototype at its current pose.
     func normalPicture(scale: CGFloat) -> CGImage? {
         let mode = host.sceneDebugMode
-        guard mode != .normal else { return host.picture(scale: scale) }
         host.renderer.finishGPUWork()
-        host.renderer.sceneDebugMode = .normal
-        host.renderCurrent()
-        defer {
-            host.renderer.sceneDebugMode = mode
-            host.renderCurrent(waits: false)
+        // The user may have closed the debugger before the next display
+        // callback. The selected mode can already be normal while the layer
+        // still holds a diagnostic image.
+        if !host.renderer.hasPresentedScenes(in: .normal) {
+            host.renderer.sceneDebugMode = .normal
+            host.renderCurrent()
         }
+        defer {
+            if mode != .normal {
+                host.renderer.sceneDebugMode = mode
+                host.renderCurrent(waits: false)
+            }
+        }
+        guard host.renderer.hasPresentedScenes(in: .normal) else { return nil }
         return host.picture(scale: scale)
     }
 

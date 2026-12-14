@@ -1,6 +1,6 @@
 /// A presentation choice on a renderer. Never persisted in the scene.
 public nonisolated enum SceneDebugMode: String, CaseIterable, Sendable, Identifiable {
-    case normal, depth, normals, roughness, metalness, reflections, shadows, motion, history
+    case normal, depth, normals, roughness, metalness, reflections, shadows, motion, history, overdraw, rayDensity
 
     public var id: String { rawValue }
 
@@ -15,12 +15,16 @@ public nonisolated enum SceneDebugMode: String, CaseIterable, Sendable, Identifi
         case .shadows: "Shadow visibility"
         case .motion: "Motion vectors"
         case .history: "History rejection"
+        case .overdraw: "Mesh overdraw (prototype)"
+        case .rayDensity: "Ray density (prototype)"
         }
     }
 
     public var legend: String {
         switch self {
         case .normal: "Original scene"
+        case .overdraw: "Mesh layers before depth testing · Black 0, blue 1, green 2, yellow 4, red 8+."
+        case .rayDensity: "Nearest mesh ray queries · Black 0, blue 1, green 4, yellow 16, red 64+. Amber stripes mean unavailable."
         case .depth: "Solid depth · Near is white, far is black. Gray marks the camera target plane."
         case .normals: "Mesh normals · Red X, green Y, blue Z. Gray is zero."
         case .roughness: "Mesh surfaces · Smooth is black, rough is white."
@@ -36,7 +40,7 @@ public nonisolated enum SceneDebugMode: String, CaseIterable, Sendable, Identifi
 
     var inspectsMesh: Bool {
         switch self {
-        case .normals, .roughness, .metalness, .reflections, .shadows: true
+        case .normals, .roughness, .metalness, .reflections, .shadows, .overdraw, .rayDensity: true
         default: false
         }
     }
@@ -53,6 +57,8 @@ public nonisolated enum SceneDebugMode: String, CaseIterable, Sendable, Identifi
         case .shadows: 6
         case .motion: 7
         case .history: 8
+        case .overdraw: 9
+        case .rayDensity: 10
         }
     }
 }
