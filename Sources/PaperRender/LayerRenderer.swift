@@ -190,6 +190,17 @@ public final class LayerRenderer {
         CATransaction.commit()
     }
 
+    #if os(macOS)
+    /// Explicit, bounded readback. No additional render targets on the live path.
+    package func frozenSceneImages() -> [SceneIntermediateImage] {
+        finishGPUWork()
+        let ordered = scenes.sorted {
+            ($0.key.id.uuidString, $0.key.instance) < ($1.key.id.uuidString, $1.key.instance)
+        }
+        return SceneIntermediateImage.capture(ordered.map(\.value))
+    }
+    #endif
+
     /// Display only. Each Viewer and snapshot has a distinct renderer.
     public var sceneDebugMode: SceneDebugMode = .normal
     public var sceneDebugUnavailableReasons: [String] {

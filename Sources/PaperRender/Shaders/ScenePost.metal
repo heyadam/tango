@@ -251,6 +251,14 @@ fragment float4 post_debug(PostVertex in [[stage_in]],
         return float4(float3(d < 1.0 ? focus / (focus + distance) : 0.0), 1);
     }
     float3 value = source.sample(pick, in.uv).rgb;
+    if (mode == 9.0 || mode == 10.0) {
+        // Map the resolved sample mean, doubling layers or quadrupling rays per stop.
+        float level = log2(max(value.r, 1.0)) * (mode == 9.0 ? 1.0 : 0.5);
+        float3 color = mix(float3(0, 0.5, 1), float3(0.05, 0.86, 0.35), saturate(level));
+        color = mix(color, float3(1, 0.8, 0), saturate(level - 1.0));
+        color = mix(color, float3(1, 0.08, 0.08), saturate(level - 2.0));
+        return float4(color * saturate(value.r), 1);
+    }
     if (mode == 5.0) { value = pow(value / (1.0 + value), float3(1.0 / 2.2)); }
     if (mode == 7.0) {
         // Signed motion from here to the previous sample in input pixels.

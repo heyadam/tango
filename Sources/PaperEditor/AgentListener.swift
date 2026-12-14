@@ -259,6 +259,7 @@ public final class AgentListener {
         /// The bodies `queue` holds, together.
         private(set) var queuedBytes = 0
         /// The body of the request whose answer is being worked out, or 0.
+        var answerTask: Task<Void, Never>?
         var answeringBytes = 0
         /// Reading stopped because the connection has as much waiting as it may: what is
         /// unread waits in the socket, and in `buffer`, until answers make room.
@@ -410,6 +411,8 @@ public final class AgentListener {
         func close() {
             guard !closed else { return }
             closed = true
+            answerTask?.cancel()
+            answerTask = nil
             queue.removeAll()
             idleTimer?.cancel()
             idleTimer = nil
@@ -776,10 +779,11 @@ public final class AgentListener {
         let request = client.queue.removeFirst()
         client.answeringBytes = request.body.count
         client.answering = true
-        Task { [weak self, weak client] in
+        client.answerTask = Task { [weak self, weak client] in
             guard let self else { return }
             let response = await self.answer(request)
             guard let client, !client.isClosed else { return }
+            client.answerTask = nil
             client.answering = false
             client.answeringBytes = 0
             if request.headers["connection"]?.lowercased().contains("close") == true

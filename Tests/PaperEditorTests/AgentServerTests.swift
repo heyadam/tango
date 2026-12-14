@@ -98,6 +98,7 @@ import PaperModel
         #expect(tools.compactMap { $0["name"] as? String } == [
             "get_reference", "list_documents", "new_document", "get_document", "edit_document",
             "view_prototype", "interact_prototype",
+            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "create_variation", "apply_variation", "clear_variations",
             "set_window", "undo", "redo",
             "mark_baseline", "get_changes", "compare_prototype",
@@ -563,6 +564,7 @@ import PaperModel
         let tools = try #require((try ask(server(), "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         let withVariation: Set<String> = [
             "get_document", "edit_document", "view_prototype", "interact_prototype",
+            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "apply_variation", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype",
         ]
         for tool in tools {

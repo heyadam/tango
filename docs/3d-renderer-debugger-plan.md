@@ -1,10 +1,10 @@
 # Tango 3D Renderer Debugger
 
-**Milestones 1 and 2 approved · 14 December 2026 · Revision 2**
+**Milestones 1–5 approved · 14 December 2026 · Revision 3**
 
 ## Scope
 
-Milestones 1 and 2 are the first release. See the [Gate B review](renderer-debugger.md#gate-b-review) before deciding whether to start milestones 3–5. Approval covers local implementation and testing. Publication and changes to default rendering quality are separate decisions.
+Milestones 1 and 2 are the first release. After the [Gate B review](renderer-debugger.md#gate-b-review), milestones 3–5 were authorized for local development. Approval covers local implementation and testing. Publication and changes to default rendering quality are separate decisions.
 
 ## Outcome
 
@@ -58,13 +58,13 @@ Exact ray counts, history reuse percentages and per-pixel timings require dedica
 - Run targeted tests, full Swift tests, both builds, and validated simulator smoke tests on iPhone 18 Pro with iOS 27.2. The simulator checks fallback rendering and controls. Physical iPhone testing is required before claiming on-device performance or hardware ray tracing support.
 - Review profiling accuracy, overhead, image comparisons and unsupported features. Decide whether to proceed, revise or stop.
 
-## Later milestones
+## Milestones 3–5
 
 | Milestone | Deliverable | Acceptance |
 | --- | --- | --- |
-| 3. Regression reports | Reusable performance and image comparisons across the reference scenes, Mountain Drive, Material Study, Breakwater and a reproducible Bonsai fixture if available. Include motion, cuts, stills, image differences and memory trends. | Detect a deliberately introduced slowdown, stale-history artifact and failed submission. Store baselines by hardware and configuration. Keep noisy GPU benchmarks off mandatory shared CI until calibrated. |
-| 4. Agent diagnostics | Expose the same reporting and capture services through the assistant and MCP. Proposed operations include `profile_scene`, `capture_debug_view`, `inspect_material` and `compare_render_quality`. Start with read-only access, bounded captures, cancellation and local artifacts. | An agent identifies a seeded issue, cites evidence and verifies a fix through the same replay without editing the document during diagnosis. |
-| 5. Frame inspector and warnings | Freeze and pick an object, inspect material inputs and texture sizes, browse available intermediate images, and show evidence-backed warnings. Prototype overdraw and ray-density views separately. | Trace a visible defect to a specific scene object. Warn on verified fallbacks or repeated budget misses. Release temporary GPU resources when the inspector closes. |
+| 3. [Regression reports](scene-regression.md) | Reusable performance and image comparisons across the reference scenes, Mountain Drive, Material Study, Breakwater and a reproducible Bonsai fixture if available. Include motion, cuts, stills, image differences and memory trends. | Detect a deliberately introduced slowdown, stale-history artifact and failed submission. Store baselines by hardware and configuration. Keep noisy GPU benchmarks off mandatory shared CI until calibrated. |
+| 4. [Agent diagnostics](scene-agent-diagnostics.md) | Expose the same reporting and capture services through the assistant and MCP. Operations include `profile_scene`, `capture_debug_view`, `inspect_material` and `compare_render_quality`. Start with read-only access, bounded captures, cancellation and local artifacts. | An agent identifies a seeded issue, cites evidence and verifies a fix through the same replay without editing the document during diagnosis. |
+| 5. [Frame inspector and warnings](frame-inspector.md) | Freeze and pick an object, inspect material inputs and texture sizes, browse available intermediate images, and show evidence-backed warnings. Prototype overdraw and ray-density views separately. | Trace a visible defect to a specific scene object. Warn on verified fallbacks or repeated budget misses. Release temporary GPU resources when the inspector closes. |
 
 ## Boundaries
 

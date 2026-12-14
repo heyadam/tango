@@ -13,6 +13,7 @@ import SwiftUI
     private(set) var mode: SceneDebugMode = .normal
     private(set) var report: SceneDiagnosticsReport?
     private(set) var capture: RendererCapture?
+    private(set) var inspector: FrameInspector?
     private(set) var problem: String?
     private(set) var frozen = false
 
@@ -40,6 +41,9 @@ import SwiftUI
 
     func close() { panel?.close() }
     func windowWillClose(_ notification: Notification) {
+        inspector = nil
+        capture = nil
+        frozen = false
         panel?.contentView = nil
         panel = nil
         viewer?.endInspection()
@@ -64,6 +68,7 @@ import SwiftUI
     }
 
     func resume() {
+        inspector = nil
         capture = nil
         problem = nil
         frozen = false
@@ -92,6 +97,7 @@ import SwiftUI
             problem = "No scene frame available. Show a 3D scene in the Viewer and try again."
             return
         }
+        var images: [SceneIntermediateImage]
         var original = diagnostic
         var originalScenes = scenes
         if mode != .normal {
@@ -105,9 +111,13 @@ import SwiftUI
                 return
             }
             original = picture
+            images = renderer.frozenSceneImages()
             host.sceneDebugMode = mode
             host.renderCurrent(waits: false)
+        } else {
+            images = renderer.frozenSceneImages()
         }
+        inspector = FrameInspector(host: host, images: images)
         capture = RendererCapture(original: original, diagnostic: diagnostic, metadata: .init(
             frameID: frameID, time: host.runtime.time, mode: mode.rawValue, scenes: scenes, normalScenes: originalScenes,
             unavailable: reasons, width: diagnostic.width, height: diagnostic.height))
@@ -193,11 +203,26 @@ struct RendererDebuggerView: View {
                 let reasons = debugger.capture?.metadata.unavailable ?? debugger.report?.unavailable ?? []
                 if !reasons.isEmpty { Text(reasons.joined(separator: "\n")).foregroundStyle(.orange) }
             }
-            if let capture = debugger.capture {
+            let warnings = FrameInspector.warnings(
+                scenes: debugger.capture?.metadata.normalScenes ?? debugger.report?.scenes ?? [],
+                history: debugger.report?.gpuHistory ?? [])
+            if !warnings.isEmpty {
+                Section("Warnings") {
+                    ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                        Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                }
+            }
+            if let capture = debugger.capture, let inspector = debugger.inspector {
                 Section("Frame \(capture.metadata.frameID)") {
-                    FrameComparison(capture: capture)
+                    FrameComparison(capture: capture, inspector: inspector)
+                    Text(inspector.selection != nil && inspector.picked == nil
+                         ? "No solid geometry here. Try another point."
+                         : "Click the picture to inspect a solid object.")
+                        .font(.callout).foregroundStyle(.secondary)
                     Button("Save Images and Metadata…", systemImage: "square.and.arrow.down") { debugger.save() }
                 }
+                FrameInspectorSections(inspector: inspector)
             }
             if !debugger.frozen, let report = debugger.report {
                 RendererMetrics(report: report, expanded: $expanded)
@@ -212,6 +237,7 @@ struct RendererDebuggerView: View {
 
 private struct FrameComparison: View {
     let capture: RendererCapture
+    let inspector: FrameInspector
     @State private var fraction = 0.5
 
     var body: some View {
@@ -222,10 +248,19 @@ private struct FrameComparison: View {
                 Image(decorative: capture.diagnostic, scale: 1).resizable()
                 Image(decorative: capture.original, scale: 1).resizable()
                     .mask(alignment: .leading) { Rectangle().frame(width: x) }
-                Rectangle().fill(.white).frame(width: 2).shadow(radius: 2).offset(x: x - 1)
+                if capture.metadata.mode != "normal" {
+                    Rectangle().fill(.white).frame(width: 2).shadow(radius: 2).offset(x: x - 1)
+                }
+                if let point = inspector.selection {
+                    Image(systemName: "scope").foregroundStyle(.white).shadow(radius: 2)
+                        .position(x: point.x * proxy.size.width, y: point.y * proxy.size.height)
+                }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+            .onTapGesture { point in
+                inspector.pick(CGPoint(x: point.x / max(1, proxy.size.width), y: point.y / max(1, proxy.size.height)))
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { event in
                 fraction = min(1, max(0, event.location.x / max(1, proxy.size.width)))
             })
         }

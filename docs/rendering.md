@@ -75,6 +75,8 @@ The [3D Renderer Debugger](renderer-debugger.md) and [papertool profile](scene-p
 
 `GPUTimingSample` measures the union of submitted scene and shader command-buffer intervals. Missing timestamps and failed passes invalidate the total. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. The compact overlay shows the first scene's draw calls, triangles, internal dimensions, effective ray quality and tracked target size. These counts exclude extra passes, spray triangles, the output ring, geometry buffers, acceleration structures and asset memory. For the directional depth pass, `GPUTiming.Scene` separately reports `shadowCasters` (submitted mesh parts, counting a particle emitter once per part) and `shadowDraws` (indexed draw calls). Both are zero when that pass was skipped or reused.
 
+The [frame inspector](frame-inspector.md) copies available normal-frame intermediates into bounded CPU thumbnails at freeze time. [Mesh overdraw and ray query views](scene-density.md) use diagnostic shaders. The [regression suite](scene-regression.md) compares revisions locally.
+
 ### Editing and agents
 
 - **Editing:** the code opens in a pane under the patch graph (`ShaderEditorPane`, `store.editingShader`; Patch > Edit Shader…, Shift-Command-E, the patch's context menu, or the Inspector's Shader section).

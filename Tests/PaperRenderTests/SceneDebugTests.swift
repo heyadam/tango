@@ -44,6 +44,54 @@ import Testing
         #expect(try draw(.metalness) == .zero)
     }
 
+    @Test func overdrawAddsOccludedLayersAndRestoresDepthTesting() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var scene = SceneUse(objects: [SceneObject(shape: .box)], values: [
+            "cameraPitch": .number(0), "cameraYaw": .number(0), "rayTracing": .bool(false),
+        ])
+        surface.draw(scene, size: size, scale: 1)
+        let original = try pixel(surface)
+        surface.draw(scene, size: size, scale: 1, debugMode: .overdraw)
+        #expect(surface.debugUnavailableReason == nil)
+        let two = try pixel(surface) // Front and back, with no depth rejection.
+        #expect(two.y > two.x && two.y > two.z)
+        for _ in 0..<3 { scene.objects.append(SceneObject(shape: .box)) }
+        surface.draw(scene, size: size, scale: 1, debugMode: .overdraw)
+        let eight = try pixel(surface)
+        #expect(eight.x == 255 && eight.y < 30 && eight.z < 30)
+        scene.objects.removeLast(3)
+        surface.draw(scene, size: size, scale: 1)
+        #expect(try pixel(surface) == original)
+    }
+
+    @Test func rayDensityDistinguishesUnavailableFromZeroAndAMissedReflection() throws {
+        let rendering = try #require(SceneRendering.shared)
+        let surface = SceneSurface(rendering: rendering)
+        let box = SceneObject(shape: .box, values: ["roughness": .number(0.8)])
+        var scene = SceneUse(objects: [box], values: [
+            "cameraPitch": .number(0), "cameraYaw": .number(0),
+            "rayQuality": .text("Reflections"), "rayTracing": .bool(false),
+        ])
+        surface.draw(scene, size: size, scale: 1, debugMode: .rayDensity)
+        #expect(surface.debugUnavailableReason != nil)
+        scene.values["rayTracing"] = .bool(true)
+        surface.draw(scene, size: size, scale: 1, debugMode: .rayDensity)
+        guard rendering.traced != nil else {
+            #expect(surface.debugUnavailableReason != nil)
+            return
+        }
+        #expect(surface.debugUnavailableReason == nil)
+        #expect(try pixel(surface) == .zero)
+        scene.objects[0].values["roughness"] = .number(0.1)
+        surface.draw(scene, size: size, scale: 1, debugMode: .rayDensity)
+        let one = try pixel(surface)
+        #expect(one.x == 0 && (127...128).contains(one.y) && one.z == 255)
+        scene.values["rayQuality"] = .text("Full")
+        surface.draw(scene, size: size, scale: 1, debugMode: .rayDensity)
+        let many = try pixel(surface)
+        #expect(many.x > one.x && many.z < one.z)
+    }
+
     @Test func cloudsUseTheSameSolidDepthAsTheInspector() throws {
         let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
         var scene = SceneUse(objects: [SceneObject(shape: .box)], values: ["rayTracing": .bool(false)])
