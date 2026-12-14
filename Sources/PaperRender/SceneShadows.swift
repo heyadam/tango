@@ -32,6 +32,7 @@ extension SceneRendering {
 
 /// A target-centered directional depth map. Optional and independent of ray tracing.
 final class SceneShadows {
+    private(set) var reused = false
     private(set) var drawCount = 0
     private(set) var casterCount = 0
     private var map: MTLTexture?
@@ -47,7 +48,8 @@ final class SceneShadows {
     }
 
     func render(_ scene: SceneUse, items: [SceneItem], uniforms: inout SceneRendering.SceneUniforms,
-                rendering: SceneRendering, buffer: MTLCommandBuffer) -> MTLTexture? {
+                rendering: SceneRendering, buffer: MTLCommandBuffer, counters: GPUStageCounters? = nil) -> MTLTexture? {
+        reused = false
         drawCount = 0
         casterCount = 0
         let span = SceneRendering.clamp(scene.number("shadowSpan"), 0, 2000)
@@ -71,12 +73,13 @@ final class SceneShadows {
         uniforms.shadow = SIMD4(span, SceneRendering.clamp(scene.number("sunShafts"), 0, 10), 0, 0)
         // The owner invalidates on edits to casters. Billboard orientation
         // also depends on the camera, so never reuse a map containing one.
-        if lastProjection == uniforms.sunlight { return map }
+        if lastProjection == uniforms.sunlight { reused = true; return map }
         let pass = MTLRenderPassDescriptor()
         pass.depthAttachment.texture = map
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .store
+        counters?.attach(pass, name: "Directional shadows")
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         var source = uniforms
         source.viewProjection = uniforms.sunlight

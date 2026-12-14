@@ -319,6 +319,7 @@ guard let command = arguments.first else {
       papertool json <document>
       papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"] [--design [--rehearse [ask] | --model <model>]]
+      papertool profile <RayRoom|Midnight|Cloudline|document> [--compare shadows|rays|clouds|hud|counters] [--out report.json] [--capture folder --view mode] [--help]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
@@ -640,6 +641,16 @@ case "reference":
     // What agents are told: every view type and property, every patch with its port ids,
     // every shelf component, icons and fonts. Port ids here are the ones `Builder.connect` takes.
     print(AssistantPrompt.reference(registry: .standard, components: []))
+
+case "profile":
+    if arguments.contains("--help") { print(SceneProfile.usage); break }
+    _ = NSApplication.shared
+    let profile = SceneProfile(Array(arguments.dropFirst()))
+    Task { @MainActor in
+        do { try await profile.run(); exit(0) }
+        catch { fail("Profile failed. \(error.localizedDescription)") }
+    }
+    RunLoop.main.run()
 
 case "viewer":
     guard arguments.count >= 3 else { fail("viewer needs a document and an output path") }

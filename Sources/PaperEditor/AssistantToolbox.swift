@@ -383,7 +383,7 @@ public struct AssistantToolbox {
         // (including their scroll position, open sheets, loaded photos, and tuned tools).
         if input["live"] as? Bool == true, tap == nil, targetView == nil, seconds == 0, start == nil, resized == nil,
            let viewer = store.runningViewers.last,
-           let cgImage = viewer.host.picture(scale: 1),
+           let cgImage = viewer.normalPicture(scale: 1),
            let image = ViewerSnapshot.jpeg(from: NSBitmapImageRep(cgImage: cgImage)) {
             let size = viewer.host.screenSize
             var text = "Live Viewer frame, \(Value.format(size.width)) × \(Value.format(size.height)) points (current interactive state). One pixel is one point."

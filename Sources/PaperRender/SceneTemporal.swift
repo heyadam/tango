@@ -65,8 +65,8 @@ final class SceneTemporal {
         }
         guard let output = texture(descriptor.outputTextureFormat, size, scaler.outputTextureUsage.union(.shaderRead)),
               let previousDepth = texture(.depth32Float, inputSize, [.renderTarget, .shaderRead]),
-              let vectors = texture(.rg16Float, inputSize, scaler.motionTextureUsage.union(.shaderWrite)),
-              let mask = texture(.r8Unorm, inputSize, scaler.reactiveMaskTextureUsage.union(.shaderWrite)) else { return nil }
+              let vectors = texture(.rg16Float, inputSize, scaler.motionTextureUsage.union([.shaderWrite, .shaderRead])),
+              let mask = texture(.r8Unorm, inputSize, scaler.reactiveMaskTextureUsage.union([.shaderWrite, .shaderRead])) else { return nil }
         self.previousDepth = previousDepth
         self.output = output
         self.vectors = vectors
@@ -83,9 +83,9 @@ final class SceneTemporal {
     }
 
     func resolve(_ buffer: MTLCommandBuffer, color: MTLTexture, depth: MTLTexture,
-                 camera: simd_float4x4, reset: Bool) -> MTLTexture {
+                 camera: simd_float4x4, reset: Bool, counters: GPUStageCounters? = nil) -> MTLTexture {
         #if canImport(MetalFX)
-        guard let encoder = buffer.makeComputeCommandEncoder() else { previous = nil; return color }
+        guard let encoder = counters?.makeReprojectionEncoder(buffer) ?? buffer.makeComputeCommandEncoder() else { previous = nil; return color }
         let restart = reset || previous == nil
         var transform = matrix_identity_float4x4
         if let previous, !restart { transform = previous * camera.inverse }

@@ -23,7 +23,13 @@ final class SceneRendering {
     /// ordinary views.
     static let shared: SceneRendering? = ShaderCompiler.shared.flatMap { SceneRendering(compiler: $0) }
 
+    // The iOS simulator cannot resolve multisampled Depth32Float. Render
+    // directly to the postprocessing inputs there, including for lens blur.
+    #if targetEnvironment(simulator)
+    static let samples = 1
+    #else
     static let samples = 4
+    #endif
     /// What a scene is drawn into before it is toned: light, which can be brighter than white.
     static let lightFormat = MTLPixelFormat.rgba16Float
     /// The most glowing objects that light the others.
@@ -68,6 +74,13 @@ final class SceneRendering {
     let blur: MTLRenderPipelineState
     let average: MTLRenderPipelineState
     let tone: MTLRenderPipelineState
+    // Keep pipeline creation and all diagnostic branches out of normal shaders.
+    private enum Inspection { case mesh, copies, traced, display }
+    private let makeInspection: (Inspection) throws -> MTLRenderPipelineState
+    private(set) lazy var debugMesh = try? makeInspection(.mesh)
+    private(set) lazy var debugCopies = try? makeInspection(.copies)
+    private(set) lazy var debugTraced = try? makeInspection(.traced)
+    private(set) lazy var debugDisplay = try? makeInspection(.display)
     /// Reads a picture of light between its pixels, and nothing past its edges.
     let clampedSampler: MTLSamplerState
     /// The same with rays: shadows, what a shiny thing mirrors of the others, and the
@@ -170,6 +183,14 @@ final class SceneRendering {
                 color.destinationAlphaBlendFactor = .oneMinusBlendAlpha
             }
             return try device.makeRenderPipelineState(descriptor: descriptor)
+        }
+        makeInspection = { pass in
+            switch pass {
+            case .mesh: try make(traced: false, fragment: "scene_debug")
+            case .copies: try make(traced: false, vertex: "particle_vertex", fragment: "scene_debug")
+            case .traced: try make(traced: true, fragment: "scene_debug")
+            case .display: try post("post_debug", .bgra8Unorm)
+            }
         }
         do {
             let descriptor = MTLRenderPipelineDescriptor()
@@ -567,6 +588,7 @@ final class SceneRendering {
     static let functions = [
         "scene_fragment_cutout", "shadow_fragment", "solid_shadow_vertex", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "scene_fragment_reflections_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
+        "scene_debug", "scene_debug_traced", "post_debug",
         "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
         "weather_vertex", "weather_fragment", "scene_motion", "post_vertex", "post_focus", "post_bright", "post_blur", "post_average", "post_tone",
     ]
@@ -776,8 +798,13 @@ final class SceneSurface {
     static let mostPixels: CGFloat = .infinity
     #endif
     /// What the picture on show was drawn from, so the same scene is not drawn twice.
-    private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int, temporal: Bool)?
+    private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int, temporal: Bool, debug: SceneDebugMode)?
     private(set) var preview: SceneTemporal?
+    private(set) var debugUnavailableReason: String?
+    private var diagnosticFrameRequested = false
+
+    /// Bypass the idle cache once, without discarding valid temporal history.
+    func requestDiagnosticFrame() { diagnosticFrameRequested = true }
     private var outputSize = SIMD2<Int>.zero
 
     init(rendering: SceneRendering) {
@@ -1007,6 +1034,7 @@ final class SceneSurface {
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
         timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil, refine: Bool = false, temporal: Bool = false, moving: Bool = false,
+        debugMode: SceneDebugMode = .normal,
         maps: (SceneObject) -> SceneMaterialMaps? = { _ in nil },
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
@@ -1015,18 +1043,33 @@ final class SceneSurface {
         // Canvas is zoomed in; four samples a pixel keep its edges clean.
         let traces = rendering.traced != nil && scene.value("rayTracing").boolValue
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), traces ? SceneSurface.tracedScale : 8)
-        let accumulate = refine && scene.value("refineStill").boolValue
+        let meshInspection = debugMode.inspectsMesh
+        let temporal = temporal && !meshInspection && debugMode != .depth
+        let accumulate = debugMode == .normal && refine && scene.value("refineStill").boolValue
         // Only a moving display link promises another pose. Never skip the
         // final pose, a readback, or a refinement after motion stops.
         let overlap = moving && !synchronous && !accumulate
         needsRefinement = false
         if overlap {
-            guard ring.canQueuePreview else { return }
+            guard ring.canQueuePreview else { timing?.skippedScenes += 1; return }
         } else {
             ring.settle()
         }
-        let same = shown.map { $0.scene == scene && $0.size == size && $0.scale == scale && $0.models == models && $0.temporal == temporal } ?? false
-        if same && (accumulate ? sampleCount == Self.offsets.count : sampleCount == 0) { return }
+        // A diagnostic refresh needs a fresh center sample. Do not mistake
+        // the final jittered radiance of an already refined still for its center.
+        let same = !diagnosticFrameRequested && (shown.map {
+            $0.scene == scene && $0.size == size && $0.scale == scale && $0.models == models
+                && $0.temporal == temporal && $0.debug == debugMode
+        } ?? false)
+        if same && (accumulate ? sampleCount == Self.offsets.count : sampleCount == 0) {
+            timing?.cachedScenes += 1
+            return
+        }
+        if diagnosticFrameRequested { diagnosticFrameRequested = false; history = nil }
+        // Any subsequent early exit failed to submit this frame. Count it
+        // even if a command was committed solely to finish building meshes.
+        timing?.failedScenes += 1
+        debugUnavailableReason = nil
         if !same || !accumulate { sampleCount = 0 }
         if !accumulate { history = nil }
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
@@ -1061,7 +1104,7 @@ final class SceneSurface {
         // A matching full-resolution preview already rendered the center sample.
         // Keep its linear radiance, before bloom and grading, and give the next
         // sample a fresh target. Automatic changes its ray sequence at rest.
-        let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
+        let aperture = meshInspection || debugMode == .depth || scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
         if same, accumulate, sampleCount == 0, !temporal, scene.value("rayQuality").textValue != "Automatic",
            let center = aperture > 0 ? focused : light,
            let next = Self.plain(pixels.width, pixels.height, device: rendering.compiler.device) {
@@ -1098,6 +1141,7 @@ final class SceneSurface {
             if item.particles == nil, item.uniforms.detail.y == 0,
                item.part.geometry.outside(uniforms.viewProjection * model) { continue }
             let depth = -(view * model.columns.3).z
+            if meshInspection && item.cloud { continue }
             if item.uniforms.isSolid { solid.append((index, depth)) }
             else { clear.append((index, depth)) }
             if item.cloud { hasCloud = true }
@@ -1107,24 +1151,25 @@ final class SceneSurface {
         clear.sort { $0.depth > $1.depth }
         let ordered = solid + clear
         // A cloud only needs resolved depth if something actually writes depth.
-        let split = hasGlass || (hasCloud && (!prepared.oceans.isEmpty || !solid.isEmpty))
-        guard resize(width: Int(width), height: Int(height), outputSize: target, split: split), let samples, let depth, ring.isReady else { return }
+        let split = !meshInspection && (hasGlass || (hasCloud && (!prepared.oceans.isEmpty || !solid.isEmpty)))
+        guard resize(width: Int(width), height: Int(height), outputSize: target, split: split), let depth, ring.isReady else { return }
         let output = ring.next(overlap: overlap)
 
         guard var light else { return }
         let dark = rendering.dark
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = samples
-        pass.colorAttachments[0].resolveTexture = light
+        let multisampled = SceneRendering.samples > 1
+        pass.colorAttachments[0].texture = multisampled ? samples : light
+        pass.colorAttachments[0].resolveTexture = multisampled ? light : nil
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        pass.colorAttachments[0].storeAction = .multisampleResolve
+        pass.colorAttachments[0].storeAction = multisampled ? .multisampleResolve : .store
         pass.depthAttachment.texture = depth
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
         uniforms.environment.x = environment == nil ? 0 : 1
-        let lights = prepared.lights, oceans = prepared.oceans, glows = prepared.glows
+        let lights = prepared.lights, oceans = meshInspection ? [] : prepared.oceans, glows = prepared.glows
         uniforms.setGlows(glows)
         uniforms.camera.w = Float(lights.count)
 
@@ -1135,7 +1180,8 @@ final class SceneSurface {
         // frame must have been built.
         var submitted = false
         defer { if !submitted { buffer.commit() } }
-        let rays = scene.value("rayTracing").boolValue ? trace(draws, into: buffer) : nil
+        let inspectRays = debugMode == .reflections || debugMode == .shadows
+        let rays = scene.value("rayTracing").boolValue && (!meshInspection || inspectRays) ? trace(draws, into: buffer) : nil
         uniforms.settings.y = rays == nil ? 0 : 1
         // Check the hit before following any indirect vertex or texture address.
         uniforms.settings.w = Float((rays?.instances.length ?? 0) / MemoryLayout<TracedInstance>.stride)
@@ -1144,10 +1190,10 @@ final class SceneSurface {
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
         let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
         let bounce = SceneRendering.clamp(scene.number("bounceLight"), 0, 1)
-        let needsDepth = split || preview != nil || aperture > 0 || contact > 0 || bounce > 0
+        let needsDepth = debugMode == .depth || split || preview != nil || aperture > 0 || contact > 0 || bounce > 0
         if !needsDepth { self.solidDepth = nil }
         if aperture == 0 { focused = nil }
-        let solidDepth = needsDepth ? solidDepthTexture() : nil
+        let solidDepth = needsDepth ? (multisampled || split ? solidDepthTexture() : depth) : nil
         if !hasGlass { behindGlass = nil }
         if split, solidDepth == nil { return }
         if split {
@@ -1158,17 +1204,28 @@ final class SceneSurface {
                 desc.usage = [.renderTarget, .shaderRead]
                 behindGlass = buffer.device.makeTexture(descriptor: desc)
             }
-            pass.colorAttachments[0].resolveTexture = hasGlass ? behindGlass : nil
-            pass.colorAttachments[0].storeAction = hasGlass && behindGlass != nil ? .storeAndMultisampleResolve : .store
+            pass.colorAttachments[0].resolveTexture = multisampled ? behindGlass : nil
+            pass.colorAttachments[0].storeAction = multisampled && behindGlass != nil ? .storeAndMultisampleResolve : .store
         }
-        if let solidDepth {
+        if !multisampled, needsDepth {
+            pass.depthAttachment.storeAction = .store
+        } else if let solidDepth {
             pass.depthAttachment.storeAction = split ? .storeAndMultisampleResolve : .multisampleResolve
             pass.depthAttachment.resolveTexture = solidDepth
             pass.depthAttachment.depthResolveFilter = .sample0
         }
         // An object outside the camera can still cast shadows or appear in a reflection.
-        let shadowMap = shadows.render(scene, items: items, uniforms: &uniforms, rendering: rendering, buffer: buffer)
+        let counters = timing?.counters(on: buffer.device)
+        let shadowMap = shadows.render(scene, items: items, uniforms: &uniforms, rendering: rendering, buffer: buffer, counters: counters)
         uniforms.shadow.z = split ? 1 : 0
+        uniforms.wind.w = debugMode.shaderID
+        if debugMode == .depth && (solidDepth == nil || (solid.isEmpty && oceans.isEmpty)) {
+            debugUnavailableReason = "Depth requires a visible opaque surface in this scene."
+        } else if meshInspection && ordered.isEmpty {
+            debugUnavailableReason = "This view requires a visible mesh or particle."
+        } else if debugMode == .shadows && shadowMap == nil && (rays == nil || uniforms.lightColor.w >= 1.5) {
+            debugUnavailableReason = "Enable a directional shadow map or Interactive or Full ray tracing."
+        }
         // Automatic spreads five soft shadow and occlusion rays across the
         // settled frames. Explicit Full and synchronous exports keep every ray.
         if accumulate && scene.value("rayQuality").textValue == "Automatic" {
@@ -1177,6 +1234,7 @@ final class SceneSurface {
         uniforms.shadow.w = Float(sampleCount)
         uniforms.wind.z = Float(preview?.phase ?? 0)
         func open(_ descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
+            counters?.attach(descriptor, name: descriptor === pass ? "Main color" : "Transparency & clouds")
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return nil }
             encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
             encoder.setDepthStencilState(rendering.depth)
@@ -1200,7 +1258,7 @@ final class SceneSurface {
             return encoder
         }
         guard var encoder = open(pass) else { return }
-        if scene.value("backdrop").boolValue {
+        if !meshInspection && scene.value("backdrop").boolValue {
             // The surroundings fill the view first, at the far plane, behind everything.
             encoder.setRenderPipelineState(rendering.backdrop)
             encoder.setDepthStencilState(rendering.depthIgnored)
@@ -1224,16 +1282,25 @@ final class SceneSurface {
                 drawSpray()
                 if split {
                     encoder.endEncoding()
-                    if let behindGlass, behindGlass.mipmapLevelCount > 1 {
+                    if !multisampled || behindGlass != nil {
                         guard let blit = buffer.makeBlitCommandEncoder() else { return }
-                        blit.generateMipmaps(for: behindGlass)
+                        // The second pass still writes the attachments. Give its
+                        // shaders independent snapshots of the opaque pass.
+                        if !multisampled, let solidDepth {
+                            blit.copy(from: depth, to: solidDepth)
+                            if let behindGlass {
+                                blit.copy(from: light, sourceSlice: 0, sourceLevel: 0, to: behindGlass,
+                                          destinationSlice: 0, destinationLevel: 0, sliceCount: 1, levelCount: 1)
+                            }
+                        }
+                        if let behindGlass, behindGlass.mipmapLevelCount > 1 { blit.generateMipmaps(for: behindGlass) }
                         blit.endEncoding()
                     }
                     let second = MTLRenderPassDescriptor()
-                    second.colorAttachments[0].texture = samples
-                    second.colorAttachments[0].resolveTexture = light
+                    second.colorAttachments[0].texture = multisampled ? samples : light
+                    second.colorAttachments[0].resolveTexture = multisampled ? light : nil
                     second.colorAttachments[0].loadAction = .load
-                    second.colorAttachments[0].storeAction = .multisampleResolve
+                    second.colorAttachments[0].storeAction = multisampled ? .multisampleResolve : .store
                     second.depthAttachment.texture = depth
                     second.depthAttachment.loadAction = .load
                     second.depthAttachment.storeAction = .dontCare
@@ -1254,7 +1321,17 @@ final class SceneSurface {
                 encoder.setDepthStencilState(item.cloud ? rendering.depthIgnored : rendering.depthKept)
                 encoder.setCullMode(item.cloud ? .front : item.part.isOpen ? .none : .back)
             }
-            if item.cloud {
+            if meshInspection {
+                // Draw the first visible material, even when the surface is glass.
+                // Discarded texels and the ordinary depth test still apply.
+                encoder.setDepthStencilState(rendering.depth)
+                let traced = rays != nil && item.uniforms.detail.x == 0 && item.particles == nil
+                guard let pipeline = item.particles != nil ? rendering.debugCopies : (traced ? rendering.debugTraced : rendering.debugMesh) else {
+                    debugUnavailableReason = "The material inspection shader is unavailable."
+                    continue
+                }
+                encoder.setRenderPipelineState(pipeline)
+            } else if item.cloud {
                 encoder.setRenderPipelineState(rendering.clouds)
             } else if item.uniforms.detail.x > 0 {
                 let copied = item.particles != nil
@@ -1287,8 +1364,8 @@ final class SceneSurface {
             rendering.draw(item, on: encoder)
         }
         if clear.isEmpty { drawSpray() }
-        let drops = Double(uniforms.weather.x * 24000).whole
-        let flakes = Double(uniforms.weather.y * 16000).whole
+        let drops = meshInspection ? 0 : Double(uniforms.weather.x * 24000).whole
+        let flakes = meshInspection ? 0 : Double(uniforms.weather.y * 16000).whole
         if drops + flakes > 0 {
             encoder.setRenderPipelineState(rendering.precipitation)
             encoder.setDepthStencilState(rendering.depthKept)
@@ -1305,7 +1382,19 @@ final class SceneSurface {
             into.colorAttachments[0].texture = target
             into.colorAttachments[0].loadAction = pipeline === rendering.average ? (sampleCount > 0 ? .load : .clear) : .dontCare
             into.colorAttachments[0].storeAction = .store
-            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else { return }
+            if let counters {
+                let name: String
+                if pipeline === rendering.focus { name = "Focus" }
+                else if pipeline === rendering.average { name = "Refinement" }
+                else if pipeline === rendering.tone { name = "Tone map" }
+                else if debugMode != .normal && pipeline === rendering.debugDisplay { name = "Debug view" }
+                else { name = "Bloom" }
+                counters.attach(into, name: name)
+            }
+            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else {
+                timing?.failedScenes += 1
+                return
+            }
             var settings = lens ?? SIMD4<Float>(step.x, step.y, bloom, threshold)
             encoder.setRenderPipelineState(pipeline)
             for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
@@ -1357,7 +1446,7 @@ final class SceneSurface {
             light = preview.resolve(buffer, color: light, depth: solidDepth, camera: camera,
                                     reset: shown?.models != models || shown?.scene.value("environment") != scene.value("environment")
                                         || shown?.scene.value("rayQuality") != scene.value("rayQuality")
-                                        || shown?.scene.value("rayTracing") != scene.value("rayTracing"))
+                                        || shown?.scene.value("rayTracing") != scene.value("rayTracing"), counters: counters)
             if preview.previousDepth === solidDepth { self.solidDepth = spare }
         }
         if accumulate {
@@ -1370,8 +1459,27 @@ final class SceneSurface {
                 if !needsRefinement { self.history = nil }
             }
         }
-        if bloom == 0 { near = nil; wide = nil }
-        if bloom > 0, let (near, wide) = bloomTextures() {
+        if bloom == 0 || debugMode != .normal { near = nil; wide = nil }
+        if debugMode != .normal && rendering.debugDisplay == nil {
+            debugUnavailableReason = "The diagnostic display shader is unavailable."
+        }
+        if debugMode != .normal, let display = rendering.debugDisplay {
+            // Temporal views only inspect the scaler inputs. Debug colors are
+            // never accumulated, sent through MetalFX or written to its history.
+            var source = light
+            if debugMode.inspectsTemporal {
+                if let preview, preview.previousDepth === solidDepth {
+                    source = debugMode == .motion ? preview.vectors : preview.mask
+                } else {
+                    debugUnavailableReason = "Requires a moving MetalFX preview with Backdrop on a supported device."
+                }
+            }
+            let projection = SceneMath.projection(of: scene, aspect: Float(size.width / size.height))
+            let distance = SceneRendering.clamp(scene.number("cameraDistance"), 0.05, 1000)
+            let settings = SIMD4(debugUnavailableReason == nil ? debugMode.shaderID : -1, projection[2].z, projection[3].z,
+                                 scene.value("cameraOrthographic").boolValue ? -distance : distance)
+            post(display, into: output.texture, reading: [source, solidDepth ?? rendering.emptyDepth], step: .zero, lens: settings)
+        } else if bloom > 0, let (near, wide) = bloomTextures() {
             post(rendering.bright, into: near.0, reading: [light], step: pixel(light), threshold: SceneRendering.clamp(scene.number("bloomThreshold"), 0, 1000))
             post(rendering.blur, into: near.1, reading: [near.0], step: SIMD2(pixel(near.0).x, 0))
             post(rendering.blur, into: near.0, reading: [near.1], step: SIMD2(0, pixel(near.1).y))
@@ -1385,6 +1493,7 @@ final class SceneSurface {
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
         if let timing {
+            timing.failedScenes -= 1
             let meshes = ordered.reduce(0) { sum, entry in
                 let item = items[entry.index]
                 return sum + item.part.geometry.indexCount / 3 * item.count
@@ -1396,11 +1505,38 @@ final class SceneSurface {
             let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
             let targets: [MTLTexture?] = [preview?.output, preview?.previousDepth, preview?.vectors, preview?.mask, samples, depth, self.light, self.solidDepth, focused, behindGlass, history, near?.0, near?.1, wide?.0, wide?.1]
             let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
+            let name = display.name ?? "Scene"
+            let requested = scene.value("rayTracing").boolValue ? timing.requestedQuality ?? scene.value("rayQuality").textValue : "Off"
+            let effective: String = switch rays == nil ? nil : uniforms.lightColor.w {
+            case nil: "Off"
+            case 2: "Reflections"
+            case 1: "Interactive"
+            case -1: "Progressive"
+            default: "Full"
+            }
+            let activeTemporal = preview.flatMap { $0.previousDepth === solidDepth ? $0.mode : nil } ?? "Off"
+            var reasons = [String]()
+            if let debugUnavailableReason { reasons.append(debugUnavailableReason) }
+            if requested != "Off" && rays == nil {
+                if !buffer.device.supportsRaytracing { reasons.append("Device lacks ray tracing") }
+                else if rendering.traced == nil { reasons.append("Ray pipeline unavailable") }
+                else if meshInspection && !inspectRays { reasons.append("Raster inspection") }
+                else { reasons.append("No traceable geometry or acceleration structure") }
+            }
+            if mode != "Off" && activeTemporal == "Off" {
+                if !scene.value("backdrop").boolValue { reasons.append("Temporal preview requires Backdrop") }
+                else if !temporal || synchronous { reasons.append("Temporal preview inactive") }
+                else { reasons.append("Temporal preview unavailable at this size or on this device") }
+            }
             timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays + (drops + flakes > 0 ? 1 : 0), triangles: meshes + water + 2 * (drops + flakes),
-                                       width: pixels.width, height: pixels.height, targetBytes: bytes, shadowDraws: shadows.drawCount, shadowCasters: shadows.casterCount))
-            timing.track(buffer, name: display.name ?? "Scene")
+                                       width: pixels.width, height: pixels.height, targetBytes: bytes, shadowDraws: shadows.drawCount, shadowCasters: shadows.casterCount,
+                                       name: name, shadowStatus: shadows.reused ? "reused" : shadowMap == nil ? "skipped" : "rendered",
+                                       outputWidth: target.x, outputHeight: target.y, sampleCount: SceneRendering.samples,
+                                       requestedQuality: requested, effectiveQuality: effective, requestedTemporal: mode,
+                                       effectiveTemporal: activeTemporal, fallbackReason: reasons.isEmpty ? nil : reasons.joined(separator: ", ")))
+            timing.track(buffer, name: name, counters: counters)
         }
-        shown = (scene, size, scale, models, temporal)
+        shown = (scene, size, scale, models, temporal, debugMode)
         ring.submit(buffer, synchronous: synchronous, overlap: overlap)
     }
 
@@ -1538,21 +1674,22 @@ final class SceneSurface {
     private func resize(width: Int, height: Int, outputSize: SIMD2<Int>, split: Bool) -> Bool {
         let device = rendering.compiler.device
         // Only a second render pass needs the four samples to survive a tile.
-        let storage: MTLStorageMode = !split && device.supportsFamily(.apple1) ? .memoryless : .private
+        let multisampled = SceneRendering.samples > 1
+        let storage: MTLStorageMode = multisampled && !split && device.supportsFamily(.apple1) ? .memoryless : .private
         let resized = pixels != (width, height) || self.outputSize != outputSize || !ring.isReady
-        if !resized, samples?.storageMode == storage { return true }
+        if !resized, depth?.storageMode == storage { return true }
         let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: SceneRendering.lightFormat, width: width, height: height, mipmapped: false)
         color.textureType = .type2DMultisample
         color.sampleCount = SceneRendering.samples
         color.usage = .renderTarget
         color.storageMode = storage
         let deep = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
-        deep.textureType = .type2DMultisample
+        deep.textureType = multisampled ? .type2DMultisample : .type2D
         deep.sampleCount = SceneRendering.samples
-        deep.usage = .renderTarget
+        deep.usage = multisampled ? .renderTarget : [.renderTarget, .shaderRead]
         deep.storageMode = storage
-        guard let samples = device.makeTexture(descriptor: color),
-              let depth = device.makeTexture(descriptor: deep) else { return false }
+        let samples = multisampled ? device.makeTexture(descriptor: color) : nil
+        guard !multisampled || samples != nil, let depth = device.makeTexture(descriptor: deep) else { return false }
         if resized {
             var outputs: [SurfaceRing.Output] = []
             for _ in 0..<SurfaceRing.count {
