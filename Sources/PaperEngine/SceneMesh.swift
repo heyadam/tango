@@ -81,7 +81,7 @@ public struct SceneMesh: Sendable, Hashable {
         case .cone: return cylinder(top: 0)
         case .torus: return torus()
         case .plane: return plane()
-        case .model, .particles, .cloud: return nil
+        case .model, .particles, .cloud, .ocean, .light, .group, .material: return nil
         }
     }
 
@@ -106,6 +106,7 @@ public struct SceneMesh: Sendable, Hashable {
         ]
         let last = stops.count - 1
         for (out, right, up) in faces {
+            let first = mesh.uvs.count
             mesh.grid(columns: last, rows: last) { u, v in
                 let a = stops[Int((u * Float(last)).rounded())], b = stops[Int((v * Float(last)).rounded())]
                 let onCube = out * half + right * a + up * b
@@ -114,6 +115,15 @@ public struct SceneMesh: Sendable, Hashable {
                 let away = onCube - core
                 let normal = simd_length(away) > 1e-6 ? simd_normalize(away) : out
                 return (core + normal * radius, normal)
+            }
+            // The middle quad spans most of the face. Use distance along the face
+            // instead of grid index so the bevels do not swallow most of the picture.
+            if radius > 0 {
+                for row in stops.indices {
+                    for column in stops.indices {
+                        mesh.uvs[first + row * stops.count + column] = SIMD2(stops[column] + half, half - stops[row])
+                    }
+                }
             }
         }
         return mesh
@@ -146,7 +156,7 @@ public struct SceneMesh: Sendable, Hashable {
 
     /// A cylinder one unit high and across at its foot; `top` is its radius at the top, so
     /// 0 makes a cone.
-    static func cylinder(top: Float, around: Int = 48) -> SceneMesh {
+    static func cylinder(top: Float, around: Int = 128) -> SceneMesh {
         var mesh = SceneMesh()
         let bottom: Float = 0.5
         // The side leans out by as much as the radius changes over the height.
@@ -189,9 +199,10 @@ public struct SceneMesh: Sendable, Hashable {
     }
 
     /// A flat square one unit across, facing up.
-    static func plane() -> SceneMesh {
+    public static func plane(divisions: Int = 1) -> SceneMesh {
+        let cells = min(256, max(1, divisions))
         var mesh = SceneMesh()
-        mesh.grid(columns: 1, rows: 1) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
+        mesh.grid(columns: cells, rows: cells) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
         return mesh
     }
 
@@ -243,17 +254,30 @@ public enum SceneMath {
         return SIMD3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
     }
 
+    public static func cameraTarget(of scene: SceneUse) -> SIMD3<Float> {
+        SIMD3(finite(scene.number("cameraTargetX")), finite(scene.number("cameraTargetY")), finite(scene.number("cameraTargetZ")))
+    }
+
+    public static func cameraDirection(of scene: SceneUse) -> SIMD3<Float> {
+        let pitch = scene.number("cameraPitch")
+        if scene.value("cameraOrthographic").boolValue, abs(pitch) >= 90 {
+            return SIMD3(0, pitch < 0 ? -1 : 1, 0)
+        }
+        return direction(yaw: scene.number("cameraYaw"), pitch: pitch)
+    }
+
     /// Where the camera stands.
     public static func cameraPosition(of scene: SceneUse) -> SIMD3<Float> {
         let distance = min(max(finite(scene.number("cameraDistance"), 3), 0.05), 1000)
-        return direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch")) * distance
+        return cameraTarget(of: scene) + cameraDirection(of: scene) * distance
     }
 
-    /// From the scene's space to the camera's: the camera looks at the middle of the scene.
+    /// From the scene's space to the camera's: the camera looks at its orbit target.
     public static func view(of scene: SceneUse) -> simd_float4x4 {
         let eye = cameraPosition(of: scene)
-        let forward = simd_normalize(-eye)
-        let right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
+        let forward = -cameraDirection(of: scene)
+        let horizontal = -direction(yaw: scene.number("cameraYaw"), pitch: 0)
+        let right = simd_normalize(simd_cross(horizontal, SIMD3(0, 1, 0)))
         let up = simd_cross(right, forward)
         return simd_float4x4(rows: [
             SIMD4(right.x, right.y, right.z, -simd_dot(right, eye)),
@@ -272,6 +296,16 @@ public enum SceneMath {
         // The tangent of half the vertical angle.
         let vertical = aspect >= 1 ? half : half / aspect
         let near: Float = 0.05, far: Float = 2000
+        if scene.value("cameraOrthographic").boolValue {
+            // Match the perspective camera at the target plane.
+            let span = vertical * min(max(finite(scene.number("cameraDistance"), 3), 0.05), 1000)
+            return simd_float4x4(rows: [
+                SIMD4(1 / (span * aspect), 0, 0, 0),
+                SIMD4(0, 1 / span, 0, 0),
+                SIMD4(0, 0, 1 / (near - far), near / (near - far)),
+                SIMD4(0, 0, 0, 1),
+            ])
+        }
         return simd_float4x4(rows: [
             SIMD4(1 / (vertical * aspect), 0, 0, 0),
             SIMD4(0, 1 / vertical, 0, 0),
@@ -294,6 +328,7 @@ public enum SceneMath {
     /// How large an object is along each of its own axes.
     public static func size(of object: SceneObject) -> SIMD3<Float> {
         func along(_ input: String) -> Float { min(max(finite(object.number(input), 1), 0), 1e4) }
+        if object.shape == .group { return SIMD3(repeating: along("scale")) }
         return SIMD3(along("scaleX"), along("scaleY"), along("scaleZ"))
     }
 
@@ -302,7 +337,7 @@ public enum SceneMath {
     public static func screenPoint(_ point: SIMD3<Float>, in scene: SceneUse, size: Size2) -> Point2? {
         let aspect = Float(size.width / max(size.height, 1e-6))
         let clip = projection(of: scene, aspect: aspect) * view(of: scene) * SIMD4(point.x, point.y, point.z, 1)
-        guard clip.w > 0 else { return nil }
+        guard clip.w > 0, !scene.value("cameraOrthographic").boolValue || clip.z >= 0 else { return nil }
         return Point2(
             x: Double((clip.x / clip.w + 1) / 2) * size.width,
             y: Double((1 - clip.y / clip.w) / 2) * size.height

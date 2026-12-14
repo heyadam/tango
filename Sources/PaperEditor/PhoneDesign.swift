@@ -124,7 +124,7 @@ public final class PhoneDesignRelay {
                     ? .init(id: id, kind: .changes, text: "Changes undone", symbol: "arrow.uturn.backward")
                     : .init(id: id, kind: .changes, text: entry.text)
             case .agents: return .init(id: id, kind: .notice, text: entry.text, symbol: entry.symbol)
-            case .question: return .init(id: id, kind: .question, text: entry.text)
+            case .question: return .init(id: id, kind: .question, text: entry.text, questionID: entry.question?.id.uuidString)
             }
         }
         let question = session.openQuestion.map { question in

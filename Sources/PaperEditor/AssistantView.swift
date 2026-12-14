@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -647,7 +648,9 @@ struct AssistantSteps: View {
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.top, 1)
-                                if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
+                                if let clip = entry.clip {
+                                    AssistantClipPlayer(clip: clip)
+                                } else if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
                                     AssistantLook(image: image)
                                 }
                             }
@@ -992,3 +995,20 @@ struct AssistantLook: View {
         }
 }
 #endif
+
+/// Loads only while the recording is on screen. Playback is always user initiated.
+struct AssistantClipPlayer: View {
+    let clip: AssistantClip
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        VideoPlayer(player: player)
+            .frame(height: 240)
+            .clipShape(.rect(cornerRadius: 10))
+            .onAppear { player = AVPlayer(url: clip.url) }
+            .onDisappear {
+                player?.pause()
+                player = nil
+            }
+    }
+}

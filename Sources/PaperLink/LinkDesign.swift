@@ -114,12 +114,15 @@ public struct DesignChat: Codable, Equatable, Sendable {
         public var text: String
         /// An SF Symbol for what was done.
         public var symbol: String?
+        /// The `Question.id` this entry represents, when `kind == .question`. Nil from older Macs.
+        public var questionID: String?
 
-        public init(id: String, kind: Kind, text: String, symbol: String? = nil) {
+        public init(id: String, kind: Kind, text: String, symbol: String? = nil, questionID: String? = nil) {
             self.id = id
             self.kind = kind
             self.text = text
             self.symbol = symbol
+            self.questionID = questionID
         }
     }
 

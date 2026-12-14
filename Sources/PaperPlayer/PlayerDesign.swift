@@ -48,6 +48,10 @@ public final class PlayerDesign {
     }
 
     private var outgoing: [Outgoing] = []
+    /// In-progress composer drafts and photos, keyed by prototype id, so dismissing the
+    /// design sheet to play the prototype full-screen never loses what was being written.
+    private var drafts: [String: String] = [:]
+    private var draftPhotos: [String: Data] = [:]
     private var nextID = 1
     /// Sends a frame to the Mac; false when there is none to send to. The store sets it.
     @ObservationIgnored var transmit: ((LinkFrame) -> Bool)?
@@ -71,7 +75,32 @@ public final class PlayerDesign {
     @discardableResult
     public func send(_ text: String, picture: Data? = nil, to prototype: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return request(.init(id: 0, kind: .send, prototype: prototype, text: text), picture: picture)
+        guard request(.init(id: 0, kind: .send, prototype: prototype, text: text), picture: picture) else { return false }
+        drafts[prototype] = nil
+        draftPhotos[prototype] = nil
+        return true
+    }
+
+    public func draft(for prototype: String) -> String {
+        drafts[prototype] ?? ""
+    }
+
+    public func setDraft(_ text: String, for prototype: String) {
+        drafts[prototype] = text.isEmpty ? nil : text
+    }
+
+    public func draftPhoto(for prototype: String) -> Data? {
+        draftPhotos[prototype]
+    }
+
+    public func setDraftPhoto(_ photo: Data?, for prototype: String) {
+        draftPhotos[prototype] = photo
+    }
+
+    /// Drops any saved composer text and photo for a prototype that closed or was replaced.
+    public func clearDraft(for prototype: String) {
+        drafts[prototype] = nil
+        draftPhotos[prototype] = nil
     }
 
     /// A new document on the Mac, made from `prompt`. It plays here once the Mac sends it.
@@ -159,6 +188,8 @@ public final class PlayerDesign {
         model = nil
         chat = nil
         outgoing = []
+        drafts = [:]
+        draftPhotos = [:]
         problem = nil
         endStarting()
     }
@@ -202,6 +233,11 @@ public final class PlayerDesign {
         guard isStartingNew, newPrototype == id else { return false }
         endStarting()
         return true
+    }
+
+    /// Dismisses the last reported problem message.
+    public func clearProblem() {
+        problem = nil
     }
 
     // MARK: Pictures

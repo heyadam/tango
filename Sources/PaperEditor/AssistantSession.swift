@@ -37,6 +37,7 @@ public final class AssistantSession: Identifiable {
         public var symbol = "wand.and.stars"
         /// What the assistant saw, when the action was a look at the prototype.
         public var picture: Data?
+        var clip: AssistantClip?
         /// What an `edit_document` step changed, for Agent mode's interactive tool chips.
         public var editSummary: EditSummary?
         public var changes: Changes?
@@ -135,6 +136,7 @@ public final class AssistantSession: Identifiable {
             // refused): agents it left working have nobody to report to, so they stop, and
             // nothing they made is handed over or answered into a later conversation.
             answersEnded &+= 1
+            cancelRecording()
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
             onIdle?()
@@ -859,20 +861,64 @@ public final class AssistantSession: Identifiable {
         if isWorking, status != Self.stopping, status != Self.redirecting { status = "Working…" }
     }
 
+    @ObservationIgnored private var recording: Task<Void, Never>?
+
+    private func cancelRecording() {
+        recording?.cancel()
+        recording = nil
+    }
+
+    private func record(_ input: [String: Any], call: String) {
+        guard recording == nil else {
+            answer(call, AssistantToolResult(text: "Wait for the current recording.", isError: true, summary: "Already recording"), symbol: "video")
+            return
+        }
+        let reviewing = input["review"] != nil
+        status = reviewing ? "Reviewing recording…" : "Recording prototype…"
+        let latest = entries.last { $0.clip != nil }?.clip
+        let plan = withOwnRefs { Result { () throws -> AssistantRecording? in
+            if reviewing { return nil }
+            return try AssistantRecording(store: store, input: input)
+        } }
+        recording = Task { [weak self] in
+            do {
+                let result: AssistantToolResult
+                let clip: AssistantClip?
+                if let capture = try plan.get() {
+                    (result, clip) = try await capture.run()
+                } else if let latest {
+                    result = try await latest.review(input)
+                    clip = nil
+                } else {
+                    throw AssistantToolbox.Problem("Record the prototype first. This chat has no recording to review.")
+                }
+                guard let self, !Task.isCancelled else { return }
+                // Bound disk use. Older actions still have their last frame.
+                if clip != nil {
+                    let older = entries.indices.filter { entries[$0].clip != nil }.dropLast(2)
+                    for index in older { entries[index].clip = nil }
+                }
+                recording = nil
+                answer(call, result, symbol: "video", picture: result.images.last, clip: clip)
+                onProgress?()
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                recording = nil
+                let reason = (error as? AssistantToolbox.Problem)?.message ?? error.localizedDescription
+                answer(call, AssistantToolResult(text: reason, isError: true, summary: "Could not record · \(reason)"), symbol: "video")
+            }
+        }
+    }
+
     /// Answers a call the line is waiting on.
-    private func answer(_ call: String, _ result: AssistantToolResult) {
+    private func answer(_ call: String, _ result: AssistantToolResult, symbol: String = "person.2",
+                        picture: Data? = nil, clip: AssistantClip? = nil) {
         if !result.isError || entries.last?.text != result.summary {
-            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
+            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: symbol,
+                                 picture: picture, clip: clip))
         }
         let text = withAppliedNote(result.text, isWorking ? takeAppliedNote() : nil)
-        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": result.isError]
-        if !result.images.isEmpty {
-            answer["images"] = result.images.map { $0.base64EncodedString() }
-            answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
-        }
-        transport?.send(answer)
-        timing.enter(.waiting, at: now())
-        if isWorking { status = "Working…" }
+        sendResult(call, text, isError: result.isError, images: result.images)
     }
 
     /// The agent the lead or the person means by an id such as `agent-2`.
@@ -1050,6 +1096,7 @@ public final class AssistantSession: Identifiable {
 
     /// Stops the answer in progress.
     public func stop() {
+        cancelRecording()
         stops &+= 1
         endThought()
         dismissQuestion()
@@ -1128,6 +1175,7 @@ public final class AssistantSession: Identifiable {
     /// Stops the line to the model and nothing else: no batch is settled and no undo step
     /// ends. For letting a chat go when `close` was not called first.
     func stopLine() {
+        cancelRecording()
         for team in teams { team.close() }
         starting?.cancel()
         starting = nil
@@ -1402,7 +1450,11 @@ public final class AssistantSession: Identifiable {
             // A line that sends calls whole, with no start, ends the thought here.
             endThought()
             let input = message["input"] as? [String: Any] ?? [:]
-            timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
+            timing.enter(["view_prototype", "interact_prototype", "record_prototype"].contains(name) ? .looking : .applying, at: now())
+            if name == "record_prototype" {
+                record(input, call: id)
+                return
+            }
             // A question is answered when the person has answered it.
             if name == QuestionTool.name {
                 ask(input, call: id)
@@ -1722,100 +1774,5 @@ public final class AssistantSession: Identifiable {
             isWorking = false
             status = ""
         }
-    }
-
-    // MARK: Signing in
-
-    /// How the program a provider answers through is signed in to from Terminal: the
-    /// program's name, the arguments that sign in, and what to run by hand when it is not
-    /// installed. Antigravity has no sign-in command: `agy` started with nothing asks how to
-    /// sign in (Google's docs, antigravity.google/docs/install).
-    static func signInCommand(for provider: AssistantProvider) -> (program: String, arguments: [String], byHand: String) {
-        switch provider {
-        case .openAI:
-            ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
-        case .gemini:
-            ("agy", [], "Install Antigravity's command line program, then run `agy` in Terminal and sign in with your Google account.")
-        case .openCode:
-            ("opencode", ["auth", "login"], "Install OpenCode, then run `opencode auth login` in Terminal to sign in with your OpenCode account.")
-        default:
-            ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
-        }
-    }
-
-    /// What to run in Terminal to see what a provider's program says of its sign-in, when
-    /// Tango could not tell. agy has no such command: started with nothing, it asks how to
-    /// sign in.
-    static func statusCommand(for provider: AssistantProvider) -> String {
-        switch provider {
-        case .openAI: "codex login status"
-        case .gemini: "agy"
-        case .openCode: "opencode auth list"
-        default: "claude auth status"
-        }
-    }
-
-    /// Opens Terminal on the sign-in of the program the model's provider answers through
-    /// (Claude Code, Codex or Antigravity), which finishes in the browser.
-    public func signIn() {
-        let provider = model.provider
-        guard provider.hasAccountSignIn else { return }
-        let byHand = Self.signInCommand(for: provider).byHand
-        Task {
-            guard let launch = await Self.signInLaunch(for: provider) else {
-                entries.append(Entry(kind: .problem, text: byHand))
-                return
-            }
-            do {
-                try Self.openSignIn(launch)
-            } catch {
-                entries.append(Entry(kind: .problem, text: byHand))
-                return
-            }
-            // The next message starts fresh, so it picks up the new login.
-            let kept = entries, waiting = queued
-            newChat()
-            queued = waiting
-            entries = kept + [Entry(kind: .notice, text: "Finish signing in in Terminal and your browser, then send your message again.")]
-        }
-    }
-
-    /// What Terminal runs to sign a provider's program in, found as Settings' check finds it:
-    /// Claude Code the agent's SDK installed or the person did (`WelcomeAIStatus.findClaude`),
-    /// and Codex, `agy` or `opencode` on the PATH or where their installers put them. Nil when the
-    /// program is not on this Mac. Settings' Sign In button runs the same.
-    static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
-        guard provider.hasAccountSignIn else { return nil }
-        let command = signInCommand(for: provider)
-        let found = provider == .openAI || provider == .gemini || provider == .openCode
-            ? await ProcessTransport.findProgram(command.program)
-            : await WelcomeAIStatus.findClaude()
-        guard let program = found else { return nil }
-        // Installed with npm, the program is a script Node runs, and a Terminal script may
-        // not have the PATH the person's shell sets up: it is started with the one found.
-        let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
-        return (
-            URL(fileURLWithPath: "/usr/bin/env"),
-            ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
-            "Sign In to \(provider == .claude ? "Claude" : provider.accountProgram ?? provider.name).command"
-        )
-    }
-
-    /// Writes the sign-in into a Terminal script in the app's Assistant folder and opens it.
-    static func openSignIn(_ launch: (program: URL, arguments: [String], script: String)) throws {
-        let text = ProcessTransport.signInScript(program: launch.program, arguments: launch.arguments)
-        let script = try writeSignInScript(text, named: launch.script, in: ProcessTransport.directory)
-        NSWorkspace.shared.open(script)
-    }
-
-    /// Writes a Terminal script named `name` into `directory`, made first if need be (only
-    /// Claude's sidecar install makes the app's Assistant folder, so a Mac that has used only
-    /// Codex or Antigravity has none), and makes it runnable.
-    static func writeSignInScript(_ text: String, named name: String, in directory: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let script = directory.appendingPathComponent(name)
-        try text.write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        return script
     }
 }
