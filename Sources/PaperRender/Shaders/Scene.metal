@@ -18,7 +18,14 @@
 #ifndef TANGO_REFLECTIONS
 #define TANGO_REFLECTIONS 0
 #endif
-#if TANGO_REFLECTIONS
+#ifndef TANGO_DEBUG
+#define TANGO_DEBUG 0
+#endif
+#if TANGO_DEBUG && TANGO_TRACED
+#define SCENE_FRAGMENT scene_debug_traced
+#elif TANGO_DEBUG
+#define SCENE_FRAGMENT scene_debug
+#elif TANGO_REFLECTIONS
 #define SCENE_FRAGMENT scene_fragment_reflections_traced
 #elif TANGO_TRACED && TANGO_FINISH
 #define SCENE_FRAGMENT scene_fragment_finish_traced
@@ -64,7 +71,7 @@ struct SceneVertex {
     float2 uv;
 };
 
-#if TANGO_TRACED && TANGO_FINISH
+#if TANGO_TRACED && TANGO_FINISH && !TANGO_DEBUG
 constant bool movingInteractive [[function_constant(1)]];
 #else
 constant bool movingInteractive = false;
@@ -856,6 +863,12 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         roughness = mix(roughness, 0.84, cover);
         metalness *= 1.0 - cover;
     }
+#if TANGO_DEBUG
+    // SceneDebugMode.shaderID. Inspect the actual mapped, worn and wet finish.
+    if (scene.wind.w == 2.0) { return float4(normal * 0.5 + 0.5, 1); }
+    if (scene.wind.w == 3.0) { return float4(float3(roughness), 1); }
+    if (scene.wind.w == 4.0) { return float4(float3(metalness), 1); }
+#endif
     float3 mirror = mix(float3(0.04), base, metalness);
     float3 matte = base * (1.0 - metalness);
     float facing = max(dot(normal, toEye), 1e-4);
@@ -988,6 +1001,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         float sun = sunlight_at(scene, shadows, in.world, geometric);
         shade = min(shade, sun);
     }
+#if TANGO_DEBUG
+    if (scene.wind.w == 6.0) { return float4(float3(shade), 1); }
+#endif
     // The one light, by Cook and Torrance with the GGX distribution: what a matte
     // surface spreads, and what a shiny one mirrors of it.
     float3 directMatte = float3(0.0), directShine = float3(0.0), lining = float3(0.0);
@@ -1062,6 +1078,11 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     }
     // A clear thing covers what is behind it only as much as light does not pass
     // through it; what it mirrors is added over whatever shows through.
+#if TANGO_DEBUG
+    // The pre-clearcoat mirror lobe includes the ray hit / environment blend,
+    // Fresnel weighting, occlusion and the same opacity as the main shader.
+    return float4(max(mirrored * opacity * scene.settings.x, 0.0), 1);
+#endif
     float cover = opacity * (1.0 - transmission);
     float3 color = (directMatte + gathered + glowing) * cover + (directShine + mirrored + object.emission.rgb * emissionMap.sample(pictureSampler, uv).rgb) * opacity;
     // The silver lining is light through the thin rim: added over it, not thinned with

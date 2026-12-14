@@ -23,6 +23,10 @@ import Testing
         #expect((rendering.interactive != nil) == compiler.device.supportsRaytracing)
         #expect((rendering.interactiveBlended != nil) == compiler.device.supportsRaytracing)
         #expect((rendering.reflections != nil) == compiler.device.supportsRaytracing)
+        #expect(rendering.debugDisplay != nil)
+        #expect(rendering.debugMesh != nil)
+        #expect(rendering.debugCopies != nil)
+        if compiler.device.supportsRaytracing { #expect(rendering.debugTraced != nil) }
         #expect(rendering.cloudNoise.depth == SceneRendering.cloudNoiseSize)
     }
 }
