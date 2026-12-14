@@ -50,7 +50,7 @@ final class SceneRendering {
     let precipitation: MTLRenderPipelineState
     private(set) lazy var motion = try? compiler.device.makeComputePipelineState(function: Self.function("scene_motion", in: library))
     let cutout, cutoutCopies, cutoutBlended, cutoutCopiesBlended: MTLRenderPipelineState
-    let shadow, shadowCopies: MTLRenderPipelineState
+    let shadow, shadowCopies, shadowSolid: MTLRenderPipelineState
     let emptyDepth: MTLTexture
     /// Only allocate and bake the ripple and foam tile for scenes with water.
     private(set) lazy var oceanDetail = try? SceneOcean.makeDetail(library: library, compiler: compiler)
@@ -108,19 +108,21 @@ final class SceneRendering {
             assertionFailure("The scene shaders are not in PaperRender's bundle: \(error)")
             return nil
         }
-        func make(traced: Bool, blending: Bool = false, vertex: String = "scene_vertex", fragment: String = "scene_fragment", depthOnly: Bool = false, detail: Bool = false) throws -> MTLRenderPipelineState {
+        func make(traced: Bool, blending: Bool = false, vertex: String = "scene_vertex", fragment: String? = "scene_fragment", depthOnly: Bool = false, detail: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = try SceneRendering.function(vertex, in: library)
             // With rays only the fragment shader differs (Shaders/SceneTraced.metal).
-            let name = traced ? fragment + "_traced" : fragment
-            if name == "scene_fragment" || name == "scene_fragment_finish_traced" {
-                // Keep the common opaque path free of procedural material code.
-                let constants = MTLFunctionConstantValues()
-                var enabled = detail || blending || vertex == "particle_vertex"
-                constants.setConstantValue(&enabled, type: .bool, index: 0)
-                descriptor.fragmentFunction = try library.makeFunction(name: name, constantValues: constants)
-            } else {
-                descriptor.fragmentFunction = try SceneRendering.function(name, in: library)
+            if let fragment {
+                let name = traced ? fragment + "_traced" : fragment
+                if name == "scene_fragment" || name == "scene_fragment_finish_traced" {
+                    // Keep the common opaque path free of procedural material code.
+                    let constants = MTLFunctionConstantValues()
+                    var enabled = detail || blending || vertex == "particle_vertex"
+                    constants.setConstantValue(&enabled, type: .bool, index: 0)
+                    descriptor.fragmentFunction = try library.makeFunction(name: name, constantValues: constants)
+                } else {
+                    descriptor.fragmentFunction = try SceneRendering.function(name, in: library)
+                }
             }
             if !depthOnly { descriptor.colorAttachments[0].pixelFormat = SceneRendering.lightFormat }
             if blending {
@@ -173,6 +175,7 @@ final class SceneRendering {
             cutoutCopies = try make(traced: false, vertex: "particle_vertex", fragment: "scene_fragment_cutout")
             cutoutBlended = try make(traced: false, blending: true, fragment: "scene_fragment_cutout")
             cutoutCopiesBlended = try make(traced: false, blending: true, vertex: "particle_vertex", fragment: "scene_fragment_cutout")
+            shadowSolid = try make(traced: false, vertex: "solid_shadow_vertex", fragment: nil, depthOnly: true)
             shadow = try make(traced: false, fragment: "shadow_fragment", depthOnly: true)
             shadowCopies = try make(traced: false, vertex: "particle_vertex", fragment: "shadow_fragment", depthOnly: true)
             pipeline = try make(traced: false)
@@ -550,7 +553,7 @@ final class SceneRendering {
 
     /// Every function the pipelines are made from; each must be in the library.
     static let functions = [
-        "scene_fragment_cutout", "shadow_fragment", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "scene_fragment_reflections_traced", "cloud_fragment", "cloud_noise",
+        "scene_fragment_cutout", "shadow_fragment", "solid_shadow_vertex", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "scene_fragment_reflections_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
         "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
         "weather_vertex", "weather_fragment", "scene_motion", "post_vertex", "post_focus", "post_bright", "post_blur", "post_average", "post_tone",
@@ -784,7 +787,8 @@ final class SceneSurface {
             return true
         }
 
-        var objects: [SceneObject]
+        var space: SceneSpace
+        var objects: [SceneObject] { space.objects }
         let stamp: Int
         let height: Int
         var items: [SceneItem] = []
@@ -803,12 +807,12 @@ final class SceneSurface {
         if let cached, cached.stamp == models, cached.height == height, cached.objects == scene.objects {
             return cached
         }
-        let space = SceneSpace(scene)
+        let space = SceneSpace(scene, reusing: cached?.space)
         // Local lights have no surface or children. Moving one changes neither
         // the directional depth map nor any geometry or ray material bindings.
         if var previous = cached, previous.stamp == models, previous.height == height,
            previous.onlyLightsChanged(scene.objects) {
-            previous.objects = scene.objects
+            previous.space = space
             previous.lights.removeAll(keepingCapacity: true)
             for light in scene.objects where light.shape == .light {
                 guard let entry = space[light.id], entry.visible else { continue }
@@ -818,7 +822,7 @@ final class SceneSurface {
             cached = previous
             return previous
         }
-        var result = Prepared(objects: scene.objects, stamp: models, height: height)
+        var result = Prepared(space: space, stamp: models, height: height)
         var emitters: [SceneItem] = [], clouds: [SceneItem] = []
         result.items.reserveCapacity(scene.objects.count)
         result.slots = Array(repeating: -1, count: scene.objects.count)
@@ -1368,7 +1372,7 @@ final class SceneSurface {
             let targets: [MTLTexture?] = [preview?.output, preview?.vectors, preview?.mask, samples, depth, self.light, self.solidDepth, focused, behindGlass, history, near?.0, near?.1, wide?.0, wide?.1]
             let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
             timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays + (drops + flakes > 0 ? 1 : 0), triangles: meshes + water + 2 * (drops + flakes),
-                                       width: pixels.width, height: pixels.height, targetBytes: bytes))
+                                       width: pixels.width, height: pixels.height, targetBytes: bytes, shadowDraws: shadows.drawCount, shadowCasters: shadows.casterCount))
             timing.track(buffer, name: display.name ?? "Scene")
         }
         shown = (scene, size, scale, models, temporal)

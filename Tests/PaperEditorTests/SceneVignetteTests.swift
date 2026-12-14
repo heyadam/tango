@@ -592,7 +592,7 @@ extension SceneVignetteTests {
         "MaterialStudy", "Alpine", "Midnight", "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
         "MarblePlayground", "MountainDrive", "ExplodedView",
     ])
-    func spatialPreviewCost(_ name: String) throws {
+    func spatialPreviewCost(_ name: String) async throws {
         let host = PrototypeHost(package: try load(name), sendsRequests: false)
         host.layout(in: CGRect(origin: .zero, size: host.screenSize), fills: false, backingScale: 2)
         let center = Point2(x: host.screenSize.width / 2, y: host.screenSize.height / 2)
@@ -605,7 +605,9 @@ extension SceneVignetteTests {
         for second in name == "Cloudline" ? [0, 10, 19] : [0] {
             if second > 0 { host.runtime.advance(seconds: Double(second) - host.runtime.time, step: 0.1) }
             var frames: [Double] = [], ticks: [Double] = []
+            var report: GPUTiming?
             for i in 0..<100 {
+                if i == 99 { host.renderer.onGPUTiming = { report = $0 } }
                 let start = CACurrentMediaTime()
                 if rotates {
                     host.send(.touchMoved(.init(x: center.x + Double(i) * 2, y: center.y)))
@@ -623,9 +625,21 @@ extension SceneVignetteTests {
                     ticks.append((tick - start) * 1000)
                 }
             }
-            if (name == "Alpine" || name == "Midnight"), let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
+            await eventually(within: 2) { report != nil }
+            host.renderer.onGPUTiming = nil
+            let scene = try #require(report?.scenes.first)
+            print("DRAWS \(name) +\(second)s \(scene.draws) calls \(scene.triangles) triangles \(scene.shadowDraws) shadow draws \(scene.shadowCasters) casters")
+            let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+            let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
+            if folder != nil || reference != nil {
                 let data = try #require(GPUFrameTests.picture(host.renderer, size: host.screenSize, scale: 2))
-                try data.write(to: URL(filePath: folder).appending(path: name + "-moving.png"))
+                let suffix = second == 0 ? "" : "-\(second)"
+                let file = name + suffix + "-moving.png"
+                if let reference {
+                    let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: file))
+                    #expect(data == baseline, "Spatial preview changed: \(file)")
+                }
+                if let folder { try data.write(to: URL(filePath: folder).appending(path: file)) }
             }
             frames.sort()
             print(String(format: "SCENE_PERF %@ +%ds tick %.2f ms, frame p50 %.2f ms p95 %.2f ms",

@@ -508,6 +508,69 @@ import Testing
         #expect(glowing.madeOnDemand == (false, false))
     }
 
+    @Test func shadowInstancesRespectLightBoundsAndCutouts() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var boxes: [SceneObject] = []
+        for i in 0..<65 {
+            boxes.append(SceneObject(id: "Box\(i)", shape: .box, values: [
+                "scale": .number(0.05), "x": .number(Double(i % 9 - 4) * 0.08),
+                "y": .number(Double(i / 9 - 3) * 0.08), "roughness": .number(Double(i) / 65),
+            ]))
+        }
+        // A different mesh between two boxes must not split their depth batch.
+        boxes.insert(SceneObject(shape: .sphere), at: 32)
+        boxes.append(SceneObject(shape: .box, values: ["alphaCutoff": .number(0.5)]))
+        boxes.append(SceneObject(shape: .box, values: ["x": .number(3)]))
+        boxes.append(SceneObject(shape: .box, values: ["x": .number(1000)]))
+        var scene = SceneUse(objects: boxes, values: [
+            "shadowSpan": .number(8), "lightYaw": .number(0), "lightPitch": .number(0),
+            "cameraYaw": .number(0), "cameraPitch": .number(0), "cameraDistance": .number(2),
+            "fieldOfView": .number(30), "rayTracing": .bool(false),
+        ])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            surface.draw(scene, size: CGSize(width: 96, height: 96), scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        let first = try frame()
+        #expect(first.draws == 67)
+        #expect(first.shadowCasters == 68)
+        // Two matrix batches, a sphere, and the dedicated cutout draw.
+        #expect(first.shadowDraws == 4)
+        scene.values["cameraYaw"] = .number(10)
+        #expect(try frame().shadowDraws == 0)
+        scene.objects[0].values["x"] = .number(-1000)
+        #expect(try frame().shadowCasters == 67)
+    }
+
+    @Test func reusedPlacementsFollowVisibilityParentEditsAndReordering() throws {
+        var scene = SceneUse(objects: [
+            SceneObject(id: "root", shape: .box),
+            SceneObject(id: "parent", shape: .group),
+            SceneObject(id: "child", shape: .sphere, parentID: "parent"),
+        ])
+        var previous = SceneSpace(scene)
+        func compare() throws {
+            let reused = SceneSpace(scene, reusing: previous)
+            let fresh = SceneSpace(scene)
+            for object in scene.objects {
+                let a = try #require(reused[object.id])
+                let b = try #require(fresh[object.id])
+                #expect(a.world == b.world)
+                #expect(a.visible == b.visible)
+            }
+            previous = reused
+        }
+        scene.objects[1].values["x"] = .number(1)
+        try compare()
+        scene.objects[1].values["visible"] = .bool(false)
+        try compare()
+        scene.objects.swapAt(0, 2)
+        try compare()
+        scene.objects[0].parentID = nil
+        try compare()
+    }
+
     @Test func cameraCullingKeepsPartialMeshesAndTracksCameraChanges() throws {
         let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
         var scene = SceneUse(objects: [

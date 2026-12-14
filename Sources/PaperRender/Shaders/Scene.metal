@@ -229,6 +229,14 @@ vertex SceneVertex particle_vertex(SceneVertexIn in [[stage_in]], uint id [[inst
 #endif
 
 #if !TANGO_TRACED && !TANGO_CUTOUT
+// Opaque casters only need depth. Keep their matrix array independent
+// of the full material block and omit the fragment stage entirely.
+vertex float4 solid_shadow_vertex(SceneVertexIn in [[stage_in]], uint id [[instance_id]],
+                                  constant SceneUniforms &scene [[buffer(1)]],
+                                  constant float4x4 *models [[buffer(2)]]) {
+    return scene.viewProjection * (models[id] * float4(in.position, 1.0));
+}
+
 fragment void shadow_fragment(SceneVertex in [[stage_in]], constant ObjectUniforms &object [[buffer(2)]],
                               texture2d<float> picture [[texture(0)]], sampler pick [[sampler(0)]]) {
     if (object.detail.x > 0.0 && picture.sample(pick, in.uv * object.uv.xy + object.uv.zw).a < object.detail.x) {

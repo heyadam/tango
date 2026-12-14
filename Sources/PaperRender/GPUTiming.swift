@@ -14,6 +14,8 @@ public struct GPUTiming: Sendable {
     /// Geometry in the main color pass, plus the size of its render targets.
     public struct Scene: Sendable {
         public let draws, triangles, width, height, targetBytes: Int
+        /// Directional depth pass only. Both are zero when the map was reused.
+        public let shadowDraws, shadowCasters: Int
     }
 
     public let scenes: [Scene]
