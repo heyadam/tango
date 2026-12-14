@@ -302,6 +302,7 @@ struct AssistantComposer: View {
     private var controls: some View {
         HStack(spacing: prominent ? 5 : 3) {
             addMenu
+            ScenePromptChip(isOn: $session.force3D)
             modelSelectorButton
 
             Spacer(minLength: 4)
@@ -1504,3 +1505,18 @@ struct FlowLayout: Layout {
     return PreviewHost()
 }
 #endif
+
+
+struct ScenePromptChip: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle("3D", isOn: $isOn)
+            .toggleStyle(.button)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .fixedSize()
+            .accessibilityLabel("3D scene for next message")
+            .help("Use 3D scene tools for the next message with the current model")
+    }
+}

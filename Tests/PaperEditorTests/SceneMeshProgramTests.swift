@@ -63,9 +63,9 @@ extension AgentSceneTests {
         #expect(result.text.contains("floating geometry"))
         #expect(result.text.contains("repeat the same base finish"))
         #expect(result.text.contains("near white"))
-        #expect(AssistantPrompt.focusedSceneRequest("Create a 3D scene."))
-        #expect(!AssistantPrompt.focusedSceneRequest("Make the 3D icon bigger"))
-        let prompt = AssistantPrompt.sceneSystem(questions:false)
+        #expect(SceneDirection.detect("Create a 3D scene.") != nil)
+        #expect(SceneDirection.detect("Make the 3D icon bigger") == nil)
+        let prompt = AssistantPrompt.sceneCreation + AssistantPrompt.sceneQuickStart
         #expect(prompt.contains("sweep("))
         #expect(prompt.count < 30000)
     }

@@ -77,6 +77,7 @@ struct WelcomeView: View {
     /// The providers whose program on this Mac was found ready to answer on its account.
     @State private var accountReady: Set<AssistantProvider> = []
     @State private var promptText = ""
+    @State private var force3D = false
     @State private var selectedModel: AssistantSession.Model = AssistantSettings.model()
     @State private var remixItem: GalleryItem?
     @FocusState private var isPromptFocused: Bool
@@ -158,6 +159,7 @@ struct WelcomeView: View {
                     WelcomePromptDock(
                         status: aiStatus,
                         prompt: $promptText,
+                        force3D: $force3D,
                         selectedModel: $selectedModel,
                         remixItem: $remixItem,
                         isFocused: $isPromptFocused,
@@ -505,7 +507,8 @@ struct WelcomeView: View {
         let trimmed = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, aiStatus.isAvailable else { return }
         AssistantSettings.remember(selectedModel)
-        WelcomePromptLaunch.shared.enqueue(prompt: trimmed, model: selectedModel)
+        WelcomePromptLaunch.shared.enqueue(prompt: trimmed, model: selectedModel, force3D: force3D)
+        force3D = false
         let base = remixItem
         promptText = ""
         remixItem = nil

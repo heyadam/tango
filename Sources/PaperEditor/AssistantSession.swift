@@ -78,6 +78,7 @@ public final class AssistantSession: Identifiable {
         public var chips: [AssistantReference.Chip]
         /// How many variations it asks for (`AssistantSession.variations`).
         public var variations = 0
+        public var force3D = false
     }
 
     /// How hard the model thinks before it answers. The raw value is what the Agent SDK
@@ -138,6 +139,7 @@ public final class AssistantSession: Identifiable {
             answersEnded &+= 1
             sceneWork?.cancel()
             sceneWork = nil
+            sceneReview = nil
             waitingForScene.removeAll()
             cancelRecording()
             dismissQuestion()
@@ -239,6 +241,9 @@ public final class AssistantSession: Identifiable {
     public var dismissedContextWarning = false
     /// Character length of the system prompt sent when this chat connected, for fallback estimation.
     @ObservationIgnored private var connectedSystemPromptLength = 0
+    /// A scene-first conversation gets reference sections on demand. Reset with the transport.
+    private enum ReferenceState { case none, scenes, full }
+    @ObservationIgnored private var referenceState: ReferenceState = .full
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
         didSet { if model != oldValue, !followingSettings { newChat() } }
@@ -279,6 +284,7 @@ public final class AssistantSession: Identifiable {
     /// How many variations the next message asks for: the app then tells the model to fan out
     /// to that many agents. Zero leaves it to the model. Used up by the message it goes with.
     public var variations = 0
+    public var force3D = false
     /// Brief summary carried over when branching into a new chat (e.g., switching models),
     /// sent once with the first message and then cleared.
     @ObservationIgnored public var carriedContext: String?
@@ -361,6 +367,7 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored public var includesDocumentContext = true
     /// Document snapshot at the end of the assistant's previous answer, for detecting manual edits.
     @ObservationIgnored private var lastAssistantDocument: PaperModel.Document?
+    @ObservationIgnored private var sceneReview: SceneReview?
     @ObservationIgnored private var sentTurns = 0
     @ObservationIgnored private var timing = AssistantTiming()
     /// The clock timings are read from; tests set their own.
@@ -943,7 +950,7 @@ public final class AssistantSession: Identifiable {
     /// The part of `send` that waits for nothing: the message is in `queued` (or has
     /// answered the open question) when this returns. True when `sendNext` is to follow.
     /// For a caller that counts what waits, which `send` would only tell once it had begun.
-    func enqueue(_ text: String, references: [AssistantReference]? = nil) -> Bool {
+    func enqueue(_ text: String, references: [AssistantReference]? = nil, fromPhone: Bool = false) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
         guard !trimmed.isEmpty else { return false }
@@ -965,9 +972,10 @@ public final class AssistantSession: Identifiable {
         composerNotice = nil
         queued.append(Queued(
             text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
-            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0, force3D: !fromPhone && force3D
         ))
         variations = 0
+        if !fromPhone { force3D = false }
         holdsQueue = false
         return true
     }
@@ -986,9 +994,10 @@ public final class AssistantSession: Identifiable {
         composerNotice = nil
         let item = Queued(
             text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
-            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0, force3D: force3D
         )
         variations = 0
+        force3D = false
         queued.insert(item, at: 0)
         // Stop in-flight work, but keep holdsQueue = false so the steering message dispatches
         // immediately as soon as the interrupted turn settles.
@@ -1019,14 +1028,29 @@ public final class AssistantSession: Identifiable {
            let docContext = AssistantMessage.documentContext(store: store, previous: lastAssistantDocument, isFirstTurn: sentTurns == 0) {
             contextParts.append(docContext)
         }
+        let direction = SceneDirection.direction(for: next.text, forced: next.force3D, store: store)
+        if next.force3D {
+            contextParts.append("[The designer selected 3D for this message. Use Tango’s editable Scene tools and preserve unrelated views.]")
+        }
+        sceneReview = direction.map { _ in SceneReview() }
+        if let direction {
+            contextParts.append(direction.note)
+            if !agents && store.document.screen.children.isEmpty {
+                contextParts.append(AssistantPrompt.sceneCreation)
+            }
+        }
         let combinedContext = contextParts.isEmpty ? nil : contextParts.joined(separator: "\n")
         let message = AssistantMessage.make(
             next.text, references: next.references, selection: notesSelection, documentContext: combinedContext, store: store
         )
+        if let sceneReview, message.pictures.count == 1 {
+            sceneReview.reference = SceneDiagnostics.metrics(message.pictures[0].data)
+        }
         request = AgentTeam.Request(
             text: next.text, references: next.references,
             selection: notesSelection ? AssistantMessage.selectionNote(of: store) : ""
         )
+        request?.force3D = next.force3D
         // Baseline for manual-edit deltas starts from what this turn saw, so if the turn is
         // stopped or steered before `done`, prior designer edits are not reported twice.
         lastAssistantDocument = store.fullDocument
@@ -1054,7 +1078,27 @@ public final class AssistantSession: Identifiable {
             return
         }
         guard chat == self.chat, send == sends else { return }
-        let text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        var text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        if referenceState != .full {
+            let guide: String
+            if direction == nil || agents {
+                guide = AssistantPrompt.reference(
+                    registry: store.registry, components: store.fullDocument.components,
+                    compact: model.provider == .local && AssistantSettings.localCompact(),
+                    asking: asksQuestions ? QuestionTool.prompt : AssistantPrompt.plainAsking, recording: true
+                )
+                referenceState = .full
+            } else if referenceState == .none {
+                guide = AssistantPrompt.scenes
+                referenceState = .scenes
+            } else {
+                guide = ""
+            }
+            if !guide.isEmpty {
+                text = "[Tango reference for this request]\n" + guide + "\n[End reference]\n" + text
+                connectedSystemPromptLength += guide.count
+            }
+        }
         var sent: [String: Any] = ["type": "user", "text": text]
         if !message.pictures.isEmpty {
             sent["images"] = message.pictures.map {
@@ -1240,6 +1284,8 @@ public final class AssistantSession: Identifiable {
         turnSteps = 0
         lastAssistantDocument = nil
         sentTurns = 0
+        sceneReview = nil
+        force3D = false
     }
 
     // MARK: Taking an answer back
@@ -1358,9 +1404,13 @@ public final class AssistantSession: Identifiable {
             self.status = ""
         }
         let leads = agents
-        let focused = !leads && model.provider == .openAI && store.document.screen.children.isEmpty
-            && entries.last(where: { $0.kind == .user }).map { AssistantPrompt.focusedSceneRequest($0.text) } == true
-        let prompt = focused ? AssistantPrompt.sceneSystem(questions: asksQuestions) : systemPrompt(agents: leads)
+        // A transport keeps this prompt across turns. Art direction travels with each message.
+        let deferred = !leads && sceneReview != nil && store.document.screen.children.isEmpty
+        referenceState = deferred ? .none : .full
+        let prompt = deferred
+            ? AssistantPrompt.introduction(agents: leads, questions: asksQuestions) + "\n" +
+                (asksQuestions ? QuestionTool.prompt : AssistantPrompt.plainAsking)
+            : systemPrompt(agents: leads)
         connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in
@@ -1589,6 +1639,8 @@ public final class AssistantSession: Identifiable {
         // A variation applied while this answer went on is told with this call's result.
         // Taken before the call runs, so it speaks of the document the call found.
         let appliedSince = takeAppliedNote()
+        var toolbox = toolbox
+        toolbox.sceneReview = sceneReview
         let result: AssistantToolResult
         var stepSummary: EditSummary?
         if name == "edit_document", let useId = message["useId"] as? String,

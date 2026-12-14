@@ -195,7 +195,7 @@ public final class PhoneDesignRelay {
             guard session.openQuestion != nil || session.queued.count < Self.mostQueued + (session.isWorking ? 0 : 1) else {
                 return "Too many messages are waiting. Wait for an answer, or stop it."
             }
-            if session.enqueue(text, references: references) { Task { await session.sendNext() } }
+            if session.enqueue(text, references: references, fromPhone: true) { Task { await session.sendNext() } }
             return nil
         case .stop:
             session.stop()

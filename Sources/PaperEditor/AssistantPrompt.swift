@@ -14,6 +14,11 @@ public enum AssistantPrompt {
         questions: Bool = false
     ) -> String {
         let asking = questions ? QuestionTool.prompt : plainAsking
+        return introduction(agents: agents, questions: questions) + "\n" +
+            reference(registry: registry, components: components, compact: compact, asking: asking, recording: true)
+    }
+
+    static func introduction(agents: Bool, questions: Bool) -> String {
         return """
         You are the assistant inside tango, a macOS app for designing interactive mobile \
         prototypes. The person you work with is a designer looking at the app right now. You build \
@@ -33,7 +38,6 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt(questions: questions) + "\n" : "")
-        \(reference(registry: registry, components: components, compact: compact, asking: asking, recording: true))
         """
     }
 
@@ -695,27 +699,20 @@ public enum AssistantPrompt {
         Use surfaceGrain:0.8 on natural materials for spatial variation of color, roughness and normals. detailScale controls its frequency (try 1–3). For photographic work lighting:"photo" gives soft warm key, softbox environment, traced shadows, bounce, ACES and subtle depth of field. Set properties.fill for the background and add floor and rim lighting if needed.
         """
 
-    static func focusedSceneRequest(_ text: String) -> Bool {
-        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
-        return words.contains("3d") && !Set(words).isDisjoint(with: ["scene","model","mesh","sculpture","render"])
-    }
-
-    static func sceneSystem(questions: Bool) -> String {
-        """
-        You are the assistant in Tango. Build the requested 3D design directly in the open document with Tango tools. The designer sees your edits live and can undo them. Square-bracketed notes describe selection and document state. \(questions ? QuestionTool.prompt : plainAsking)
-        Start by building the complete composition in one edit_document call. Include preview:{"scene":"Stage","shots":[{}]} beside operations to check it. Refine with small targeted edits including preview. For a still scene aim for one creation call and one refinement. Each edit with preview already renders a fresh image. Check exposure and silhouette, then finish once they work. Inspect that preview directly before calling another tool. If an edit fails, fix it immediately. Avoid redundant document reads and previews. Never claim changes a tool did not apply.
+    static let sceneCreation = """
+        [For this 3D creation request only.
+        Start by building the complete composition in one edit_document call. Include preview:{"scene":"Stage","review":true} beside operations to check it. Refine with targeted edits including preview:{"scene":"Stage","shots":[{}]} for a matching hero. If given a reference, compare framing, silhouette, light direction and finish visually. Each edit with preview already renders a fresh image. Compare against the brief at full frame and close up. Correct visible problems in silhouette, proportions, construction, contact, light direction and material response in order of impact. Keep what worked and verify the fix. Stop once the brief is met or explain a concrete limitation. Inspect that preview directly before calling another tool. If an edit fails, fix it immediately. Avoid redundant document reads and previews. Never claim changes a tool did not apply.
         Example arguments for a full-size scene, using the screen's actual width and height:
-        {"operations":[{"op":"add_view","kind":"scene","name":"Stage","properties":{"width":402,"height":874,"fill":"#000000"},"lighting":"photo","mesh":"part('Orb',{color:'#995533'});oval([0,0,0],.6,48,32)","objects":[{"name":"Floor","shape":"plane","y":-0.6,"scale":20,"color":"#161616"}],"inputs":{"cameraPitch":8,"cameraDistance":3}}],"preview":{"scene":"Stage","shots":[{}]}}
+        {"operations":[{"op":"add_view","kind":"scene","name":"Stage","properties":{"width":402,"height":874,"fill":"#000000"},"lighting":"photo","mesh":"part('Orb',{color:'#995533'});oval([0,0,0],.6,48,32)","objects":[{"name":"Floor","shape":"plane","y":-0.6,"scale":20,"color":"#161616"}],"inputs":{"cameraPitch":8,"cameraDistance":3}}],"preview":{"scene":"Stage","review":true}}
         To adjust use {"op":"set_scene","view":"Stage","objects":[{"name":"Orb","roughness":0.6}],"inputs":{"cameraDistance":3.5}}. Only include changed fields. remove takes object names. delete_view takes view. get_document with scene and optional object returns stored values. set_properties takes view,properties. set_device takes width,height for custom dimensions. For responsive layout connect screen frameWidth and frameHeight to view width and height with {"op":"connect","from":"screen","output":"frameWidth","to":"Stage","input":"width"} using actual screen id.
-        \(scenes)
+        ]
         """
-    }
 
     static let sceneQuickStart = """
         \(meshGuide)
         `add_view` kind `scene` and `set_scene` support lighting (photo, studio, golden, neon), weather (clear, snow, rain, mist), explicit inputs overriding presets, frame (object/group name or * for all), and animate. Example operation
         \(sceneRecipe)
-        Use `preview:{"scene":"Peak","shots":[{},{"yaw":25,"seconds":1}]}` in edit_document or pass the same object to view_prototype. Returns scene diagnostics and up to four independent shots with optional yaw, pitch, distance, seconds (0–30), tap {x,y}. The document camera stays put.
+        For a three-view contact sheet use `preview:{"scene":"Peak","review":true}`. It shows the hero, a second angle and a crop. For individual images use `preview:{"scene":"Peak","shots":[{},{"yaw":25,"seconds":1}]}` in edit_document or pass the same object to view_prototype. Returns scene diagnostics and up to four independent shots with optional yaw, pitch, distance, seconds (0–30), tap {x,y}. The document camera stays put.
         """
 
     static let sceneRecipe = #"""

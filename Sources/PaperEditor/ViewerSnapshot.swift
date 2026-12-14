@@ -368,7 +368,8 @@ public enum ViewerSnapshot {
         margin: CGFloat = 0,
         scale: Int = 1,
         limit: Double = 30,
-        startScreen: LayerID? = nil
+        startScreen: LayerID? = nil,
+        onLook: ((ResolvedLayer) -> Void)? = nil
     ) -> [NSBitmapImageRep] {
         let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
         var pictures: [NSBitmapImageRep] = []
@@ -381,6 +382,7 @@ public enum ViewerSnapshot {
                 // invoke CALayer updates and Metal shader/raytraced GPU passes whose output is discarded.
                 host.tick(of: frameLength)
             case .look:
+                onLook?(host.runtime.resolved)
                 host.renderCurrent()
                 // Finish the five-sample still without ticking the prototype.
                 for _ in 1..<5 {
