@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Metal
 import PaperEngine
 import PaperHost
 import PaperModel
@@ -129,6 +130,68 @@ import Testing
     /// A frame that did not wait is shown only once the GPU has finished it, and the surface
     /// handed out to draw into is never the one on screen, nor the one shown just before it
     /// (which Core Animation may still be showing until its transaction is committed).
+    @Test func previewBackpressureAndFailedFramesPreserveTheLastGoodSurface() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        let display = CALayer()
+        // Simulate a failed completion without sending invalid work to Metal.
+        var failed: MTLCommandBuffer?
+        let ring = SurfaceRing(showingIn: display) { buffer in
+            buffer === failed ? .error : buffer.status
+        }
+        var failures = 0
+        ring.onFailure = { failures += 1 }
+        ring.replace(with: try (0..<SurfaceRing.count).map { _ in
+            try #require(ShaderCompiler.makeOutput(width: 4, height: 4, device: compiler.device))
+        })
+        func send(live: Bool, fails: Bool = false) throws -> IOSurface {
+            let buffer = try #require(compiler.queue.makeCommandBuffer())
+            if fails { failed = buffer }
+            let next = ring.next(overlap: live)
+            ring.submit(buffer, synchronous: !live, overlap: live)
+            return next.surface
+        }
+        let good = try send(live: false)
+        let first = try send(live: true, fails: true)
+        let second = try send(live: true)
+        #expect(first !== good && second !== good && first !== second)
+        #expect(!ring.canQueuePreview)
+        ring.settle()
+        #expect(ring.canQueuePreview)
+        #expect(failures == 1)
+        #expect(display.contents as? IOSurface === good)
+        _ = try send(live: false, fails: true)
+        #expect(failures == 2)
+        #expect(display.contents as? IOSurface === good)
+        let recovered = try send(live: false)
+        #expect(display.contents as? IOSurface === recovered)
+        #expect(recovered !== good)
+    }
+
+    @Test func saturatedPreviewStillDeliversTheFinalPose() throws {
+        let runtime = Runtime(document: SceneViewTests.document([SceneViewTests.ball("ball", SceneViewTests.red, at: [0.5, 0, 0])]))
+        runtime.tick(dt: 0)
+        var tree = runtime.resolved
+        let size = CGSize(width: 200, height: 200)
+        let renderer = LayerRenderer()
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 1
+        renderer.waitsForGPU = false
+        renderer.movingPreview = true
+        for angle in [5.0, 15, 30, 50, 90] {
+            tree.children[0].scene?.values["cameraYaw"] = .number(angle)
+            renderer.render(tree)
+        }
+        renderer.movingPreview = false
+        renderer.waitsForGPU = true
+        renderer.render(tree)
+        let fresh = LayerRenderer()
+        fresh.rootLayer.bounds = renderer.rootLayer.bounds
+        fresh.contentsScale = 1
+        fresh.render(tree)
+        let final = try #require(Self.picture(renderer, size: size))
+        #expect(final == Self.picture(fresh, size: size))
+    }
+
     @Test func aSurfaceIsNeverDrawnIntoWhileItIsShownOrUnfinished() throws {
         let compiler = try #require(ShaderCompiler.shared)
         let display = CALayer()
@@ -384,6 +447,32 @@ import Testing
         #expect(SceneViewTests.isMostly(2, try reflected()))
     }
 
+    @Test func changingOnlyLocalLightsMatchesAFreshRender() throws {
+        let ball = SceneViewTests.ball("ball", .white)
+        let lamp = SceneObject(id: "key", shape: .light, values: [
+            "z": .number(1.5), "intensity": .number(5), "range": .number(5),
+        ])
+        var doc = SceneViewTests.document([ball, lamp], values: [
+            "lightIntensity": .number(0), "environmentIntensity": .number(0.05),
+        ])
+        let runtime = Runtime(document: doc)
+        let renderer = LayerRenderer()
+        let size = CGSize(width: 200, height: 200)
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 1
+        var previous: Data?
+        for x in [-1.0, 1.0, 10.0] {
+            doc.screen.children[0].scene?.objects[1].values["x"] = .number(x)
+            runtime.update(document: doc)
+            runtime.tick(dt: 0)
+            renderer.render(runtime.resolved)
+            let image = try #require(Self.picture(renderer, size: size))
+            #expect(image != previous)
+            #expect(image == Self.render(doc, waits: true))
+            previous = image
+        }
+    }
+
     @Test func sceneTargetsFollowVisibleDepthWriters() throws {
         let rendering = try #require(SceneRendering.shared)
         let size = CGSize(width: 64, height: 48)
@@ -408,12 +497,15 @@ import Testing
         scene.objects[0].values["density"] = .number(0)
         let cleared = try frame()
         #expect(cleared.draws == 1)
+        #expect(cloudy.madeOnDemand == (false, false))
         if rendering.compiler.device.supportsFamily(.apple1) {
             #expect(mixed.targetBytes >= cleared.targetBytes + 64 * 48 * 48)
         }
         let glowing = SceneSurface(rendering: rendering)
         glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)], values: ["bloom": .number(1)]), size: size, scale: 1)
         #expect(glowing.madeOnDemand == (false, true))
+        glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)]), size: size, scale: 1)
+        #expect(glowing.madeOnDemand == (false, false))
     }
 
     @Test func cameraCullingKeepsPartialMeshesAndTracksCameraChanges() throws {

@@ -35,6 +35,7 @@ struct SceneUniforms {
     float4 weather; // rain, snow, seconds, render height
     float4 surfaceWeather; // standing water, settled snow, mist height and density
     float4 wind; // world XZ velocity
+    float4 clearBounds; // center and radius of mask 2
 };
 
 // Apply extinction in linear light, preserving coverage for compositing over other views.

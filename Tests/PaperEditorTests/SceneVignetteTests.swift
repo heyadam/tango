@@ -2,7 +2,7 @@ import Foundation
 import PaperEngine
 import PaperHost
 import PaperModel
-import PaperRender
+@testable import PaperRender
 import QuartzCore
 import Testing
 @testable import PaperEditor
@@ -75,6 +75,42 @@ import Testing
         }
     }
 
+    /// Replay ten rapid input events with and without motion coalescing.
+    /// Count actual submissions so dropped poses can never inflate GPU FPS.
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func rayRoomInputCost() async throws {
+        let runtime = Runtime(document: try load("RayRoom").document)
+        runtime.tick(dt: 0)
+        var scene = try #require(runtime.resolved.children.first?.scene)
+        let rendering = try #require(SceneRendering.shared)
+        let surface = SceneSurface(rendering: rendering)
+        let size = CGSize(width: 960, height: 640)
+        for moving in [false, true] {
+            scene.values["cameraYaw"] = .number(-5)
+            surface.draw(scene, size: size, scale: 2)
+            var submitted = 0
+            var times: [Double] = []
+            let start = CACurrentMediaTime()
+            for i in 0..<10 {
+                scene.values["cameraYaw"] = .number(Double(i) * 0.5)
+                let timing = GPUTimingSample { _ in }
+                let input = CACurrentMediaTime()
+                surface.draw(scene, size: size, scale: 2, synchronous: false, timing: timing, moving: moving)
+                times.append((CACurrentMediaTime() - input) * 1000)
+                submitted += timing.scenes.count
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            let end = CACurrentMediaTime()
+            surface.draw(scene, size: size, scale: 2)
+            let settled = CACurrentMediaTime()
+            let mode = moving ? "overlap" : "serial"
+            print(String(format: "BURST %@ %d/10 submitted p50 %.2f ms final wait %.2f ms total %.2f ms",
+                         mode, submitted, times.sorted()[5], (settled - end) * 1000, (settled - start) * 1000))
+            #expect(submitted >= 1)
+            if !moving { #expect(submitted == 10) }
+        }
+    }
+
     /// Exercise the moving camera, not the cached idle frame. Include the
     /// final five samples separately so changes to refinement are visible.
     @Test(.enabled(if: ScenePerformanceTests.measures))
@@ -87,10 +123,15 @@ import Testing
         renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
         renderer.contentsScale = 2
         let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
         func capture(_ name: String) throws {
-            guard let folder else { return }
+            guard folder != nil || reference != nil else { return }
             let image = try #require(GPUFrameTests.picture(renderer, size: size, scale: 2))
-            try image.write(to: URL(filePath: folder).appending(path: name + ".png"))
+            if let reference {
+                let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: name + ".png"))
+                #expect(image == baseline, "Ray Room capture changed: \(name)")
+            }
+            if let folder { try image.write(to: URL(filePath: folder).appending(path: name + ".png")) }
         }
         for (mode, x) in [("Off", 546.0), ("Reflections", 657.0), ("Interactive", 767.0), ("Full", 878.0)] {
             guard mode == "Off" || LayerRenderer.tracesRays else { continue }

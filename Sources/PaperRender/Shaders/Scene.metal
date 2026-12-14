@@ -369,9 +369,12 @@ static bool scene_blocked(instance_acceleration_structure structure, float3 orig
 // How much light gets through along a ray: none past a solid thing, some past a clear
 // or soft one (the first it meets), as much as it lets through.
 static float scene_passing(instance_acceleration_structure structure, const device TracedInstance *instances,
-                           float3 origin, float3 direction, float reach, bool clear) {
+                           float3 origin, float3 direction, float reach, float4 clear) {
     if (scene_blocked(structure, origin, direction, reach, 1)) { return 0.0; }
-    if (!clear) { return 1.0; }
+    // A miss of the enclosing sphere rules out every transparent blocker.
+    if (clear.w == 0.0) { return 1.0; }
+    float3 across = cross(clear.xyz - origin, direction);
+    if (dot(across, across) > clear.w * clear.w) { return 1.0; }
     intersector<triangle_data, instancing> test;
     test.accept_any_intersection(true);
     ray probe;
@@ -864,7 +867,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         float lift = 0.0015 * max(distance(scene.camera.xyz, in.world), 0.05);
         float3 from = in.world + geometric * lift;
         blocked = local_shadows(scene, lights, structure, from, normal, lift);
-        bool clear = scene.settings.w > 0.5;
+        float4 clear = scene.clearBounds;
         float3 across, along;
         // The light has a size, so a shadow is soft at its edge: several rays to
         // places on it.

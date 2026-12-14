@@ -311,87 +311,99 @@ public final class ShaderCompiler {
     static let passThrough = "float4 shader(Frame frame, Inputs in) { return content(frame, frame.position); }"
 }
 
-/// The pictures of one shader view: what is in it, drawn by Core Animation into a texture,
-/// and the shader's result, which the view's layer on screen shows.
-/// The results a shader or scene view draws into in turn, and which of them its layer shows.
-/// A layer shows a new picture only when given another surface, and a frame that does not
-/// wait for the GPU (`LayerRenderer.waitsForGPU` off) is still being drawn when it is
-/// submitted. So a surface is shown only once the GPU has finished it, and there are three:
-/// the next frame first waits for the one before it (rarely long: it was submitted a frame
-/// ago) and shows it, so the surface drawn into next was replaced on screen a whole frame
-/// earlier and is no longer what Core Animation is showing.
+/// Three outputs leave room for the displayed surface and two queued previews.
+/// All presentation and queue bookkeeping runs on the main actor in submit order.
 final class SurfaceRing {
     typealias Output = (surface: IOSurface, texture: MTLTexture)
     static let count = 3
-
-    /// The layer that shows the results.
     private let display: CALayer
     private(set) var outputs: [Output] = []
     private var turn = 0
-    /// The frame submitted without waiting and not yet shown.
-    private var inFlight: (buffer: MTLCommandBuffer, index: Int)?
-    /// Counts submissions, so a finished frame that a later one has overtaken is not shown.
-    private var submissions = 0
+    private var displayed: Int?
+    private var pending: [(buffer: MTLCommandBuffer, index: Int)] = []
+    var onFailure: (() -> Void)?
 
-    init(showingIn display: CALayer) { self.display = display }
+    private let status: (MTLCommandBuffer) -> MTLCommandBufferStatus
 
-    /// CARenderer uses the same command queue, so later passes can already read
-    /// this submission even though the window still displays the previous one.
+    init(showingIn display: CALayer, status: @escaping (MTLCommandBuffer) -> MTLCommandBufferStatus = { $0.status }) {
+        self.display = display
+        self.status = status
+    }
+
+    /// Same-queue glass passes can read a submitted surface before presentation.
     var latest: Any? {
-        if let inFlight { return outputs[inFlight.index].surface }
+        if let last = pending.last, status(last.buffer) != .error { return outputs[last.index].surface }
         return display.contents
     }
 
     var isReady: Bool { outputs.count == Self.count }
+    // If a draw already spans two 60 Hz refreshes, queuing another stale
+    // pose would add the entire draw time to the latency on release.
+    private var lastDuration: Double = 0
+    var canQueuePreview: Bool {
+        pending.isEmpty || (pending.count < Self.count - 1 && lastDuration <= 2.0 / 60)
+    }
 
     func replace(with outputs: [Output]) {
         settle()
         self.outputs = outputs
+        displayed = nil
+        lastDuration = 0
         turn = 0
     }
 
-    /// Shows the frame still in flight, waiting for it if the GPU has not finished it.
-    func settle() {
-        guard let pending = inFlight else { return }
-        inFlight = nil
-        pending.buffer.waitUntilCompleted()
-        show(pending.index)
+    /// A callback may arrive after a synchronous drain or resize. Inspect only
+    /// the current queue, and never let a late callback present an old surface.
+    private func presentFinished() {
+        while let first = pending.first {
+            switch status(first.buffer) {
+            case .completed:
+                pending.removeFirst()
+                let start = first.buffer.gpuStartTime, end = first.buffer.gpuEndTime
+                lastDuration = start > 0 && end > start ? end - start : 0
+                show(first.index)
+            case .error:
+                // Later work may read this frame's history. Drain without
+                // displaying it, leaving the last good IOSurface untouched.
+                pending.last?.buffer.waitUntilCompleted()
+                pending.removeAll(keepingCapacity: true)
+                onFailure?()
+                return
+            default: return
+            }
+        }
     }
 
-    /// The surface to draw the next frame into.
-    func next() -> Output {
-        settle()
-        turn = (turn + 1) % outputs.count
+    func settle() {
+        for frame in pending { frame.buffer.waitUntilCompleted() }
+        presentFinished()
+    }
+
+    func next(overlap: Bool = false) -> Output {
+        if !overlap { settle() }
+        precondition(pending.count < Self.count - 1 && isReady)
+        repeat { turn = (turn + 1) % outputs.count }
+        while displayed == turn || pending.contains(where: { $0.index == turn })
         return outputs[turn]
     }
 
-    /// Hands the frame drawn into the last `next` surface to the GPU. Waiting, it is shown at
-    /// once; otherwise when the GPU has finished it, or by the next frame, whichever is first.
-    func submit(_ buffer: MTLCommandBuffer, synchronous: Bool) {
-        let index = turn
-        submissions &+= 1
-        let submission = submissions
+    func submit(_ buffer: MTLCommandBuffer, synchronous: Bool, overlap: Bool = false) {
+        pending.append((buffer, turn))
         if synchronous {
-            ShaderCompiler.submit(buffer, synchronous: true)
-            show(index)
+            buffer.commit()
+            settle()
             return
         }
-        inFlight = (buffer, index)
         buffer.addCompletedHandler { [weak self] _ in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.submissions == submission, let pending = self.inFlight,
-                          pending.index == index else { return }
-                    self.inFlight = nil
-                    self.show(index)
-                }
-            }
+            DispatchQueue.main.async { self?.presentFinished() }
         }
-        ShaderCompiler.submit(buffer, synchronous: false)
+        buffer.commit()
+        if !overlap { buffer.waitUntilScheduled() }
     }
 
     private func show(_ index: Int) {
         guard outputs.indices.contains(index) else { return }
+        displayed = index
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         display.contents = outputs[index].surface

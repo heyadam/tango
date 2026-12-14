@@ -57,7 +57,7 @@ float4 shader(Frame frame, Inputs in) {
   - An IOSurface shows up in `CALayer.render(in:)`, so snapshots, recordings and thumbnails need nothing special.
 - **Waiting for the GPU is opt-out, for frames that are only shown** (`LayerRenderer.waitsForGPU`, on by default).
   - Snapshots, papertool, recordings, thumbnails and tests wait until each scene and shader view is drawn (`ShaderCompiler.submit`).
-  - The Viewer's display link (unless it records) and the player's (`PrototypeHost.step(dt:waits: false)`) wait only until the GPU has the work scheduled, which is enough for Core Animation to show the IOSurface.
+  - Moving scene previews in the Viewer, player and 3D editor can submit work without waiting for Metal to schedule it. When both pending slots are occupied, the next motion update skips drawing. If the last completed GPU draw took more than two 60 Hz refresh intervals, the limit drops to one pending frame to reduce latency after release. A stopped camera, still refinement, recording or readback drains pending work. Shader views and scenes needed by glass keep ordered submission so the backdrop comes from the current frame.
   - Background Blur still reads back on the CPU and makes earlier passes wait. Glass uses the same Metal queue and can read a submitted surface before it is displayed. After a frame that did not wait, call `finishGPUWork()` before `render(in:)` (`PrototypeHost.picture` does).
 - **Compiled shaders and failures are cached apart** (`ShaderCompiler.programs`, `failures`), so a person typing never pushes out a pipeline that draws. A shader reading `behind` with no picture of it reads a clear pixel, not its own content.
 - While the source does not compile, the view keeps drawing with the last source that did (or shows what is in it, unchanged). With no Metal device it is an ordinary view.
@@ -221,7 +221,7 @@ Choose **Finish** on an object or shared material (spec 6.4–6.5, 7.8 and 8). T
 - **Drawing order.** A thing that is not wholly solid (`ObjectUniforms.isSolid`: opacity 1, no transmission, no softness) is drawn after every solid one, the furthest first by its middle, blended (light times coverage over what is behind) and testing depth without writing it (`SceneRendering.blended`, `depthKept`).
 - It covers what is behind by `opacity × (1 − transmission)`, and what it mirrors is added over whatever shows through.
 - **With rays**, a refracted ray (`refract` by `1/ior`) finds the solid thing behind and shows it tinted by the thing's color (`scene_found`); one that finds nothing lets the view behind show through unbent. Without rays transmission only makes a thing clearer.
-- **Ray masks.** Rays tell solid things (instance mask 1) from clear and soft ones (mask 2): shadow rays stop at mask 1 and are dimmed by the first mask 2 thing they meet (`scene_passing`), occlusion rays see only mask 1, mirror rays see both.
+- **Ray masks.** Rays tell solid things (instance mask 1) from clear and soft ones (mask 2): shadow rays stop at mask 1 and are dimmed by the first mask 2 thing they meet (`scene_passing`), occlusion rays see only mask 1, mirror rays see both. A sphere enclosing the combined world bounds of all mask 2 meshes lets directional rays skip the second traversal when they miss the sphere. Rotation, inherited scale and off-camera blockers contribute to the bounds.
 - **Not order-independent.** Clear things are sorted whole, by the camera-space depth of their middles, so two that cross or one inside another can blend in the wrong order where they overlap. A clear thing does not blend with itself: only its side toward the eye is drawn (back faces culled), so a glass sphere shows no inner back wall.
 - Tests: `SceneViewTests` (a half-clear ball, back to front whatever the order, glass tinting, a lighter shadow).
 
@@ -301,7 +301,7 @@ Open [Ray Room](../Examples/RayRoom.tango) in Tango on a Mac with ray tracing su
 
 Shadow Span and Contact Shade are zero so neither a shadow map nor screen-space contact shading can mask a missing traced shadow. Refine Still is on for every mode. This is a visual comparison, so let the Viewer settle before judging the result. For a reproducible capture use `swift run papertool viewer Examples/RayRoom.tango full.png`. Add `--tap 546,38 --seconds 0.2` for Off, `657,38` for Reflections or `767,38` for Interactive. Run `swift test --filter rayRoom` to exercise the controls and compare pixels in the chrome, glass and floor regions. The pixel check requires a ray-capable GPU.
 
-Run `SCENE_PERF=1 swift test --filter rayRoomCost` for a repeatable camera sweep. Add `SCENE_TEST_PICTURES=/path/to/existing/folder` to save three poses and the refined still in each mode. The benchmark selects each mode through the room controls, warms up for five frames, checks GPU completion, then times 30 synchronous renders at 1920 × 1280. It times refinement of the last pose separately. Runtime ticks and PNG encoding are outside the measurements.
+Run `SCENE_PERF=1 swift test --filter rayRoomCost` for a repeatable camera sweep. Add `SCENE_TEST_PICTURES=/path/to/existing/folder` to save three poses and the refined still in each mode. The benchmark selects each mode through the room controls, warms up for five frames, checks GPU completion, then times 30 synchronous renders at 1920 × 1280. It times refinement of the last pose separately. Runtime ticks and PNG encoding are outside the measurements. Set `SCENE_REFERENCE_PICTURES` to a previous capture directory to check all 16 PNGs byte-for-byte on the same system. Use separate directories for input and output.
 
 On an M4 in Debug, sharing mesh buffers, tightening the shadow and occlusion loops and reusing the center sample gave the following times in ms. All 16 rendered viewports matched the baseline pixel for pixel. Small differences in moving frames can vary between runs.
 
@@ -314,6 +314,14 @@ On an M4 in Debug, sharing mesh buffers, tightening the shadow and occlusion loo
 
 `SCENE_PERF=1 swift test --filter meshUploadCost` measures a 131,072-triangle grid separately. On the same Debug build, median upload time fell from 75.25 to 39.82 ms and the grid uses 7.5 MiB less buffer storage. These measurements exclude building the ray acceleration structure.
 
+#### Measuring input latency
+
+Run `SCENE_PERF=1 swift test --no-parallel --filter rayRoomInputCost`. It sends ten camera updates with 16 ms pauses and then requests the exact final pose synchronously. It reports the number of motion draws submitted, time spent submitting or skipping an input, time waiting for the final pose and elapsed time for the burst. Skipped inputs are excluded from the submission count. Use `rayRoomCost` for GPU throughput.
+
+On an M4 in Debug at 1920 × 1280, serial Full rendering submitted all ten poses in 3.30 s including a 304 ms final wait. The bounded preview submitted one intermediate pose and the final pose in 0.66 s including a 418 ms final wait. The preview reuses the last complete frame between updates. Explicit Full retains its resolution and sampling. Only an opt-in MetalFX preview reprojects earlier frames.
+
+Compared with `1c83776`, the mask 2 bounds check reduced the Full median from 340.46 to 330.95 ms and refinement from 1357.17 to 1320.88 ms. Reflections (29.84 ms) and Interactive (132.56 ms) stayed near baseline. The 16 PNGs matched the earlier run exactly. The remaining GPU cost limits smooth motion at this resolution.
+
 ### What it costs
 
 `ScenePerformanceTests` times a turning scene only with `SCENE_PERF=1`, which prints it; a default run draws a few frames as a smoke test. `SCENE_PERF_PARTS=1` also times the storm without rays, rain, card or sky. Not measured: a real phone.
@@ -321,7 +329,7 @@ On an M4 in Debug, sharing mesh buffers, tightening the shadow and occlusion loo
 - **A traced frame is kept cheap five ways:**
   - Six of the shadow rays and five of the others are sent first, and the rest only where those disagree (a shadow's edge) or find something near, since most of a picture is wholly lit or wholly shaded.
   - Reflected and refracted hits use the primitive ID to fetch three vertex indices, then interpolate the original normals and UVs. The renderer declares the vertex and index buffers resident once per distinct geometry, including off-camera meshes.
-  - The renderer reuses the acceleration structure while geometry, transforms and opacity classification hold steady. Camera and scene lighting adjustments also reuse the material buffer and the list of resources the GPU needs. Object edits and new asset versions invalidate those bindings.
+  - The renderer reuses the acceleration structure while geometry, transforms and opacity classification hold steady. Camera and scene lighting adjustments also reuse the material buffer and the list of resources the GPU needs. Edits confined to local lights rebuild the light list with inherited transforms and visibility while preserving the draw list, ray bindings and directional shadow map. Other object edits and new asset versions invalidate those bindings. Turning off bloom, lens blur or the last depth consumer releases its optional targets.
   - Things are drawn nearest first, so what is hidden fails the depth test before it is shaded.
   - A traced scene is drawn with at most two pixels a point (`tracedScale`) and shown larger on a 3x phone or a zoomed Canvas.
 - **What that bought** on an M4 Max: the Product example went from 7.1 ms a frame to 3.5, and with 32 more mirror balls from 17.4 to 6.0. Without rays it is under a millisecond.
@@ -606,6 +614,6 @@ Renders the iPhone 18 Pro hardware chassis (`PhoneFrameGeometry.swift`, `PhoneFr
 - Metal does not pick between `max(float, int)` overloads: shader code needs `max(x, 1.0)`. The agent reference says so; any gallery shader that breaks this fails `everyShaderInTheGalleryCompiles`.
 - `CARenderer` only sees layer changes after `CATransaction.flush()`, and it must share the command queue (`kCARendererMetalCommandQueue`) with the pass that reads its texture.
 - A layer shows a new IOSurface only when given a different one, so shader and scene views draw into three in turn (`SurfaceRing`, `ShaderRenderer.swift`).
-  - A frame that did not wait for the GPU is shown only once finished (its completion, or the next frame, which waits for it), so the surface drawn into is never the one on screen nor the one replaced in the same pass.
+  - The main actor presents successful completions in order. The displayed surface and all pending surfaces stay reserved. A failed command leaves the last good surface on screen. Its queued dependents drain without presentation. The next scene draw rebuilds the top-level acceleration structure and bindings and starts new shadow, refinement and temporal histories.
   - `LayerRenderer.finishGPUWork` shows what is still in flight before a picture is taken.
   - With two surfaces, live frames could be shown unfinished and drawn into while still on screen.
