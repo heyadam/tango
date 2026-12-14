@@ -110,7 +110,7 @@ public final class AssistantSession: Identifiable {
     public let id = UUID()
     /// When the chat began, for the list of chats.
     public let started = Date()
-    public private(set) var entries: [Entry] = []
+    public internal(set) var entries: [Entry] = []
     /// What is typed in this chat's composer and not yet sent. Each chat keeps its own.
     public var draft = ""
     /// How many answers have finished, so the list of chats can mark one that finished
@@ -224,7 +224,7 @@ public final class AssistantSession: Identifiable {
     /// Default choice gets a name.
     public private(set) var answeringModel: String?
     /// Messages sent while an answer was in progress, in the order they go out.
-    public private(set) var queued: [Queued] = []
+    public internal(set) var queued: [Queued] = []
     /// How many pictures and videos are still being read.
     public private(set) var attaching = 0
     /// Something the composer should say, such as a file that could not be read.
