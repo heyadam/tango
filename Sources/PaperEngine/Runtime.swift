@@ -403,6 +403,9 @@ public final class Runtime {
     private var hasCustomViews = false
     /// Whether any view shows a scene.
     private var hasScenes = false
+    /// Fitted model triangles supplied by the host after rendering, without file I/O here.
+    public var sceneHeightField: ((String) -> SceneHeightField?)?
+    public var sceneModels: [String: SceneSpace.Model] = [:]
     /// Runs the scripts of views that extensions draw.
     private let painter: ViewPainter
 
@@ -415,6 +418,8 @@ public final class Runtime {
         case view(LayerID, instance: Bool, scrolls: Bool)
         case interaction(LayerID)
         case scenePick(LayerID)
+        case sceneRead(LayerID)
+        case drag3D(LayerID)
         case scroll(LayerID)
         case textInput(LayerID)
         case swipe(LayerID)
@@ -585,13 +590,22 @@ public final class Runtime {
     private var focusCandidate: (id: Int, hit: ResolvedLayer.Hit?, start: Point2)?
 
     /// Whether any patch listens for a pointer that is not touching.
-    public var usesHover: Bool { !hoverLayers.isEmpty }
+    public var usesHover: Bool { !hoverLayers.isEmpty || !sceneHoverLayers.isEmpty }
 
     /// Whether a text field has focus, so typing belongs to it.
     public var isEditingText: Bool { focus != nil }
 
     private var hoverPoint: Point2?
     private var hovered: ResolvedLayer.Hit?
+    private var sceneHovered: ResolvedLayer.Hit?
+    private var sceneHoverLayers: Set<LayerID> = []
+    private struct PickSample {
+        var point: Point2
+        var result: (SceneUse, SceneSpace.Hit)?
+    }
+    private var picks: [ResolvedLayer.Hit: PickSample] = [:]
+    /// Projecting several labels on one scene should build its world matrices once.
+    private var sceneFrames: [ResolvedLayer.Hit: SpatialPatches.Frame] = [:]
     /// The layers with a Hover patch, as of the last compile.
     private var hoverLayers: Set<LayerID> = []
 
@@ -623,6 +637,13 @@ public final class Runtime {
     /// Switch stays on and a spring keeps moving while the graph is rewired.
     public func update(document: Document) {
         guard document != self.document else { return }
+        // Changing the pose, camera or materials leaves the compiled graph intact.
+        // Reuse only when the scene mirrors (IDs, shapes and names) still match.
+        if !compilesWhole, hasScenes, updateSceneValues(document) {
+            self.document = document
+            needsFrame = true
+            return
+        }
         // A slider in the Tools panel changes one stored value many times a second. When
         // that is all that changed, only the patches it is on are made again.
         if !compilesWhole, let changed = Self.literalChanges(from: self.document, to: document), updateLiterals(changed) {
@@ -634,6 +655,25 @@ public final class Runtime {
         expanded = ComponentExpansion.expand(document)
         compile(keepingState: true)
         needsFrame = true
+    }
+
+    private func updateSceneValues(_ next: Document) -> Bool {
+        guard next.graph == document.graph else { return false }
+        var comparison = document
+        var changes: [LayerID: SceneUse] = [:]
+        for layer in next.screen.flattened {
+            guard let scene = layer.scene, let previous = document.screen.find(layer.id)?.scene,
+                  scene != previous, scene.entries == previous.entries,
+                  layersByID[layer.id]?.scene == previous else { continue }
+            changes[layer.id] = scene
+            comparison.screen.update(layer.id) { $0.scene = scene }
+        }
+        // A component edit, layout change or any other structural difference falls
+        // through to ordinary expansion and compilation. No partial updates.
+        guard !changes.isEmpty, comparison == next else { return false }
+        for (id, scene) in changes { expanded.screen.update(id) { $0.scene = scene } }
+        layersByID = Dictionary(expanded.screen.flattened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return true
     }
 
     /// Buttons of the Tools panel pressed since the last frame (`press(control:)`).
@@ -803,7 +843,11 @@ public final class Runtime {
         navigation.settle(pages: expanded.screen.pages.map(\.id))
         if !keepingState, let startPage { navigation.start(at: startPage) }
         indexByID = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
-        let portsByID = Dictionary(uniqueKeysWithValues: order.map { ($0, registry.ports(for: byID[$0]!)) })
+        let portsByID = Dictionary(uniqueKeysWithValues: order.map { id in
+            let node = byID[id]!
+            let used = node.scene == nil ? nil : Set((incoming[id] ?? []).map(\.to.port))
+            return (id, registry.ports(for: node, sceneInputs: used))
+        })
 
         nodes = order.map { id in
             let node = byID[id]!
@@ -818,6 +862,10 @@ public final class Runtime {
                 role = .interaction(layer)
             } else if node.kind == "scenePick", let layer = node.layerID {
                 role = .scenePick(layer)
+            } else if node.kind == "drag3D", let layer = node.layerID {
+                role = .drag3D(layer)
+            } else if SpatialPatches.readers.contains(where: { $0.kind == node.kind }), let layer = node.layerID {
+                role = .sceneRead(layer)
             } else if node.kind == "scroll", let layer = node.layerID {
                 role = .scroll(layer)
             } else if node.kind == "layerSize", let layer = node.layerID {
@@ -859,7 +907,8 @@ public final class Runtime {
             } else if node.kind == "keyboard" {
                 role = .keyboard
             } else if let definition = registry.definition(node.kind),
-                      !["interaction", "scenePick", "scroll", "layerSize", PatchKind.videoTime, "networkRequest", "textInput", "swipe", "pinch", "hover",
+                      !SpatialPatches.readers.contains(where: { $0.kind == node.kind }),
+                      !["interaction", "scenePick", "drag3D", "scroll", "layerSize", PatchKind.videoTime, "networkRequest", "textInput", "swipe", "pinch", "hover",
                         PatchKind.navigate, PatchKind.navigateBack, PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.rotation].contains(node.kind),
                       StandardPatches.aiTasks[node.kind] == nil {
                 role = .patch(definition)
@@ -954,8 +1003,17 @@ public final class Runtime {
                 return new
             }
         }
-        hoverLayers = Set(nodes.compactMap { if case let .hover(layer) = $0.role { layer } else { nil } })
+        hoverLayers = Set(nodes.compactMap {
+            switch $0.role {
+            case let .hover(layer): layer
+            default: nil
+            }
+        })
 
+        sceneHoverLayers = Set(nodes.compactMap {
+            if case let .scenePick(layer) = $0.role { return layer }
+            return nil
+        })
         var kept: Set<NodeID> = []
         if keepingState {
             for (index, node) in nodes.enumerated() {
@@ -1082,7 +1140,7 @@ public final class Runtime {
                 targets.gestures[layer, default: []].append((index, kind))
             }
             switch node.role {
-            case let .interaction(layer), let .scenePick(layer): listen(layer, .touch)
+            case let .interaction(layer), let .scenePick(layer), let .drag3D(layer): listen(layer, .touch)
             case let .swipe(layer): listen(layer, .swipe(fingers: max(count(index, 0, 1), 1)))
             case let .tap(layer):
                 listen(layer, .tap(taps: max(count(index, 0, 1), 1), fingers: max(count(index, 1, 1), 1)))
@@ -1328,11 +1386,14 @@ public final class Runtime {
         pendingEvents.removeFirst(index)
 
         // What is under a still pointer can change as layers move, so this is asked every frame.
-        if let hoverPoint {
-            hovered = hoverLayers.isEmpty ? nil
-                : resolved.hits(at: hoverPoint, options: .touch).first { hoverLayers.contains($0.layer) }
+        if !picks.isEmpty { picks.removeAll(keepingCapacity: true) }
+        if let hoverPoint, usesHover {
+            let hits = resolved.hits(at: hoverPoint, options: .touch)
+            hovered = hits.first { hoverLayers.contains($0.layer) }
+            sceneHovered = hits.first { sceneHoverLayers.contains($0.layer) }
         } else {
             hovered = nil
+            sceneHovered = nil
         }
 
         arena.settle(canScroll: canScroll)
@@ -1347,6 +1408,7 @@ public final class Runtime {
         time += dt
         frameCount += 1
         processEvents(dt: dt)
+        if !sceneFrames.isEmpty { sceneFrames.removeAll(keepingCapacity: true) }
         deviceEvents = pendingDeviceEvents
         pendingDeviceEvents = []
         // Answers to scripts' requests go to their patches, which run this frame for them.
@@ -1412,6 +1474,10 @@ public final class Runtime {
                 evaluateInteraction(at: index, layer: layer)
             case let .scenePick(layer):
                 evaluatePick(at: index, layer: layer, targets: inputs.first ?? [])
+            case let .sceneRead(layer):
+                outputs[index] = sceneRows(index, layer, inputs)
+            case let .drag3D(layer):
+                evaluateSceneDrag(index, layer, inputs)
             case let .scroll(layer):
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 evaluateScroll(at: index, layer: layer, inputs: single, dt: dt)
@@ -1755,6 +1821,7 @@ public final class Runtime {
             let inputs = driven.mapValues { ports in ports.filter { SceneUse.key(port: $0.key) != nil } }
             tree.setSceneInputs(inputs.filter { !$0.value.isEmpty })
         }
+        let previousHoverView = stillActive ? nil : sceneHovered.flatMap { resolved.sceneView($0) }
         resolved = tree.laidOut()
         // Morph blends the two screens view by view, from where layout put each.
         if let move = navigation.move, move.style == .morph, navigation.hasPages, !showsEveryScreen {
@@ -1776,6 +1843,23 @@ public final class Runtime {
         if counts != instanceCounts {
             instanceCounts = counts
             stillActive = true
+        }
+        if !sceneFrames.isEmpty { sceneFrames.removeAll(keepingCapacity: true) }
+        // Like frame outputs, scene queries read the last displayed pose. A
+        // camera or object cable may have changed it on this final tick.
+        if !stillActive, let hoverPoint, !sceneHoverLayers.isEmpty {
+            let next = resolved.hits(at: hoverPoint).first { sceneHoverLayers.contains($0.layer) }
+            if next != sceneHovered {
+                stillActive = true
+            } else if let next, let before = previousHoverView, let after = resolved.sceneView(next) {
+                // Reuse the next tick's shared pick instead of tracing the mesh twice.
+                stillActive = before.local != after.local || before.layer.size != after.layer.size
+                    || before.layer.scene != after.layer.scene
+            }
+        }
+        for (index, node) in nodes.enumerated() where !stillActive {
+            if case let .sceneRead(layer) = node.role, let inputs = lastInputs[index],
+               sceneRows(index, layer, inputs) != outputs[index] { stillActive = true }
         }
         // Video Time patches report where each video was at the end of this frame.
         for (index, node) in nodes.enumerated() where !stillActive {
@@ -2141,6 +2225,85 @@ public final class Runtime {
         outputs[index] = rows
     }
 
+    private func sceneRows(_ index: Int, _ layer: LayerID, _ inputs: [[Value]]) -> [[Value]] {
+        guard !inputs.contains(where: \.isEmpty) else { return [] }
+        let count = max(instanceCounts[layer] ?? 0, 1)
+        let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+        return (0..<max(count, inputs.map(\.count).max() ?? 1)).map { row in
+            let key = ResolvedLayer.Hit(layer: layer, instance: row % count)
+            if sceneFrames[key] == nil, let view = resolved.sceneView(key) {
+                sceneFrames[key] = SpatialPatches.Frame(view.layer)
+            }
+            let arguments = inputs.map { $0[row % $0.count] }
+            return sceneFrames[key]?.query(nodes[index].kind, arguments, heightField: sceneHeightField) ?? defaults
+        }
+    }
+
+    private struct Grab: Sendable {
+        let target: String
+        var stored: SIMD3<Double>
+        var point: SIMD3<Double>
+        var drag: SceneDrag?
+        var tracking = false
+    }
+
+    private func evaluateSceneDrag(_ index: Int, _ layer: LayerID, _ inputs: [[Value]]) {
+        var rows = rows(at: index, for: layer)
+        var memory: [(any Sendable)?] = []
+        for i in rows.indices {
+            let key = ResolvedLayer.Hit(layer: layer, instance: i)
+            let name = inputs[0].isEmpty ? "" : inputs[0][i % inputs[0].count].textValue
+            var grab = states[index].indices.contains(i) ? states[index][i] as? Grab : nil
+            defer { memory.append(grab) }
+            guard let view = resolved.sceneView(key), let scene = view.layer.scene,
+                  let item = scene.object(name) ?? scene.object(named: name) else {
+                grab = nil
+                rows[i] = nodes[index].ports.outputs.map(\.defaultValue)
+                continue
+            }
+            let base = layersByID[layer]?.scene?.object(item.id) ?? item
+            let stored = SIMD3(base.number("x"), base.number("y"), base.number("z"))
+            if grab?.target != item.id {
+                grab = Grab(target: item.id, stored: stored, point: stored)
+            }
+            guard var state = grab else { continue }
+            // Follow Inspector edits without resetting the drag result on untouched axes.
+            if state.drag == nil {
+                for axis in 0..<3 where stored[axis] != state.stored[axis] {
+                    state.point[axis] = stored[axis]
+                }
+            }
+            state.stored = stored
+            let reading = arena.reading(owner: index, hit: key)
+            if let reading, !state.tracking {
+                // Hit test once, at the start. The pointer may leave the object.
+                let start = reading.position - reading.translation
+                let p = CGPoint(x: start.x, y: start.y).applying(view.local)
+                if let hit = SceneSpace(scene.applyingMaterials()).pick(Point2(x: p.x, y: p.y), size: view.layer.size, models: sceneModels),
+                   hit.id == item.id || scene.descendants(of: item.id).contains(hit.id) {
+                    let axis = inputs[1].isEmpty ? "Free" : inputs[1][i % inputs[1].count].textValue
+                    state.drag = SceneDrag(scene: scene, object: item, mode: .move, size: view.layer.size,
+                                           axis: ["X", "Y", "Z"].firstIndex(of: axis))
+                }
+            }
+            if let reading, let drag = state.drag {
+                let delta = CGSize(width: reading.translation.x, height: reading.translation.y).applying(view.local)
+                let values = drag.changes(delta)
+                for (axis, name) in ["x", "y", "z"].enumerated() {
+                    if let value = values[name], value.isFinite { state.point[axis] = value }
+                }
+            }
+            state.tracking = reading?.isActive == true
+            let active = state.drag != nil && state.tracking
+            let released = state.drag != nil && !state.tracking && reading != nil
+            if !state.tracking { state.drag = nil }
+            rows[i] = SpatialPatches.values(state.point) + [.bool(active), .pulse(released)]
+            grab = state
+        }
+        states[index] = memory
+        outputs[index] = rows
+    }
+
     /// Read the last displayed scene, including the camera and transforms driven
     /// by its cables. A filter is applied after occlusion, never through a wall.
     private func evaluatePick(at index: Int, layer: LayerID, targets: [Value]) {
@@ -2149,18 +2312,26 @@ public final class Runtime {
             rows[i][0] = .pulse(false)
             rows[i][1] = .bool(false)
             let key = ResolvedLayer.Hit(layer: layer, instance: i)
-            guard let reading = arena.reading(owner: index, hit: key) else { continue }
+            rows[i][11] = .bool(false)
+            let reading = arena.reading(owner: index, hit: key)
+            guard let point = reading?.position ?? (sceneHovered == key ? hoverPoint : nil) else { continue }
             rows[i] = nodes[index].ports.outputs.map(\.defaultValue)
-            guard let (scene, hit) = resolved.scenePick(key, at: reading.position),
+            // All target filters on a view share one triangle query for a pointer.
+            if picks[key]?.point != point {
+                picks[key] = PickSample(point: point, result: resolved.scenePick(key, at: point, models: sceneModels))
+            }
+            guard let (scene, hit) = picks[key]?.result,
                   let object = scene.object(hit.id) else { continue }
             let target = targets.isEmpty ? "" : targets[i % targets.count].textValue
             if !target.isEmpty {
                 guard let root = scene.object(target) ?? scene.object(named: target),
                       root.id == hit.id || scene.descendants(of: root.id).contains(hit.id) else { continue }
             }
-            rows[i] = [.pulse(reading.tapped), .bool(reading.isActive), .text(object.name), .text(hit.id),
+            rows[i] = [.pulse(reading?.tapped == true), .bool(reading?.isActive == true), .text(object.name), .text(hit.id),
                        .number(Double(hit.position.x)), .number(Double(hit.position.y)),
-                       .number(Double(hit.position.z)), .number(Double(hit.distance))]
+                       .number(Double(hit.position.z)), .number(Double(hit.distance)),
+                       SpatialPatches.pack(.init(hit.position)), SpatialPatches.pack(.init(hit.local)),
+                       SpatialPatches.pack(.init(hit.normal)), .bool(reading == nil)]
         }
         outputs[index] = rows
     }

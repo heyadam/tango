@@ -29,11 +29,20 @@ import simd
         #expect(plain.type == .view)
     }
 
+    @Test func anUnknownShapeFallsBackInBothTheViewAndItsPatch() throws {
+        let (doc, view) = document(SceneUse(objects: [SceneObject(id: "ball", shape: .sphere)]))
+        let newer = String(decoding: try doc.encoded(), as: UTF8.self)
+            .replacingOccurrences(of: "\"sphere\"", with: "\"futureShape\"")
+        let loaded = try PaperModel.Document.decode(from: Data(newer.utf8))
+        #expect(loaded.layer(view.id)?.scene?.object("ball")?.shape == .box)
+        #expect(loaded.graph.viewNode(layer: view.id)?.scene?.first?.shape == .box)
+    }
+
     @Test func theSceneAndEveryObjectGiveThePatchInputs() throws {
         let ball = SceneObject(id: "ball", name: "Ball", shape: .sphere)
         let (document, view) = document(SceneUse(objects: [ball]))
         let node = try #require(document.graph.viewNode(layer: view.id))
-        #expect(node.scene == [SceneEntry(id: "ball", name: "Ball")])
+        #expect(node.scene == [SceneEntry(id: "ball", name: "Ball", shape: .sphere)])
         let ports = PatchRegistry.standard.ports(for: node)
         #expect(ports.input("scene.cameraYaw")?.name == "Camera Yaw")
         #expect(ports.input("scene.environment")?.options == SceneUse.environments)
