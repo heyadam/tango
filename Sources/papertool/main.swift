@@ -121,10 +121,14 @@ final class LoggingTransport: AssistantTransport {
     private let inner: AssistantTransport
     private let file: FileHandle
 
-    init(_ inner: AssistantTransport, folder: URL) {
+    private let previewPrefix: URL?
+    private var pictureNumber = 0
+
+    init(_ inner: AssistantTransport, folder: URL, logPreviews: Bool) {
         self.inner = inner
         Self.made += 1
         let url = folder.appendingPathComponent(String(format: "line-%02d.log", Self.made))
+        previewPrefix = logPreviews ? url.deletingPathExtension() : nil
         FileManager.default.createFile(atPath: url.path, contents: nil)
         file = (try? FileHandle(forWritingTo: url)) ?? .nullDevice
     }
@@ -148,6 +152,9 @@ final class LoggingTransport: AssistantTransport {
                     switch message["type"] as? String {
                     case "tool_call":
                         self?.write("<- tool_call \(message["name"] as? String ?? "?") \(Self.json(message["input"] ?? [:]))")
+                    case "usage":
+                        let counts = message.filter { ["input", "output", "cached", "used"].contains($0.key) }
+                        self?.write("<- usage \(Self.json(counts))")
                     case "done": self?.write("<- done")
                     case "error": self?.write("<- error \(message["message"] as? String ?? "")")
                     default: break
@@ -178,6 +185,17 @@ final class LoggingTransport: AssistantTransport {
         case "user":
             write("-> user\(pictures):\n\(message["text"] as? String ?? "")")
         case "tool_result":
+            if let prefix = previewPrefix {
+                for encoded in message["images"] as? [String] ?? [] {
+                    guard let data = Data(base64Encoded: encoded) else { continue }
+                    pictureNumber += 1
+                    let suffix = AssistantToolResult.mediaType(for: data) == "image/png" ? "png" : "jpg"
+                    let path = prefix.lastPathComponent + "-preview-\(pictureNumber).\(suffix)"
+                    do {
+                        try data.write(to: prefix.deletingLastPathComponent().appendingPathComponent(path), options: .atomic)
+                    } catch { write("Could not save preview: \(error.localizedDescription)") }
+                }
+            }
             let text = message["text"] as? String ?? ""
             write("-> tool_result \(message["id"] ?? "")\(pictures): \(text.count > 600 ? String(text.prefix(600)) + " …(\(text.count) characters)" : text)")
         default:
@@ -304,11 +322,12 @@ guard let command = arguments.first else {
       papertool json <document>
       papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"] [--design [--rehearse [ask] | --model <model>]]
+      papertool profile <RayRoom|Midnight|Cloudline|document> [--compare shadows|rays|clouds|hud|counters] [--out report.json] [--capture folder --view mode] [--help]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder [--log-previews]]
       papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
       papertool preview --list
       papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
@@ -625,6 +644,16 @@ case "reference":
     // What agents are told: every view type and property, every patch with its port ids,
     // every shelf component, icons and fonts. Port ids here are the ones `Builder.connect` takes.
     print(AssistantPrompt.reference(registry: .standard, components: []))
+
+case "profile":
+    if arguments.contains("--help") { print(SceneProfile.usage); break }
+    _ = NSApplication.shared
+    let profile = SceneProfile(Array(arguments.dropFirst()))
+    Task { @MainActor in
+        do { try await profile.run(); exit(0) }
+        catch { fail("Profile failed. \(error.localizedDescription)") }
+    }
+    RunLoop.main.run()
 
 case "viewer":
     guard arguments.count >= 3 else { fail("viewer needs a document and an output path") }
@@ -959,6 +988,8 @@ case "assistant":
     guard arguments.count >= 3 else { fail("assistant needs a document and a request") }
     _ = NSApplication.shared
     let store = makeStore(loadDocument(arguments[1]))
+    // The headless assistant offers the same undo and redo tools as a window.
+    store.undoManager = UndoManager()
     var chosen = AssistantSession.Model.standard
     if let name = option("--model", in: arguments) {
         guard let model = AssistantSession.Model(named: name) else { fail("No model is called \(name)") }
@@ -973,7 +1004,7 @@ case "assistant":
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         // The same line the run would use without --log: for Claude, what Settings chose.
         let inner = makeTransport ?? { AssistantProvider.configuredTransport(for: chosen) }
-        makeTransport = { LoggingTransport(inner(), folder: url) }
+        makeTransport = { LoggingTransport(inner(), folder: url, logPreviews: arguments.contains("--log-previews")) }
     }
     let session = AssistantSession(store: store, model: chosen, makeTransport: makeTransport)
     // Nobody is here to answer a question.

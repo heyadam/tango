@@ -1,0 +1,3954 @@
+{
+  "components": [],
+  "graph": {
+    "comments": [
+      {
+        "id": "85351D69-EB4A-5158-9E36-E62906E50D50",
+        "origin": {
+          "x": 24,
+          "y": 48
+        },
+        "size": {
+          "height": 1092,
+          "width": 264
+        },
+        "text": "Choose · Tap an hour"
+      },
+      {
+        "id": "FA24814A-D703-5DB3-90DE-0060BE81E0CB",
+        "origin": {
+          "x": 408,
+          "y": 48
+        },
+        "size": {
+          "height": 1524,
+          "width": 372
+        },
+        "text": "Forecast · Wind and morning burn-off"
+      },
+      {
+        "id": "A98924C8-6453-584F-ADEA-6F1E8014EB82",
+        "origin": {
+          "x": 936,
+          "y": 48
+        },
+        "size": {
+          "height": 2592,
+          "width": 288
+        },
+        "text": "Render · Hour and sky"
+      }
+    ],
+    "connections": [
+      {
+        "from": {
+          "node": "E6BA00F6-5091-500D-AE60-406C0E04066D",
+          "port": "tapped"
+        },
+        "to": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "h0"
+        }
+      },
+      {
+        "from": {
+          "node": "B2C131C5-969F-5392-BFD6-FBDB6C841BEF",
+          "port": "tapped"
+        },
+        "to": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "h1"
+        }
+      },
+      {
+        "from": {
+          "node": "012D186E-71A9-5874-A009-E407BDB0566C",
+          "port": "tapped"
+        },
+        "to": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "h2"
+        }
+      },
+      {
+        "from": {
+          "node": "FA982B9E-5AF7-5454-B788-467AE89AC85D",
+          "port": "tapped"
+        },
+        "to": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "h3"
+        }
+      },
+      {
+        "from": {
+          "node": "2B2ED5A5-4F4F-5F6F-AD4F-10D49CDA3B25",
+          "port": "tapped"
+        },
+        "to": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "h4"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "temp"
+        },
+        "to": {
+          "node": "D0780D84-FD4B-55D9-AB70-3656CE883030",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "summary"
+        },
+        "to": {
+          "node": "EF6D4FAC-3482-5E26-A096-45C36C3708F3",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "wind"
+        },
+        "to": {
+          "node": "D2E2A692-CB79-509C-9C6A-05538E44F4C0",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "humidity"
+        },
+        "to": {
+          "node": "68BF6D9C-8E7E-5CEE-AEF6-03B69EFB3F38",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "chance"
+        },
+        "to": {
+          "node": "C590A09C-9427-576C-9B8F-FD63EA596AA0",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "cursor"
+        },
+        "to": {
+          "node": "85A64618-50E1-5FF8-933E-1D7BC9269676",
+          "port": "position"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "warm"
+        },
+        "to": {
+          "node": "13D1E560-2D0B-54A0-A11A-ACE56A4511B7",
+          "port": "shader.warmth"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "windOffset"
+        },
+        "to": {
+          "node": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+          "port": "shader.wind"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "daylight"
+        },
+        "to": {
+          "node": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+          "port": "shader.daylight"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "storm"
+        },
+        "to": {
+          "node": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+          "port": "shader.storm"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "night"
+        },
+        "to": {
+          "node": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+          "port": "shader.night"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "mist"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.fogDensity"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "light"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.lightIntensity"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "sun"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.lightColor"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "ambient"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.environmentIntensity"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "pitch"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.lightPitch"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "showers"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Showers.visible"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "clock"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Showers.time"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "coverage3"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud3.coverage"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "coverage2"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud2.coverage"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift0"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud0.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift1"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud1.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift2"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud2.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift3"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud3.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift4"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud4.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift5"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud5.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift6"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud6.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "drift7"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud7.drift"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x0"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud0.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x1"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud1.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x2"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud2.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x3"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud3.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x4"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud4.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x5"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud5.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x6"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud6.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "x7"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud7.x"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "y2"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud2.y"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "y3"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud3.y"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "y5"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud5.y"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "y6"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud6.y"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "clearing"
+        },
+        "to": {
+          "node": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+          "port": "shader.clearing"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "sunPath"
+        },
+        "to": {
+          "node": "13D1E560-2D0B-54A0-A11A-ACE56A4511B7",
+          "port": "shader.daylight"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "gust"
+        },
+        "to": {
+          "node": "13D1E560-2D0B-54A0-A11A-ACE56A4511B7",
+          "port": "shader.wind"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "nowTemp"
+        },
+        "to": {
+          "node": "85533161-4516-5038-A134-B71E58261CB5",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "nowIcon"
+        },
+        "to": {
+          "node": "834CF0FA-9E6A-5B60-A1FF-9CD7C76DDCC7",
+          "port": "symbol"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "hint"
+        },
+        "to": {
+          "node": "99F986BB-DD25-588A-B668-E149FE7B9310",
+          "port": "text"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density0"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud0.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density1"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud1.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density2"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud2.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density3"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud3.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density4"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud4.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density5"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud5.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density6"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud6.density"
+        }
+      },
+      {
+        "from": {
+          "node": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+          "port": "density7"
+        },
+        "to": {
+          "node": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+          "port": "scene.Cloud7.density"
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "id": "1DBD6B54-27BD-5D5C-891F-77358CF8A792",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "4610BFA0-6E98-5C1E-9EB6-652701B8879B",
+        "position": {
+          "x": 960,
+          "y": 324
+        },
+        "script": "struct Inputs {\n    texture massif;\n    texture inversion;\n    float wind = 0.;\n    float daylight = 0.0;\n    float storm = 0.0;\n    float night = 0.0;\n    float clearing = 0.0;\n};\nfloat vaporHash(float2 p) {\n    float3 q = fract(p.xyx * float3(.1031,.1030,.0973));\n    q += dot(q,q.yzx + 33.33);\n    return fract((q.x+q.y)*q.z);\n}\nfloat vaporNoise(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(vaporHash(i),vaporHash(i+float2(1,0)),f.x),\n        mix(vaporHash(i+float2(0,1)),vaporHash(i+float2(1,1)),f.x),f.y);\n}\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float day = in.daylight, storm = in.storm, night = in.night;\n    float3 top = mix(float3(.11,.18,.36), float3(.035,.30,.61), day);\n    float3 mid = mix(float3(.60,.50,.65), float3(.31,.68,.93), day);\n    float3 low = mix(float3(1.,.67,.44), float3(.9,.96,1.), day);\n    top = mix(top, float3(.02,.035,.12), night);\n    mid = mix(mid, float3(.12,.16,.36), night);\n    low = mix(low, float3(.44,.34,.53), night);\n    float3 sky = mix(top, mid, smoothstep(.0,.34,uv.y));\n    sky = mix(sky,low,smoothstep(.23,.49,uv.y));\n    float2 p = (uv-float2(.73+.07*day,.457-.174*day-.132*night))*float2(1.,2.174);\n    float r = length(p);\n    float clear = in.clearing;\n    float3 glow = mix(float3(1.,.52,.18),float3(.3,.52,1.),night);\n    glow = mix(glow,float3(.73,.81,1.),day);\n    float corona = .54*exp(-22.*r)+.23*exp(-6.*r)+.17*exp(-2.*r);\n    // The solar disc stays brighter than its halo, even over the pale horizon.\n    float3 halo = mix(float3(1.,.81,.5),float3(1.,.98,.91),day);\n    sky = mix(sky, halo, min(.92,corona*(1.-night)*1.52));\n    sky += glow*corona*night;\n    float glare = .44*exp(-r*15.)+.13*exp(-r*6.);\n    sky += (1.-sky)*glare*float3(1.,.92,.64)*(1.-night);\n    sky += float3(.21,.125,.038)*exp(-r*8.)*(1.-day)*(1.-night);\n    sky = mix(sky,mix(float3(1.,1.,.95),float3(1.),day),1.-smoothstep(.029,.032,r+night*.011));\n    sky = mix(sky,float3(.13,.20,.33)+uv.y*.52,storm);\n    // High ice clouds stretch in the jet stream. Thicken the ceiling in rain.\n    float2 flow = float2(uv.x+in.wind,uv.y+.052*uv.x-.055*uv.x*uv.x);\n    flow.y += .012*vaporNoise(float2(uv.x*3.+in.wind*2., uv.y*8.-in.wind));\n    float2 q = flow * mix(float2(3.,56.),float2(4.,10.),storm);\n    q.y += vaporNoise(q*.45)*.78;\n    float veil=0., amplitude=.51;\n    for(int i=0; i<6; i++) {\n        veil += vaporNoise(q)*amplitude;\n        q = float2(q.x*1.97-q.y*.26,q.y*2.04+q.x*.32)+13.;\n        amplitude *= .51;\n    }\n    float streaks = smoothstep(.51,.84,veil)*smoothstep(.045,.33,uv.y);\n    float3 cirrus = mix(float3(1.,.79,.65),float3(.94,.98,1.),day);\n    sky = mix(sky,cirrus,streaks*.42*(1.-storm)*(1.-.72*night));\n    sky = mix(sky,float3(.065,.093,.173),storm*smoothstep(.18,.76,veil)*.71);\n    float2 px = floor(frame.position*2.);\n    float grain = fract(52.982*fract(dot(px,float2(.06711,.00584))));\n    sky *= 1.-.23*(1.-smoothstep(.18,.48,uv.y))*(1.-smoothstep(.2,.74,uv.x));\n    sky += (grain-.5)*.024;\n    float2 cell = frame.position/8.;\n    float2 tile = floor(cell);\n    float pick = fract(sin(dot(tile,float2(41.3,71.1)))*12817.);\n    float star = length(fract(cell)-float2(.5+.29*sin(pick*317.),.5+.28*cos(pick*173.)));\n    sky += night * smoothstep(.93,1.,pick)*(1.-smoothstep(.015,.135,star))*(1.-smoothstep(.15,.43,uv.y));\n    sky = mix(sky, float3(.18,.2,.35), smoothstep(.45,.64,uv.y));\n    // The high ridgeline catches first light. Cool the snow as the sun moves overhead.\n    float2 st = float2(.5+(uv.x-.5)*.944, (uv.y-.316)*3.08);\n    // A slow push into the pass as the deck lifts, with the near banks moving farther.\n    st = (st-float2(.68,.46))*(1.-.021*clear)+float2(.68,.46);\n    float4 alpine = sampleTexture(frame, in.massif, st);\n    float alpha = smoothstep(.25,.92,alpine.a) * smoothstep(.316,.333,uv.y);\n    float3 granite = alpine.rgb;\n    float luma = dot(granite,float3(.30,.56,.14));\n    float3 noon = mix(granite,float3(luma),.72)*float3(1.02,1.09,1.19)+float3(.012,.036,.078);\n    float3 blueHour = float3(.024,.04,.10)+float3(.26,.4,.66)*luma;\n    float3 summit = mix(granite,noon,day);\n    summit = mix(summit,blueHour,night);\n    summit = mix(summit,float3(.16,.24,.36)+luma*float3(.34,.39,.44),storm);\n    // Moving cloud shadows sweep the glacier. Sun reaches high, east-facing snow first.\n    float valley = smoothstep(.44,.63,uv.y);\n    float snow = smoothstep(.18,.56,luma);\n    float exposure = clamp(.92-valley*.57+.16*uv.x+.21*snow,0.,1.);\n    float2 shadeUV = float2(uv.x*3.2+in.wind*4.1,uv.y*8.5-in.wind);\n    float gap = .73*vaporNoise(shadeUV)+.27*vaporNoise(shadeUV*2.61);\n    // Dust and ice crystals in the pass pick out rays through gaps in the deck.\n    float2 ray = p / max(r, .001);\n    float shaft = vaporNoise(ray*8.+in.wind*2.)*.72+vaporNoise(ray*23.+in.wind)*.28;\n    float scatter = smoothstep(.43,.78,shaft)*exp(-r*3.9)*smoothstep(.01,.14,r);\n    scatter *= (1.-storm)*(1.-night)*(1.-.85*clear)*smoothstep(-.04,.14,p.y);\n    float direct = smoothstep(.5,.96,gap*.46+clear*.68+exposure*.42);\n    float3 cool = float3(.40,.54,.74);\n    float3 beam = mix(float3(1.,.60,.31),float3(.92,.97,1.),day);\n    float filtered = smoothstep(.29,.66,gap);\n    float shadow = (1.-filtered)*(1.-clear)*(1.-storm)*(1.-night);\n    summit *= 1.-.32*(1.-direct)*valley;\n    summit *= 1.-shadow*float3(.38,.27,.13);\n    summit += beam*(.13+.085*snow)*direct*(1.-night)*(1.-storm)*(1.-day);\n    summit += beam*(.08+.19*snow)*direct*day*(1.-storm)*(1.-smoothstep(.5,.95,luma));\n    float air = (1.-clear)*(.16+.34*valley)+.19*storm;\n    summit = mix(summit,mix(beam,cool,.68),air*valley*(1.-.62*night));\n    summit = mix(summit,float3(.09,.14,.24),smoothstep(.594,.641,uv.y));\n    summit += glow*.31*exp(-r*9.)*(1.-storm);\n    // Blue skylight scatters through the last wisps in shaded gullies.\n    float hollows = smoothstep(.44,.56,uv.y)*(1.-snow);\n    summit += float3(.07,.108,.155)*hollows*(1.-direct)*day;\n    sky = mix(sky,summit,alpha);\n    sky += beam*scatter*.21;\n    // The valley constrains the deck. Sample a volume from the near bank to\n    // the pass, carrying the fine light detail with the wind at each depth.\n    if (uv.y > .332 && uv.y < .74) {\n        float4 haze = 0.;\n        float basin = .064*smoothstep(.03,.66,uv.x) - .058*smoothstep(.74,1.,uv.x);\n        float height = uv.y-.32-.026*clear+.05*storm-basin;\n        // Erode holes across the whole column rather than fading a solid sheet.\n        float2 column = float2(uv.x*3.5+in.wind*3.1,uv.y*9.-in.wind);\n        float pockets = .62*vaporNoise(column)+.26*vaporNoise(column*2.7)+.12*vaporNoise(column*7.3);\n        float heat = clear*(1.36+.19*exposure-.23*valley);\n        for (int i=0; i<6; i++) {\n            float z = float(i)*.2;\n            float travel = in.wind*(1.05-.49*z);\n            float scale = mix(.61,1.03,z)*(1.-clear*mix(.055,.021,z));\n            float x = (uv.x-.5)*scale+.5+travel+z*1.57;\n            float y = (height-.14*(1.-z))*(2.32+z*.66);\n            float2 p = float2(x,y);\n            // Vary the height of the thermals and scatter the edge in the wind.\n            float billow = vaporNoise(p*5.+in.wind*1.8);\n            float detail = vaporNoise(p*16.-in.wind*3.);\n            float erosion = vaporNoise(p*48.+in.wind);\n            float lift = .105*(billow-.5)+.047*(detail-.5)+.019*(erosion-.5);\n            // Offset neighboring samples by half a cell, letting their weight\n            // fall to zero before the edge of each patch.\n            float u = fract(x);\n            float4 bank = sampleTexture(frame, in.inversion, float2(u,y+.134),1.);\n            float side = smoothstep(.0,.19,min(u,1.-u));\n            if (side < 1.) {\n                float4 neighbor = sampleTexture(frame, in.inversion, float2(fract(x+.5),y+.134),1.);\n                bank = mix(neighbor,bank,side);\n            }\n            float depth = y-.389+lift;\n            float density = smoothstep(.12,.93,bank.a)*smoothstep(-.076,.058,depth);\n            float moisture = .19+.65*pockets+.24*billow+.13*detail+.10*erosion+.16*(1.-z);\n            float remaining = smoothstep(-.11,.23,moisture-heat);\n            density *= remaining;\n            float light = dot(bank.rgb,float3(.25,.62,.13));\n            float3 lit = mix(bank.rgb, float3(.12,.20,.31)+light*float3(.92,.9,.84),day);\n            lit = mix(lit,float3(.085,.132,.21)+light*float3(.38,.45,.51),storm);\n            lit = mix(lit,float3(.024,.05,.12)+light*float3(.18,.29,.53),night);\n            float rim = 1.-smoothstep(.0,.17,depth);\n            float sunlight = smoothstep(.0,.78,uv.x)*(1.-smoothstep(.82,1.12,uv.x));\n            lit *= .67+.22*billow+.10*detail+.14*sunlight+.13*z;\n            lit = mix(lit,float3(.11,.14,.28), (1.-z)*.19);\n            lit += mix(float3(1.,.56,.24),float3(1.),day)*rim*.095*(1.-night)*(1.-storm);\n            lit += beam*(1.-remaining)*.13*(1.-storm)*(1.-night);\n            // Cold shadows gather under the bank. Backlighting peaks on thinning edges.\n            float thin = 4.*density*(1.-density);\n            lit *= 1.-shadow*(1.-sunlight)*float3(.18,.13,.05);\n            lit += beam*(scatter*.24+thin*sunlight*.15*(1.-night)*(1.-storm)*exp(-r*3.));\n            float alpha = (1.-haze.a)*density*.90;\n            haze += float4(lit,1.)*alpha;\n        }\n        sky = sky*(1.-haze.a)+haze.rgb;\n    }\n    return float4(sky,1.);\n}"
+      },
+      {
+        "id": "A4B6C808-1685-57D9-8045-C1500364F6E1",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "1216EA07-F314-5088-B88C-60AD40E042F0",
+        "position": {
+          "x": 960,
+          "y": 804
+        },
+        "scene": [
+          {
+            "id": "Cloud0",
+            "name": "Cloud0",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud1",
+            "name": "Cloud1",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud2",
+            "name": "Cloud2",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud3",
+            "name": "Cloud3",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud4",
+            "name": "Cloud4",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud5",
+            "name": "Cloud5",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud6",
+            "name": "Cloud6",
+            "shape": "cloud"
+          },
+          {
+            "id": "Cloud7",
+            "name": "Cloud7",
+            "shape": "cloud"
+          },
+          {
+            "id": "Showers",
+            "name": "Showers",
+            "shape": "particles"
+          }
+        ]
+      },
+      {
+        "id": "13D1E560-2D0B-54A0-A11A-ACE56A4511B7",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F0CBE7F6-B19C-587F-9B73-03DCCDB8868D",
+        "position": {
+          "x": 960,
+          "y": 2100
+        },
+        "script": "struct Inputs {\n    float warmth = 1.0;\n    float daylight = 0.0;\n    float wind = 0.0;\n};\nfloat4 shader(Frame frame, Inputs in) {\n    float y = frame.uv.y;\n    float fade = smoothstep(.55,.725,y);\n    float2 ray = (frame.uv-float2(.73+.07*in.daylight,.457-.174*in.daylight))*float2(1.,2.174);\n    float d = length(ray);\n    float a = atan2(ray.y,ray.x);\n    float shafts = pow(max(.0,.5+.28*sin(27.*a+in.wind*4.)+.22*cos(49.*a-in.wind*7.)),3.);\n    float glow = exp(-d*5.)*(.29+shafts*.28)*smoothstep(.024,.075,d);\n    glow += .066*exp(-abs(y-.45)*14.);\n    glow *= in.warmth*(1.-fade);\n    float3 haze = float3(1.,.71,.48);\n    float3 base = mix(float3(.14,.17,.29),float3(.044,.068,.135),smoothstep(.54,1.,y));\n    return float4(mix(haze,base,fade/max(.0001,fade+glow)),fade+glow);\n}"
+      },
+      {
+        "id": "1549B672-9BE5-5F0E-8C05-987325E92C1B",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "722C735B-C7DA-5B9A-A7E0-ABF3718BFEA2",
+        "position": {
+          "x": 1284,
+          "y": 96
+        }
+      },
+      {
+        "id": "4BE07BBD-1B6B-5207-9D7C-219FE0948C2A",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "902823D4-F7EC-5D77-929C-CE68763B16A1",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "E318EC30-14DA-5786-9467-3FCDB840DE77",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "4CA6E00C-A0AC-5A7E-9A9F-A4FE6E868BD1",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "82D0AD2C-3A14-5229-9F02-89A7017CE17C",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F6452E13-523D-5C69-948E-DA07A98D5640",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "D0780D84-FD4B-55D9-AB70-3656CE883030",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "0C9C3B23-3528-575C-85C6-95C62A605267",
+        "position": {
+          "x": 912,
+          "y": 96
+        }
+      },
+      {
+        "id": "EF6D4FAC-3482-5E26-A096-45C36C3708F3",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "6462B348-8D32-5DBD-8E51-C3C56A53CBC9",
+        "position": {
+          "x": 48,
+          "y": 396
+        }
+      },
+      {
+        "id": "8C4171DC-9244-5493-9708-7691A1CEB711",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "FE8532A0-A75A-53C0-8B32-66BC61BEF6A1",
+        "position": {
+          "x": 336,
+          "y": 396
+        }
+      },
+      {
+        "id": "7C414F68-9271-50A5-BCDF-39025B290F96",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "6C67496E-2B94-5E97-BA9E-02A76ABEBE5E",
+        "position": {
+          "x": 1284,
+          "y": 408
+        }
+      },
+      {
+        "id": "99F986BB-DD25-588A-B668-E149FE7B9310",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "179A19DF-BCDD-57C9-85DF-137F1A5271BB",
+        "position": {
+          "x": 960,
+          "y": 2424
+        }
+      },
+      {
+        "id": "85A64618-50E1-5FF8-933E-1D7BC9269676",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "B76F6382-CA61-52A3-9FD1-E2F0E3AF8842",
+        "position": {
+          "x": 960,
+          "y": 96
+        }
+      },
+      {
+        "id": "43B54DBF-EA61-5DE8-8AA6-75DD8F0CBB67",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "742962AD-B8EB-5FDF-8166-49387F497A2D",
+        "position": {
+          "x": 1632,
+          "y": 96
+        }
+      },
+      {
+        "id": "CFC6A6D9-B54C-55F4-984E-008F74A73745",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "5BA5A10D-F90B-5D2C-ABF2-0E2CCBC77D0C",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "834CF0FA-9E6A-5B60-A1FF-9CD7C76DDCC7",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F0CD00B1-07D4-5719-8EAF-4B890E1202C8",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "85533161-4516-5038-A134-B71E58261CB5",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "317F5B5D-B192-57DC-9A19-43AB8E8BF66F",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "ADD3566C-83BB-55C1-ACA4-886710B41AD6",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "0BA1F16D-2EDB-5265-A350-F9F6699C8197",
+        "position": {
+          "x": 1632,
+          "y": 384
+        }
+      },
+      {
+        "id": "6AE384AA-4B6D-571A-830F-877EC5049314",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "1C6610D4-C572-5EE9-8CDA-87BC36C385BB",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "A8C06B2F-5C21-5FE4-A548-AC7D1E8C12EA",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "51716543-D7A4-51D8-A0AB-579DE00BFB4B",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "DEF6E0DF-E52D-50B1-8CBE-D47C8CB8BCB2",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "576A1133-0727-56E1-8605-D75194EA8A01",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "0EF34C30-0FFE-5730-AFF6-5AB6648271A8",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "55391A64-9E3E-59DD-B127-84CD0E425DFF",
+        "position": {
+          "x": 1632,
+          "y": 672
+        }
+      },
+      {
+        "id": "CE15DF3F-7B90-5D3C-A079-8D363902C961",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "3B827DDB-2A14-57A0-8946-048E16590B49",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "1DC6FA31-A0EB-5318-AD73-D6F660E4A54D",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "D4FABD13-8A91-528A-8D6D-F54036E61EF2",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "1F6A94C4-0ED3-5042-8ABF-C56174BEF836",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "9B9E4902-12AF-5018-B7F8-4B79037F4364",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "8B6B872A-F352-5E4A-AB54-089ACEE21BF3",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "E60C0936-4AB6-5D37-B1C3-5024022FDFA3",
+        "position": {
+          "x": 1632,
+          "y": 960
+        }
+      },
+      {
+        "id": "C5EF4C24-C568-54DA-A88A-B26A91B8A74C",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F68805E3-E199-5BB8-8515-35C140FB11CF",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "59359AAB-FC75-50EE-A55D-949EDBEC6F16",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "8FAD99D3-578D-5011-83D6-5638F4B94C53",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "2DA5D727-86F0-558A-A5AD-BA8BF011ED49",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "D4CAFA31-A694-51BF-8D8E-E10F4AA51FAE",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "8CED9D83-811D-5371-BD69-6FE65D992513",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "C54D62AB-AB39-5D98-8065-F8C95C8DFEDC",
+        "position": {
+          "x": 1632,
+          "y": 1248
+        }
+      },
+      {
+        "id": "8D857C45-FF78-5E06-B52C-47C38327401E",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "85387203-EA4B-5A62-90EB-8B35345F71C5",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "369DBB1F-E8E6-5998-A490-91FAFC6004DC",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "DEFF3431-D255-5167-ABB0-B489D8142EBE",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "2A540E7C-A98D-528E-947D-932E346E5474",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "1A4077C0-FDDD-5789-BF88-621C82F0A9A1",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "290D86CE-CFA5-50E8-961A-F5897617A551",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "D4961FDD-2EA6-5B39-A088-339CA4492974",
+        "position": {
+          "x": 1284,
+          "y": 1200
+        }
+      },
+      {
+        "id": "9F0E8A96-B694-526C-ABAD-8889628B03E9",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "BFE22BCD-DF5D-5E28-B0B0-AAF0ABD3C668",
+        "position": {
+          "x": 1968,
+          "y": 96
+        }
+      },
+      {
+        "id": "7B324A98-2B51-5B26-A960-65D63AB5E9E1",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "18493FC5-FB20-5D9C-9C4F-32A1520D7136",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "8B70BD44-EE73-5875-BAF3-56D11873E538",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "EB1891E9-6565-57CA-A7F2-B5C3E510C527",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "D2E2A692-CB79-509C-9C6A-05538E44F4C0",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F448E337-0C30-5993-9C81-F2210EC518E1",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "EDE6D471-264D-5B6E-AEAE-1C93D54A5DCC",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F3E77F77-2598-5319-A052-6817980A84D4",
+        "position": {
+          "x": 1968,
+          "y": 396
+        }
+      },
+      {
+        "id": "51CCE69D-3D9E-5490-80BF-8DA6CE7D6125",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "55376524-2CCF-5F93-9177-642F11919B42",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "2C9F6E64-0BF6-5E42-B5D8-13E6F96B8657",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "0A4FD8FF-6561-53E0-AA29-9B9A52965E76",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "68BF6D9C-8E7E-5CEE-AEF6-03B69EFB3F38",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "67D20347-D999-5A03-9F31-436C21C50BAF",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "23246107-917D-54EE-93AD-036BEFCD098A",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "9495382A-8D01-5E5C-920C-2AB5EC0C41C6",
+        "position": {
+          "x": 1968,
+          "y": 696
+        }
+      },
+      {
+        "id": "F52D3D24-FF1D-525A-A925-B2C81293D039",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "BBD94F22-F8B1-55E8-9D83-2917B62BAE19",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "303559ED-66CB-59CF-8A54-01935E176932",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "96A5CBA1-7D79-5A88-9AEF-60248032231B",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "id": "C590A09C-9427-576C-9B8F-FD63EA596AA0",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "3AD9EC15-743E-5A33-B091-FC7184CF3661",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "CA0CD8DA-389D-5D3C-B25D-DB968B076890",
+        "inputs": {},
+        "kind": "javascript",
+        "name": "Alpine forecast",
+        "position": {
+          "x": 432,
+          "y": 96
+        },
+        "script": "// Tap an hour to preview the valley. Ease the weather while the clouds keep moving.\ninputs = { h0:pulse(), h1:pulse(), h2:pulse(), h3:pulse(), h4:pulse() };\noutputs = { temp:\"8°\", summary:\"Partly cloudy\", wind:\"7 km/h\", humidity:\"78%\", chance:\"10%\",\n    nowTemp:\"8°\", nowIcon:\"cloud.sun.fill\",\n    cursor:point(21,626), windOffset:0, daylight:0, storm:0, night:0, clearing:0,\n    pitch:14, light:3.85, sun:color(\"#ff9054\"), ambient:0.84, mist:0.068,\n    x0:-1.72, density0:0.54, drift0:0, x1:1.96, density1:0.64, drift1:0,\n    x2:-.74, y2:.095, density2:0.72, coverage2:.56, drift2:0, x3:1.52, y3:.13, density3:0.67, coverage3:.56, drift3:0,\n    x4:-.94, density4:0.84, drift4:2, x5:-.27, y5:-.49, density5:0.88, drift5:2,\n    x6:1.52, y6:-.44, density6:0.72, drift6:2, x7:.10, density7:0.54, drift7:2,\n    showers:false, clock:0, warm:1, sunPath:0, gust:0, hint:\"Tap an hour\" };\neveryFrame = true;\nvar index = 0, previous = 0, position = 0, day = 0, rain = 0, dusk = 0;\n// Now is a compressed morning. Tapping it restarts the sunrise, not the wind.\nvar elapsed = 0, clearing = 0;\nfunction smooth(x) {\n    x = Math.min(1, Math.max(0, x));\n    return x*x*(3-2*x);\n}\nvar tint = [255,144,84];\n// Integrate wind so the banks keep their place when the forecast changes.\nvar distance = 0, speed = 7;\nvar winds = [7,9,12,19,5];\nfunction cross(start, rate, limit) {\n    // Recycle beyond both edges of the camera frustum.\n    return limit - (limit-start+distance*rate) % (2*limit);\n}\nfunction evaluate(inputs, outputs, time) {\n    for (var i=0; i<5; i++) if (inputs[\"h\"+i]) index=i;\n    var dt = Math.max(0,time-previous);\n    if (inputs.h0) elapsed = 0;\n    else if (index===0) elapsed += dt;\n    var morning = smooth((elapsed-.75)/16);\n    var ease = 1-Math.exp(-dt*6);\n    speed += (winds[index]-speed)*(1-Math.exp(-dt*2));\n    distance += dt*(speed/7)*(1+.13*Math.sin(time*1.3)+.08*Math.sin(time*2.3));\n    previous = time;\n    position += (index-position)*ease;\n    day += ([.64*morning,.84,1,.24,0][index]-day)*ease;\n    // Air warms before the inversion breaks. Changes of hour retain the current vapor.\n    var targetClear = [.84*morning,.91,.98,0,.68][index];\n    var rate = targetClear > clearing ? 1.15 : 2.5;\n    clearing += (targetClear-clearing)*(1-Math.exp(-rate*dt));\n    outputs.clearing = clearing;\n    rain += ((index===3 ? 1:0)-rain)*ease;\n    dusk += ((index===4 ? 1:0)-dusk)*ease;\n    outputs.mist=.081-.068*clearing+.11*rain-.012*dusk;\n    outputs.sunPath = day;\n    outputs.gust = distance*.036;\n    outputs.warm=Math.max(0,1-day*1.4-rain-dusk);\n    outputs.nowTemp = (8+Math.round(3*morning))+\"°\";\n    outputs.nowIcon = morning>.75 ? \"sun.max.fill\" : \"cloud.sun.fill\";\n    outputs.hint = index===0 && morning>=1 ? \"Tap Now to replay\" : \"Tap an hour\";\n    outputs.temp = [outputs.nowTemp,\"12°\",\"16°\",\"11°\",\"6°\"][index];\n    var condition = clearing<.15 ? \"Partly cloudy\" : clearing<.68 ? \"Clearing\" : \"Mostly sunny\";\n    outputs.summary = [condition,\"Mostly sunny\",\"Scattered clouds\",\"Rain showers\",\"Mostly clear\"][index];\n    outputs.wind = winds[index]+\" km/h\";\n    outputs.humidity = [Math.round(78-14*morning),61,53,89,72][index]+\"%\";\n    outputs.chance = [Math.round(10-5*morning),5,20,85,5][index]+\"%\";\n    outputs.cursor = point(21+73*position,626);\n    outputs.windOffset=outputs.gust;\n    outputs.daylight=day; outputs.storm=rain; outputs.night=dusk;\n    outputs.light = 3.85-day*1.65-rain*2.99-dusk*3.29;\n    outputs.ambient = .84+.11*day-.69*dusk-.59*rain;\n    outputs.pitch = 14+day*35+dusk*18;\n    var target = [[255,144,84],[255,219,171],[255,246,233],[169,198,255],[128,156,255]][index];\n    if (index===0) target = [255,144+60*morning,84+65*morning];\n    var hex = \"#\";\n    for (var j=0; j<3; j++) {\n        tint[j] += (target[j]-tint[j])*ease;\n        hex += (\"0\"+Math.round(tint[j]).toString(16)).slice(-2);\n    }\n    outputs.sun = color(hex);\n    var w = distance;\n    // Wind shears the high streamers over the ridge and lifts the valley fog.\n    outputs.x0 = -1.72-.29*Math.sin(.56*w);\n    outputs.x1 = 1.96-.44*Math.sin(.48*w);\n    outputs.x2 = cross(-.74,.13,2.58);\n    outputs.x3 = cross(1.52,.13,2.58);\n    outputs.y2 = .095+.085*Math.sin(w*.65)+.15*rain;\n    outputs.y3 = .13+.08*Math.sin(w*.63)+.11*rain;\n    outputs.x4 = -.94-.31*Math.sin(.72*w);\n    outputs.x5 = cross(-.27,.158,2.12);\n    outputs.x6 = cross(1.52,.158,2.12);\n    outputs.y5 = -.49+.074*Math.sin(w*.97)+.10*rain;\n    outputs.y6 = -.44+.082*Math.sin(w*.82)+.095*rain;\n    outputs.x7 = .10-.48*Math.sin(.51*w);\n    // Each plume has its own rate of internal turbulence.\n    outputs.drift0 = w*.042; outputs.drift1 = w*.049;\n    outputs.drift2 = w*.065; outputs.drift3 = w*.061;\n    outputs.drift4 = w*.078+2; outputs.drift5 = w*.092+2;\n    outputs.drift6 = w*.086+2; outputs.drift7 = w*.105+2;\n    // Sun-facing plumes evaporate first. Shaded pockets survive on the valley floor.\n    var high = 1-smooth(clearing*1.28);\n    var low = 1-smooth((clearing-.19)*1.16);\n    outputs.coverage2 = .15+.41*high+.32*rain;\n    outputs.coverage3 = .12+.39*high+.38*rain;\n    outputs.density0 = .54*low+.13*rain;\n    outputs.density1 = .64*low+.18*rain;\n    outputs.density2 = .72*high+.17*rain;\n    outputs.density3 = .67*high+.19*rain;\n    outputs.density4 = .84*low;\n    outputs.density5 = .88*low;\n    outputs.density6 = .72*low;\n    outputs.density7 = .54*low;\n    outputs.showers = rain>.42; outputs.clock = time;\n}"
+      },
+      {
+        "id": "E6BA00F6-5091-500D-AE60-406C0E04066D",
+        "inputs": {},
+        "kind": "tap",
+        "layerID": "742962AD-B8EB-5FDF-8166-49387F497A2D",
+        "name": "Now tap",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "id": "B2C131C5-969F-5392-BFD6-FBDB6C841BEF",
+        "inputs": {},
+        "kind": "tap",
+        "layerID": "0BA1F16D-2EDB-5265-A350-F9F6699C8197",
+        "name": "9 AM tap",
+        "position": {
+          "x": 48,
+          "y": 312
+        }
+      },
+      {
+        "id": "012D186E-71A9-5874-A009-E407BDB0566C",
+        "inputs": {},
+        "kind": "tap",
+        "layerID": "55391A64-9E3E-59DD-B127-84CD0E425DFF",
+        "name": "Noon tap",
+        "position": {
+          "x": 48,
+          "y": 528
+        }
+      },
+      {
+        "id": "FA982B9E-5AF7-5454-B788-467AE89AC85D",
+        "inputs": {},
+        "kind": "tap",
+        "layerID": "E60C0936-4AB6-5D37-B1C3-5024022FDFA3",
+        "name": "4 PM tap",
+        "position": {
+          "x": 48,
+          "y": 744
+        }
+      },
+      {
+        "id": "2B2ED5A5-4F4F-5F6F-AD4F-10D49CDA3B25",
+        "inputs": {},
+        "kind": "tap",
+        "layerID": "C54D62AB-AB39-5D98-8065-F8C95C8DFEDC",
+        "name": "8 PM tap",
+        "position": {
+          "x": 48,
+          "y": 960
+        }
+      },
+      {
+        "id": "8F7E45B3-9D6C-50D3-B573-3EE59392B8FB",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "CDDB337B-8A8B-57BA-B47A-6A0E2675446A",
+        "position": {
+          "x": 2268,
+          "y": 96
+        }
+      }
+    ]
+  },
+  "screen": {
+    "children": [
+      {
+        "children": [],
+        "id": "4610BFA0-6E98-5C1E-9EB6-652701B8879B",
+        "kind": "view",
+        "name": "Sky",
+        "properties": {
+          "enabled": {
+            "type": "bool",
+            "value": false
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 874,
+              "width": 402
+            }
+          }
+        },
+        "shader": {
+          "inputs": {
+            "clearing": {
+              "type": "number",
+              "value": 0
+            },
+            "daylight": {
+              "type": "number",
+              "value": 0
+            },
+            "inversion": {
+              "type": "text",
+              "value": "Inversion.png"
+            },
+            "massif": {
+              "type": "text",
+              "value": "Massif.png"
+            },
+            "night": {
+              "type": "number",
+              "value": 0
+            },
+            "storm": {
+              "type": "number",
+              "value": 0
+            },
+            "wind": {
+              "type": "number",
+              "value": 0
+            }
+          },
+          "source": "struct Inputs {\n    texture massif;\n    texture inversion;\n    float wind = 0.;\n    float daylight = 0.0;\n    float storm = 0.0;\n    float night = 0.0;\n    float clearing = 0.0;\n};\nfloat vaporHash(float2 p) {\n    float3 q = fract(p.xyx * float3(.1031,.1030,.0973));\n    q += dot(q,q.yzx + 33.33);\n    return fract((q.x+q.y)*q.z);\n}\nfloat vaporNoise(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(vaporHash(i),vaporHash(i+float2(1,0)),f.x),\n        mix(vaporHash(i+float2(0,1)),vaporHash(i+float2(1,1)),f.x),f.y);\n}\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float day = in.daylight, storm = in.storm, night = in.night;\n    float3 top = mix(float3(.11,.18,.36), float3(.035,.30,.61), day);\n    float3 mid = mix(float3(.60,.50,.65), float3(.31,.68,.93), day);\n    float3 low = mix(float3(1.,.67,.44), float3(.9,.96,1.), day);\n    top = mix(top, float3(.02,.035,.12), night);\n    mid = mix(mid, float3(.12,.16,.36), night);\n    low = mix(low, float3(.44,.34,.53), night);\n    float3 sky = mix(top, mid, smoothstep(.0,.34,uv.y));\n    sky = mix(sky,low,smoothstep(.23,.49,uv.y));\n    float2 p = (uv-float2(.73+.07*day,.457-.174*day-.132*night))*float2(1.,2.174);\n    float r = length(p);\n    float clear = in.clearing;\n    float3 glow = mix(float3(1.,.52,.18),float3(.3,.52,1.),night);\n    glow = mix(glow,float3(.73,.81,1.),day);\n    float corona = .54*exp(-22.*r)+.23*exp(-6.*r)+.17*exp(-2.*r);\n    // The solar disc stays brighter than its halo, even over the pale horizon.\n    float3 halo = mix(float3(1.,.81,.5),float3(1.,.98,.91),day);\n    sky = mix(sky, halo, min(.92,corona*(1.-night)*1.52));\n    sky += glow*corona*night;\n    float glare = .44*exp(-r*15.)+.13*exp(-r*6.);\n    sky += (1.-sky)*glare*float3(1.,.92,.64)*(1.-night);\n    sky += float3(.21,.125,.038)*exp(-r*8.)*(1.-day)*(1.-night);\n    sky = mix(sky,mix(float3(1.,1.,.95),float3(1.),day),1.-smoothstep(.029,.032,r+night*.011));\n    sky = mix(sky,float3(.13,.20,.33)+uv.y*.52,storm);\n    // High ice clouds stretch in the jet stream. Thicken the ceiling in rain.\n    float2 flow = float2(uv.x+in.wind,uv.y+.052*uv.x-.055*uv.x*uv.x);\n    flow.y += .012*vaporNoise(float2(uv.x*3.+in.wind*2., uv.y*8.-in.wind));\n    float2 q = flow * mix(float2(3.,56.),float2(4.,10.),storm);\n    q.y += vaporNoise(q*.45)*.78;\n    float veil=0., amplitude=.51;\n    for(int i=0; i<6; i++) {\n        veil += vaporNoise(q)*amplitude;\n        q = float2(q.x*1.97-q.y*.26,q.y*2.04+q.x*.32)+13.;\n        amplitude *= .51;\n    }\n    float streaks = smoothstep(.51,.84,veil)*smoothstep(.045,.33,uv.y);\n    float3 cirrus = mix(float3(1.,.79,.65),float3(.94,.98,1.),day);\n    sky = mix(sky,cirrus,streaks*.42*(1.-storm)*(1.-.72*night));\n    sky = mix(sky,float3(.065,.093,.173),storm*smoothstep(.18,.76,veil)*.71);\n    float2 px = floor(frame.position*2.);\n    float grain = fract(52.982*fract(dot(px,float2(.06711,.00584))));\n    sky *= 1.-.23*(1.-smoothstep(.18,.48,uv.y))*(1.-smoothstep(.2,.74,uv.x));\n    sky += (grain-.5)*.024;\n    float2 cell = frame.position/8.;\n    float2 tile = floor(cell);\n    float pick = fract(sin(dot(tile,float2(41.3,71.1)))*12817.);\n    float star = length(fract(cell)-float2(.5+.29*sin(pick*317.),.5+.28*cos(pick*173.)));\n    sky += night * smoothstep(.93,1.,pick)*(1.-smoothstep(.015,.135,star))*(1.-smoothstep(.15,.43,uv.y));\n    sky = mix(sky, float3(.18,.2,.35), smoothstep(.45,.64,uv.y));\n    // The high ridgeline catches first light. Cool the snow as the sun moves overhead.\n    float2 st = float2(.5+(uv.x-.5)*.944, (uv.y-.316)*3.08);\n    // A slow push into the pass as the deck lifts, with the near banks moving farther.\n    st = (st-float2(.68,.46))*(1.-.021*clear)+float2(.68,.46);\n    float4 alpine = sampleTexture(frame, in.massif, st);\n    float alpha = smoothstep(.25,.92,alpine.a) * smoothstep(.316,.333,uv.y);\n    float3 granite = alpine.rgb;\n    float luma = dot(granite,float3(.30,.56,.14));\n    float3 noon = mix(granite,float3(luma),.72)*float3(1.02,1.09,1.19)+float3(.012,.036,.078);\n    float3 blueHour = float3(.024,.04,.10)+float3(.26,.4,.66)*luma;\n    float3 summit = mix(granite,noon,day);\n    summit = mix(summit,blueHour,night);\n    summit = mix(summit,float3(.16,.24,.36)+luma*float3(.34,.39,.44),storm);\n    // Moving cloud shadows sweep the glacier. Sun reaches high, east-facing snow first.\n    float valley = smoothstep(.44,.63,uv.y);\n    float snow = smoothstep(.18,.56,luma);\n    float exposure = clamp(.92-valley*.57+.16*uv.x+.21*snow,0.,1.);\n    float2 shadeUV = float2(uv.x*3.2+in.wind*4.1,uv.y*8.5-in.wind);\n    float gap = .73*vaporNoise(shadeUV)+.27*vaporNoise(shadeUV*2.61);\n    // Dust and ice crystals in the pass pick out rays through gaps in the deck.\n    float2 ray = p / max(r, .001);\n    float shaft = vaporNoise(ray*8.+in.wind*2.)*.72+vaporNoise(ray*23.+in.wind)*.28;\n    float scatter = smoothstep(.43,.78,shaft)*exp(-r*3.9)*smoothstep(.01,.14,r);\n    scatter *= (1.-storm)*(1.-night)*(1.-.85*clear)*smoothstep(-.04,.14,p.y);\n    float direct = smoothstep(.5,.96,gap*.46+clear*.68+exposure*.42);\n    float3 cool = float3(.40,.54,.74);\n    float3 beam = mix(float3(1.,.60,.31),float3(.92,.97,1.),day);\n    float filtered = smoothstep(.29,.66,gap);\n    float shadow = (1.-filtered)*(1.-clear)*(1.-storm)*(1.-night);\n    summit *= 1.-.32*(1.-direct)*valley;\n    summit *= 1.-shadow*float3(.38,.27,.13);\n    summit += beam*(.13+.085*snow)*direct*(1.-night)*(1.-storm)*(1.-day);\n    summit += beam*(.08+.19*snow)*direct*day*(1.-storm)*(1.-smoothstep(.5,.95,luma));\n    float air = (1.-clear)*(.16+.34*valley)+.19*storm;\n    summit = mix(summit,mix(beam,cool,.68),air*valley*(1.-.62*night));\n    summit = mix(summit,float3(.09,.14,.24),smoothstep(.594,.641,uv.y));\n    summit += glow*.31*exp(-r*9.)*(1.-storm);\n    // Blue skylight scatters through the last wisps in shaded gullies.\n    float hollows = smoothstep(.44,.56,uv.y)*(1.-snow);\n    summit += float3(.07,.108,.155)*hollows*(1.-direct)*day;\n    sky = mix(sky,summit,alpha);\n    sky += beam*scatter*.21;\n    // The valley constrains the deck. Sample a volume from the near bank to\n    // the pass, carrying the fine light detail with the wind at each depth.\n    if (uv.y > .332 && uv.y < .74) {\n        float4 haze = 0.;\n        float basin = .064*smoothstep(.03,.66,uv.x) - .058*smoothstep(.74,1.,uv.x);\n        float height = uv.y-.32-.026*clear+.05*storm-basin;\n        // Erode holes across the whole column rather than fading a solid sheet.\n        float2 column = float2(uv.x*3.5+in.wind*3.1,uv.y*9.-in.wind);\n        float pockets = .62*vaporNoise(column)+.26*vaporNoise(column*2.7)+.12*vaporNoise(column*7.3);\n        float heat = clear*(1.36+.19*exposure-.23*valley);\n        for (int i=0; i<6; i++) {\n            float z = float(i)*.2;\n            float travel = in.wind*(1.05-.49*z);\n            float scale = mix(.61,1.03,z)*(1.-clear*mix(.055,.021,z));\n            float x = (uv.x-.5)*scale+.5+travel+z*1.57;\n            float y = (height-.14*(1.-z))*(2.32+z*.66);\n            float2 p = float2(x,y);\n            // Vary the height of the thermals and scatter the edge in the wind.\n            float billow = vaporNoise(p*5.+in.wind*1.8);\n            float detail = vaporNoise(p*16.-in.wind*3.);\n            float erosion = vaporNoise(p*48.+in.wind);\n            float lift = .105*(billow-.5)+.047*(detail-.5)+.019*(erosion-.5);\n            // Offset neighboring samples by half a cell, letting their weight\n            // fall to zero before the edge of each patch.\n            float u = fract(x);\n            float4 bank = sampleTexture(frame, in.inversion, float2(u,y+.134),1.);\n            float side = smoothstep(.0,.19,min(u,1.-u));\n            if (side < 1.) {\n                float4 neighbor = sampleTexture(frame, in.inversion, float2(fract(x+.5),y+.134),1.);\n                bank = mix(neighbor,bank,side);\n            }\n            float depth = y-.389+lift;\n            float density = smoothstep(.12,.93,bank.a)*smoothstep(-.076,.058,depth);\n            float moisture = .19+.65*pockets+.24*billow+.13*detail+.10*erosion+.16*(1.-z);\n            float remaining = smoothstep(-.11,.23,moisture-heat);\n            density *= remaining;\n            float light = dot(bank.rgb,float3(.25,.62,.13));\n            float3 lit = mix(bank.rgb, float3(.12,.20,.31)+light*float3(.92,.9,.84),day);\n            lit = mix(lit,float3(.085,.132,.21)+light*float3(.38,.45,.51),storm);\n            lit = mix(lit,float3(.024,.05,.12)+light*float3(.18,.29,.53),night);\n            float rim = 1.-smoothstep(.0,.17,depth);\n            float sunlight = smoothstep(.0,.78,uv.x)*(1.-smoothstep(.82,1.12,uv.x));\n            lit *= .67+.22*billow+.10*detail+.14*sunlight+.13*z;\n            lit = mix(lit,float3(.11,.14,.28), (1.-z)*.19);\n            lit += mix(float3(1.,.56,.24),float3(1.),day)*rim*.095*(1.-night)*(1.-storm);\n            lit += beam*(1.-remaining)*.13*(1.-storm)*(1.-night);\n            // Cold shadows gather under the bank. Backlighting peaks on thinning edges.\n            float thin = 4.*density*(1.-density);\n            lit *= 1.-shadow*(1.-sunlight)*float3(.18,.13,.05);\n            lit += beam*(scatter*.24+thin*sunlight*.15*(1.-night)*(1.-storm)*exp(-r*3.));\n            float alpha = (1.-haze.a)*density*.90;\n            haze += float4(lit,1.)*alpha;\n        }\n        sky = sky*(1.-haze.a)+haze.rgb;\n    }\n    return float4(sky,1.);\n}"
+        }
+      },
+      {
+        "children": [],
+        "id": "1216EA07-F314-5088-B88C-60AD40E042F0",
+        "kind": "view",
+        "name": "Mont Blanc",
+        "properties": {
+          "enabled": {
+            "type": "bool",
+            "value": false
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 874,
+              "width": 402
+            }
+          }
+        },
+        "scene": {
+          "objects": [
+            {
+              "id": "Cloud0",
+              "name": "Cloud0",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.54
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.39
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -11
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.85
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.1
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 3.4
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.72
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.59
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.28
+                }
+              }
+            },
+            {
+              "id": "Cloud1",
+              "name": "Cloud1",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.55
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.64
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.47
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 18
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.2
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1.42
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 8.1
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.96
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.46
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.49
+                }
+              }
+            },
+            {
+              "id": "Cloud2",
+              "name": "Cloud2",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.72
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.8
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -6
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.57
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.69
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 12.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.74
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.095
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.35
+                }
+              }
+            },
+            {
+              "id": "Cloud3",
+              "name": "Cloud3",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.67
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.78
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 4
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.28
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.57
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 17.5
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.52
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.2
+                }
+              }
+            },
+            {
+              "id": "Cloud4",
+              "name": "Cloud4",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.55
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.84
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.62
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -7
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.67
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1.15
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.05
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 22.2
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.94
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.69
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.31
+                }
+              }
+            },
+            {
+              "id": "Cloud5",
+              "name": "Cloud5",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.54
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.88
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.55
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -7
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.55
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.84
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.82
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 26.9
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.27
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.49
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.12
+                }
+              }
+            },
+            {
+              "id": "Cloud6",
+              "name": "Cloud6",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.72
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 9
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.68
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.91
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.74
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 31.6
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.52
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.44
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.26
+                }
+              }
+            },
+            {
+              "id": "Cloud7",
+              "name": "Cloud7",
+              "shape": "cloud",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 0.9490196078431372,
+                    "green": 0.9372549019607843,
+                    "red": 1.0
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "density": {
+                  "type": "number",
+                  "value": 0.54
+                },
+                "drift": {
+                  "type": "number",
+                  "value": 0
+                },
+                "fluffiness": {
+                  "type": "number",
+                  "value": 0.97
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.71
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.42
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1.06
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.19
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 36.3
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.1
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.79
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.84
+                }
+              }
+            },
+            {
+              "id": "Showers",
+              "name": "Showers",
+              "shape": "particles",
+              "values": {
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "alpha": 1,
+                    "blue": 1.0,
+                    "green": 0.8627450980392157,
+                    "red": 0.7333333333333333
+                  }
+                },
+                "count": {
+                  "type": "number",
+                  "value": 720
+                },
+                "opacity": {
+                  "type": "number",
+                  "value": 0.52
+                },
+                "particle": {
+                  "type": "text",
+                  "value": "Capsule"
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.005
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 2.7
+                },
+                "spreadY": {
+                  "type": "number",
+                  "value": 4.7
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 1.1
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 12
+                },
+                "time": {
+                  "type": "number",
+                  "value": 0
+                },
+                "velocityX": {
+                  "type": "number",
+                  "value": -0.42
+                },
+                "velocityY": {
+                  "type": "number",
+                  "value": -3
+                },
+                "visible": {
+                  "type": "bool",
+                  "value": false
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.75
+                }
+              }
+            }
+          ],
+          "values": {
+            "bloom": {
+              "type": "number",
+              "value": 0.31
+            },
+            "cameraDistance": {
+              "type": "number",
+              "value": 4
+            },
+            "contrast": {
+              "type": "number",
+              "value": 1.04
+            },
+            "environment": {
+              "type": "text",
+              "value": "Daylight"
+            },
+            "environmentIntensity": {
+              "type": "number",
+              "value": 0.62
+            },
+            "fieldOfView": {
+              "type": "number",
+              "value": 39
+            },
+            "fogColor": {
+              "type": "color",
+              "value": {
+                "alpha": 1,
+                "blue": 0.611764705882353,
+                "green": 0.5058823529411764,
+                "red": 0.43529411764705883
+              }
+            },
+            "fogDensity": {
+              "type": "number",
+              "value": 0.068
+            },
+            "fogStart": {
+              "type": "number",
+              "value": 2.6
+            },
+            "lightColor": {
+              "type": "color",
+              "value": {
+                "alpha": 1,
+                "blue": 0.5137254901960784,
+                "green": 0.7294117647058823,
+                "red": 1.0
+              }
+            },
+            "lightIntensity": {
+              "type": "number",
+              "value": 3.8
+            },
+            "lightPitch": {
+              "type": "number",
+              "value": 18
+            },
+            "lightYaw": {
+              "type": "number",
+              "value": 129
+            },
+            "rayTracing": {
+              "type": "bool",
+              "value": false
+            },
+            "saturation": {
+              "type": "number",
+              "value": 1.12
+            },
+            "shadowSpan": {
+              "type": "number",
+              "value": 6
+            }
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "F0CBE7F6-B19C-587F-9B73-03DCCDB8868D",
+        "kind": "view",
+        "name": "Valley shade",
+        "properties": {
+          "enabled": {
+            "type": "bool",
+            "value": false
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 874,
+              "width": 402
+            }
+          }
+        },
+        "shader": {
+          "inputs": {
+            "daylight": {
+              "type": "number",
+              "value": 0
+            },
+            "warmth": {
+              "type": "number",
+              "value": 1
+            },
+            "wind": {
+              "type": "number",
+              "value": 0
+            }
+          },
+          "source": "struct Inputs {\n    float warmth = 1.0;\n    float daylight = 0.0;\n    float wind = 0.0;\n};\nfloat4 shader(Frame frame, Inputs in) {\n    float y = frame.uv.y;\n    float fade = smoothstep(.55,.725,y);\n    float2 ray = (frame.uv-float2(.73+.07*in.daylight,.457-.174*in.daylight))*float2(1.,2.174);\n    float d = length(ray);\n    float a = atan2(ray.y,ray.x);\n    float shafts = pow(max(.0,.5+.28*sin(27.*a+in.wind*4.)+.22*cos(49.*a-in.wind*7.)),3.);\n    float glow = exp(-d*5.)*(.29+shafts*.28)*smoothstep(.024,.075,d);\n    glow += .066*exp(-abs(y-.45)*14.);\n    glow *= in.warmth*(1.-fade);\n    float3 haze = float3(1.,.71,.48);\n    float3 base = mix(float3(.14,.17,.29),float3(.044,.068,.135),smoothstep(.54,1.,y));\n    return float4(mix(haze,base,fade/max(.0001,fade+glow)),fade+glow);\n}"
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "902823D4-F7EC-5D77-929C-CE68763B16A1",
+            "kind": "symbol",
+            "name": "Locator",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 9
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 17,
+                  "width": 17
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "location.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "4CA6E00C-A0AC-5A7E-9A9F-A4FE6E868BD1",
+            "kind": "text",
+            "name": "Location",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 25
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 600
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 24,
+                  "y": 0
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 34,
+                  "width": 230
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Chamonix"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "F6452E13-523D-5C69-948E-DA07A98D5640",
+            "kind": "text",
+            "name": "Altitude",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 15
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 239,
+                  "y": 4
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 110
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "1,035 m"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Right"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 0.8588235294117647,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "0C9C3B23-3528-575C-85C6-95C62A605267",
+            "kind": "text",
+            "name": "Temperature",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 116
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 250
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": -5,
+                  "y": 39
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 124,
+                  "width": 315
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "8°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "6462B348-8D32-5DBD-8E51-C3C56A53CBC9",
+            "kind": "text",
+            "name": "Condition",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 23
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 550
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 1,
+                  "y": 167
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 30,
+                  "width": 336
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Partly cloudy"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "FE8532A0-A75A-53C0-8B32-66BC61BEF6A1",
+            "kind": "text",
+            "name": "Range",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 16
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 1,
+                  "y": 202
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 260
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "H 16°   L 4°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 0.9019607843137255,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "722C735B-C7DA-5B9A-A7E0-ABF3718BFEA2",
+        "kind": "view",
+        "name": "Valley forecast",
+        "properties": {
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 26,
+              "y": 64
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 250,
+              "width": 350
+            }
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "6C67496E-2B94-5E97-BA9E-02A76ABEBE5E",
+        "kind": "text",
+        "name": "Timeline",
+        "properties": {
+          "fontSize": {
+            "type": "number",
+            "value": 20
+          },
+          "fontWeight": {
+            "type": "number",
+            "value": 600
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 26,
+              "y": 580
+            }
+          },
+          "singleLine": {
+            "type": "bool",
+            "value": true
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 32,
+              "width": 190
+            }
+          },
+          "text": {
+            "type": "text",
+            "value": "Hourly forecast"
+          },
+          "textAlignment": {
+            "type": "text",
+            "value": "Left"
+          },
+          "textColor": {
+            "type": "color",
+            "value": {
+              "alpha": 1,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "179A19DF-BCDD-57C9-85DF-137F1A5271BB",
+        "kind": "text",
+        "name": "Hint",
+        "properties": {
+          "fontSize": {
+            "type": "number",
+            "value": 14
+          },
+          "fontWeight": {
+            "type": "number",
+            "value": 450
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 222,
+              "y": 583
+            }
+          },
+          "singleLine": {
+            "type": "bool",
+            "value": true
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 26,
+              "width": 154
+            }
+          },
+          "text": {
+            "type": "text",
+            "value": "Tap an hour"
+          },
+          "textAlignment": {
+            "type": "text",
+            "value": "Right"
+          },
+          "textColor": {
+            "type": "color",
+            "value": {
+              "alpha": 0.792156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "B76F6382-CA61-52A3-9FD1-E2F0E3AF8842",
+        "kind": "view",
+        "name": "Selected hour",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "enabled": {
+            "type": "bool",
+            "value": false
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.18823529411764706,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 21,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "5BA5A10D-F90B-5D2C-ABF2-0E2CCBC77D0C",
+            "kind": "text",
+            "name": "Now time",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 530
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 10
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Now"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "F0CD00B1-07D4-5719-8EAF-4B890E1202C8",
+            "kind": "symbol",
+            "name": "Now sky",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.6313725490196078,
+                  "green": 0.8745098039215686,
+                  "red": 1.0
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 40
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 26
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "cloud.sun.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "317F5B5D-B192-57DC-9A19-43AB8E8BF66F",
+            "kind": "text",
+            "name": "Now degrees",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 18
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 560
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 74
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "8°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "742962AD-B8EB-5FDF-8166-49387F497A2D",
+        "kind": "view",
+        "name": "Now",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.00392156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 21,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "1C6610D4-C572-5EE9-8CDA-87BC36C385BB",
+            "kind": "text",
+            "name": "9 AM time",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 530
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 10
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "9 AM"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "51716543-D7A4-51D8-A0AB-579DE00BFB4B",
+            "kind": "symbol",
+            "name": "9 AM sky",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.5058823529411764,
+                  "green": 0.8156862745098039,
+                  "red": 1.0
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 40
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 26
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "sun.max.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "576A1133-0727-56E1-8605-D75194EA8A01",
+            "kind": "text",
+            "name": "9 AM degrees",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 18
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 560
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 74
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "12°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "0BA1F16D-2EDB-5265-A350-F9F6699C8197",
+        "kind": "view",
+        "name": "9 AM",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.00392156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 94,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "3B827DDB-2A14-57A0-8946-048E16590B49",
+            "kind": "text",
+            "name": "Noon time",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 530
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 10
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Noon"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "D4FABD13-8A91-528A-8D6D-F54036E61EF2",
+            "kind": "symbol",
+            "name": "Noon sky",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.6470588235294118,
+                  "green": 0.8784313725490196,
+                  "red": 1.0
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 40
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 26
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "cloud.sun.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "9B9E4902-12AF-5018-B7F8-4B79037F4364",
+            "kind": "text",
+            "name": "Noon degrees",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 18
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 560
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 74
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "16°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "55391A64-9E3E-59DD-B127-84CD0E425DFF",
+        "kind": "view",
+        "name": "Noon",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.00392156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 167,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "F68805E3-E199-5BB8-8515-35C140FB11CF",
+            "kind": "text",
+            "name": "4 PM time",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 530
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 10
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "4 PM"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "8FAD99D3-578D-5011-83D6-5638F4B94C53",
+            "kind": "symbol",
+            "name": "4 PM sky",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 0.8313725490196079,
+                  "red": 0.6431372549019608
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 40
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 26
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "cloud.rain.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "D4CAFA31-A694-51BF-8D8E-E10F4AA51FAE",
+            "kind": "text",
+            "name": "4 PM degrees",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 18
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 560
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 74
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "11°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "E60C0936-4AB6-5D37-B1C3-5024022FDFA3",
+        "kind": "view",
+        "name": "4 PM",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.00392156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 240,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "85387203-EA4B-5A62-90EB-8B35345F71C5",
+            "kind": "text",
+            "name": "8 PM time",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 530
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 10
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "8 PM"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "DEFF3431-D255-5167-ABB0-B489D8142EBE",
+            "kind": "symbol",
+            "name": "8 PM sky",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 0.8509803921568627,
+                  "red": 0.8196078431372549
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 40
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 26,
+                  "width": 26
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "moon.stars.fill"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "1A4077C0-FDDD-5789-BF88-621C82F0A9A1",
+            "kind": "text",
+            "name": "8 PM degrees",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 18
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 560
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 74
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 24,
+                  "width": 68
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "6°"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "C54D62AB-AB39-5D98-8065-F8C95C8DFEDC",
+        "kind": "view",
+        "name": "8 PM",
+        "properties": {
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.00392156862745098,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 313,
+              "y": 626
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 108,
+              "width": 68
+            }
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "D4961FDD-2EA6-5B39-A088-339CA4492974",
+        "kind": "view",
+        "name": "Rule",
+        "properties": {
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 0.18823529411764706,
+              "blue": 1.0,
+              "green": 1.0,
+              "red": 1.0
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 26,
+              "y": 756
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 1,
+              "width": 350
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "18493FC5-FB20-5D9C-9C4F-32A1520D7136",
+            "kind": "symbol",
+            "name": "Wind symbol",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.8705882352941177,
+                  "green": 0.7647058823529411,
+                  "red": 0.7176470588235294
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 2
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 16,
+                  "width": 16
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "wind"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "EB1891E9-6565-57CA-A7F2-B5C3E510C527",
+            "kind": "text",
+            "name": "Wind label",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 450
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 0
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 20,
+                  "width": 92
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Wind"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.9294117647058824,
+                  "green": 0.8196078431372549,
+                  "red": 0.7725490196078432
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "F448E337-0C30-5993-9C81-F2210EC518E1",
+            "kind": "text",
+            "name": "Wind",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 21
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 550
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 25
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 30,
+                  "width": 118
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "7 km/h"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "BFE22BCD-DF5D-5E28-B0B0-AAF0ABD3C668",
+        "kind": "view",
+        "name": "Wind reading",
+        "properties": {
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 27,
+              "y": 776
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 64,
+              "width": 112
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "55376524-2CCF-5F93-9177-642F11919B42",
+            "kind": "symbol",
+            "name": "Humidity symbol",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.8705882352941177,
+                  "green": 0.7647058823529411,
+                  "red": 0.7176470588235294
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 2
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 16,
+                  "width": 16
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "humidity"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "0A4FD8FF-6561-53E0-AA29-9B9A52965E76",
+            "kind": "text",
+            "name": "Humidity label",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 450
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 0
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 20,
+                  "width": 92
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Humidity"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.9294117647058824,
+                  "green": 0.8196078431372549,
+                  "red": 0.7725490196078432
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "67D20347-D999-5A03-9F31-436C21C50BAF",
+            "kind": "text",
+            "name": "Humidity",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 21
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 550
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 25
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 30,
+                  "width": 118
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "78%"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "F3E77F77-2598-5319-A052-6817980A84D4",
+        "kind": "view",
+        "name": "Humidity reading",
+        "properties": {
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 150,
+              "y": 776
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 64,
+              "width": 112
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "BBD94F22-F8B1-55E8-9D83-2917B62BAE19",
+            "kind": "symbol",
+            "name": "Rain symbol",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.8705882352941177,
+                  "green": 0.7647058823529411,
+                  "red": 0.7176470588235294
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 2
+                }
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 16,
+                  "width": 16
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "drop"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "96A5CBA1-7D79-5A88-9AEF-60248032231B",
+            "kind": "text",
+            "name": "Rain label",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 14
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 450
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 21,
+                  "y": 0
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 20,
+                  "width": 92
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "Rain"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.9294117647058824,
+                  "green": 0.8196078431372549,
+                  "red": 0.7725490196078432
+                }
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "3AD9EC15-743E-5A33-B091-FC7184CF3661",
+            "kind": "text",
+            "name": "Rain",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 21
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 550
+              },
+              "position": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 25
+                }
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 30,
+                  "width": 118
+                }
+              },
+              "text": {
+                "type": "text",
+                "value": "10%"
+              },
+              "textAlignment": {
+                "type": "text",
+                "value": "Left"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1.0,
+                  "green": 1.0,
+                  "red": 1.0
+                }
+              }
+            }
+          }
+        ],
+        "id": "9495382A-8D01-5E5C-920C-2AB5EC0C41C6",
+        "kind": "view",
+        "name": "Rain reading",
+        "properties": {
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 273,
+              "y": 776
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 64,
+              "width": 112
+            }
+          }
+        }
+      }
+    ],
+    "id": "CDDB337B-8A8B-57BA-B47A-6A0E2675446A",
+    "kind": "screen",
+    "name": "Screen",
+    "properties": {
+      "fill": {
+        "type": "color",
+        "value": {
+          "alpha": 1,
+          "blue": 0.12549019607843137,
+          "green": 0.07058823529411765,
+          "red": 0.043137254901960784
+        }
+      },
+      "size": {
+        "type": "size",
+        "value": {
+          "height": 874,
+          "width": 402
+        }
+      }
+    }
+  },
+  "version": 5
+}

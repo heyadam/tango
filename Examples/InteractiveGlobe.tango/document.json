@@ -1,0 +1,3327 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "E5B5A5F9-BB59-4DE1-B43F-A505C144A940",
+        "origin" : {
+          "x" : -24,
+          "y" : 1248
+        },
+        "size" : {
+          "height" : 504,
+          "width" : 480
+        },
+        "text" : "Drag to orbit and pinch to zoom"
+      },
+      {
+        "id" : "16A72289-1587-4CEB-A77A-B8E2D2D7237E",
+        "origin" : {
+          "x" : 12,
+          "y" : 1776
+        },
+        "size" : {
+          "height" : 420,
+          "width" : 444
+        },
+        "text" : "Remember the last pin tapped"
+      },
+      {
+        "id" : "E3FC6C9B-0029-49BB-BB54-688EF939E341",
+        "origin" : {
+          "x" : 540,
+          "y" : 1440
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 240
+        },
+        "text" : "Hide pins past the horizon"
+      },
+      {
+        "id" : "830A4548-9795-4418-B9C1-683222BBEB50",
+        "origin" : {
+          "x" : 864,
+          "y" : 336
+        },
+        "size" : {
+          "height" : 468,
+          "width" : 456
+        },
+        "text" : "Pin Lisbon to the near side"
+      },
+      {
+        "id" : "F27AFC72-4C69-448D-87F5-BFCBFD41D21C",
+        "origin" : {
+          "x" : 864,
+          "y" : -48
+        },
+        "size" : {
+          "height" : 360,
+          "width" : 456
+        },
+        "text" : "Pin Nairobi to the near side"
+      },
+      {
+        "id" : "F654E5B0-107C-4676-A5C7-3FEADB7F3B80",
+        "origin" : {
+          "x" : 864,
+          "y" : 2376
+        },
+        "size" : {
+          "height" : 360,
+          "width" : 456
+        },
+        "text" : "Pin Dubai to the near side"
+      },
+      {
+        "id" : "9A151882-6EF4-4B5B-AB20-2CA0515AF432",
+        "origin" : {
+          "x" : 864,
+          "y" : 1596
+        },
+        "size" : {
+          "height" : 372,
+          "width" : 456
+        },
+        "text" : "Pin Dakar to the near side"
+      },
+      {
+        "id" : "41263691-BA7E-4F1D-9DC1-523C79D70EFD",
+        "origin" : {
+          "x" : 864,
+          "y" : 828
+        },
+        "size" : {
+          "height" : 360,
+          "width" : 456
+        },
+        "text" : "Pin Tokyo to the near side"
+      },
+      {
+        "id" : "43DEA4B5-1D9E-4817-A728-5B4378AB8E58",
+        "origin" : {
+          "x" : 864,
+          "y" : 1992
+        },
+        "size" : {
+          "height" : 360,
+          "width" : 456
+        },
+        "text" : "Pin Sydney to the near side"
+      },
+      {
+        "id" : "1F1C5D7A-69E0-4437-8C23-DAA34F683292",
+        "origin" : {
+          "x" : 864,
+          "y" : 1212
+        },
+        "size" : {
+          "height" : 360,
+          "width" : 456
+        },
+        "text" : "Pin Lima to the near side"
+      },
+      {
+        "id" : "97B673D3-5D4C-4A92-B401-32E568571A23",
+        "origin" : {
+          "x" : 864,
+          "y" : 2760
+        },
+        "size" : {
+          "height" : 372,
+          "width" : 456
+        },
+        "text" : "Pin Denver to the near side"
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "EAE119DC-09D9-4EF4-BF88-225921E35CCC",
+          "port" : "translation"
+        },
+        "to" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "drag"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EAE119DC-09D9-4EF4-BF88-225921E35CCC",
+          "port" : "panning"
+        },
+        "to" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "down"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EAE119DC-09D9-4EF4-BF88-225921E35CCC",
+          "port" : "velocity"
+        },
+        "to" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "velocity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5948BA66-33D5-4B36-94E6-DE3281C2CABB",
+          "port" : "scale"
+        },
+        "to" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "scale"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5948BA66-33D5-4B36-94E6-DE3281C2CABB",
+          "port" : "pinching"
+        },
+        "to" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "pinching"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "yaw"
+        },
+        "to" : {
+          "node" : "707AF7EE-5CB7-4C0A-B4F3-1C494473B36F",
+          "port" : "scene.cameraYaw"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "pitch"
+        },
+        "to" : {
+          "node" : "707AF7EE-5CB7-4C0A-B4F3-1C494473B36F",
+          "port" : "scene.cameraPitch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "distance"
+        },
+        "to" : {
+          "node" : "707AF7EE-5CB7-4C0A-B4F3-1C494473B36F",
+          "port" : "scene.cameraDistance"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4D98E426-32E1-480B-A762-4976D6385B0D",
+          "port" : "object"
+        },
+        "to" : {
+          "node" : "1415A41E-7A5B-4D2F-8DC6-147ACC6845EB",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4D98E426-32E1-480B-A762-4976D6385B0D",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "1415A41E-7A5B-4D2F-8DC6-147ACC6845EB",
+          "port" : "sample"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1415A41E-7A5B-4D2F-8DC6-147ACC6845EB",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "9B19BDD2-0365-4B88-AA87-EDD220B65B46",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+          "port" : "distance"
+        },
+        "to" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "91BF15B8-CB25-4E3C-9494-63FE6A119935",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "E5F86BDA-CDFD-45EE-BA1A-7A2527958EA3",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "91BF15B8-CB25-4E3C-9494-63FE6A119935",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "0C8B32E6-D52C-4251-9D2E-4DE8FD602F73",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E5F86BDA-CDFD-45EE-BA1A-7A2527958EA3",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DE858CE8-15F7-4E8A-A40B-981BC4D50C31",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0C8B32E6-D52C-4251-9D2E-4DE8FD602F73",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DE858CE8-15F7-4E8A-A40B-981BC4D50C31",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DB270093-59CD-41CF-8FB1-172C453E833F",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "91BF15B8-CB25-4E3C-9494-63FE6A119935",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "DB270093-59CD-41CF-8FB1-172C453E833F",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "DB270093-59CD-41CF-8FB1-172C453E833F",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DE858CE8-15F7-4E8A-A40B-981BC4D50C31",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8DED324F-723C-4995-B8E8-49B3D6E2D919",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "6F3FF80B-63C4-4DB6-ADA7-B91D516BC830",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8DED324F-723C-4995-B8E8-49B3D6E2D919",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "33BFDF96-042A-4C85-B968-93968736598D",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F3FF80B-63C4-4DB6-ADA7-B91D516BC830",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "5090D728-A5DC-4DB8-A135-FF793742A5D9",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "33BFDF96-042A-4C85-B968-93968736598D",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "5090D728-A5DC-4DB8-A135-FF793742A5D9",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "FD50B378-EAA5-432E-9FAC-4106BD30D938",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8DED324F-723C-4995-B8E8-49B3D6E2D919",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "FD50B378-EAA5-432E-9FAC-4106BD30D938",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "FD50B378-EAA5-432E-9FAC-4106BD30D938",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "5090D728-A5DC-4DB8-A135-FF793742A5D9",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6FFDF4F1-9BD3-4BA8-B937-CF8B2E1F91F8",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "80F2086E-2C66-4FE2-AB1E-7944FAA8000E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6FFDF4F1-9BD3-4BA8-B937-CF8B2E1F91F8",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "E211EF83-7E91-4A76-9F0B-F30D38997D7E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "80F2086E-2C66-4FE2-AB1E-7944FAA8000E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DA521120-FF57-42B5-811B-DCF870D6557C",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E211EF83-7E91-4A76-9F0B-F30D38997D7E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DA521120-FF57-42B5-811B-DCF870D6557C",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "58DA8A1B-F985-4187-BCA1-AEDD588BC4C5",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6FFDF4F1-9BD3-4BA8-B937-CF8B2E1F91F8",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "58DA8A1B-F985-4187-BCA1-AEDD588BC4C5",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "58DA8A1B-F985-4187-BCA1-AEDD588BC4C5",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "DA521120-FF57-42B5-811B-DCF870D6557C",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "73C77B4D-25CC-46DA-937B-7BBDE7E6FF21",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "305E44EF-265A-4D7A-B253-9130A62FEC24",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "73C77B4D-25CC-46DA-937B-7BBDE7E6FF21",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "8B7EE0CC-857B-417D-978A-6C8FBD1794C2",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "305E44EF-265A-4D7A-B253-9130A62FEC24",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E974E256-4741-4CC4-86E0-1391CEAA9922",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8B7EE0CC-857B-417D-978A-6C8FBD1794C2",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E974E256-4741-4CC4-86E0-1391CEAA9922",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "7B9A1592-26D2-4F27-BA0E-82BE7CA51F3C",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "73C77B4D-25CC-46DA-937B-7BBDE7E6FF21",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "7B9A1592-26D2-4F27-BA0E-82BE7CA51F3C",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7B9A1592-26D2-4F27-BA0E-82BE7CA51F3C",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E974E256-4741-4CC4-86E0-1391CEAA9922",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "49681724-748C-4439-9E91-AF7F4BC8EFB9",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "C04E68EE-F6A5-4A58-8425-8D09D8DBB402",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "49681724-748C-4439-9E91-AF7F4BC8EFB9",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "2B17C7E4-8BFA-4983-85E4-615893A0905C",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C04E68EE-F6A5-4A58-8425-8D09D8DBB402",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E670C0A3-A1E2-4C9C-AF2E-5D466340D2B2",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2B17C7E4-8BFA-4983-85E4-615893A0905C",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E670C0A3-A1E2-4C9C-AF2E-5D466340D2B2",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "C2F9C047-FD89-4A26-AF39-CA57BB3B839D",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "49681724-748C-4439-9E91-AF7F4BC8EFB9",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "C2F9C047-FD89-4A26-AF39-CA57BB3B839D",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C2F9C047-FD89-4A26-AF39-CA57BB3B839D",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "E670C0A3-A1E2-4C9C-AF2E-5D466340D2B2",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BAAABBDA-2D2D-4395-AAB7-503545A0AF05",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "70E66B70-2961-40F5-9F0F-32112783A1C3",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BAAABBDA-2D2D-4395-AAB7-503545A0AF05",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "08A80BF1-9E5F-4131-B005-6F9E85C09892",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "70E66B70-2961-40F5-9F0F-32112783A1C3",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "52ACB719-CC01-408C-8E0F-9980083F3CBE",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "08A80BF1-9E5F-4131-B005-6F9E85C09892",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "52ACB719-CC01-408C-8E0F-9980083F3CBE",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "626BF17C-2363-434F-8AE9-3A4EE7A19E61",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BAAABBDA-2D2D-4395-AAB7-503545A0AF05",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "626BF17C-2363-434F-8AE9-3A4EE7A19E61",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "626BF17C-2363-434F-8AE9-3A4EE7A19E61",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "52ACB719-CC01-408C-8E0F-9980083F3CBE",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0F53BA69-3DC4-43B4-BB84-8E8BA5EB58DD",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "BA80C9AD-8EE0-4A6C-B1B7-654C4E20178D",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0F53BA69-3DC4-43B4-BB84-8E8BA5EB58DD",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "86225372-418D-4F05-958D-152BC916312C",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BA80C9AD-8EE0-4A6C-B1B7-654C4E20178D",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "EF442F0D-721F-414A-90BF-0B30B5E8803C",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "86225372-418D-4F05-958D-152BC916312C",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "EF442F0D-721F-414A-90BF-0B30B5E8803C",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "7BA7EB64-2116-443A-9C71-8428F1E9DFD5",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0F53BA69-3DC4-43B4-BB84-8E8BA5EB58DD",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "7BA7EB64-2116-443A-9C71-8428F1E9DFD5",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7BA7EB64-2116-443A-9C71-8428F1E9DFD5",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "EF442F0D-721F-414A-90BF-0B30B5E8803C",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5E5F7468-CF6F-4D75-96E9-47D95F676F2E",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "FA345A3A-F9CD-45B0-8D55-71952F170E1E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5E5F7468-CF6F-4D75-96E9-47D95F676F2E",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "E305C94C-8461-43D4-A243-36C0E3D17152",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "FA345A3A-F9CD-45B0-8D55-71952F170E1E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "917CE904-C135-4CEE-B8CA-9541AD671CC1",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E305C94C-8461-43D4-A243-36C0E3D17152",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "917CE904-C135-4CEE-B8CA-9541AD671CC1",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "B13A2119-9A5F-4E47-8736-B59F12263A6A",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5E5F7468-CF6F-4D75-96E9-47D95F676F2E",
+          "port" : "depth"
+        },
+        "to" : {
+          "node" : "B13A2119-9A5F-4E47-8736-B59F12263A6A",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B13A2119-9A5F-4E47-8736-B59F12263A6A",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "917CE904-C135-4CEE-B8CA-9541AD671CC1",
+          "port" : "visible"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "35FCF699-4991-4AC1-9335-056537C87B1C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C2BD1435-414C-48A5-B411-025BB54EFE8F",
+        "position" : {
+          "x" : 120,
+          "y" : 720
+        }
+      },
+      {
+        "id" : "707AF7EE-5CB7-4C0A-B4F3-1C494473B36F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 540,
+          "y" : 1200
+        },
+        "scene" : [
+          {
+            "id" : "Earth",
+            "name" : "Earth",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Cities",
+            "name" : "Cities",
+            "shape" : "group"
+          },
+          {
+            "id" : "Lisbon",
+            "name" : "Lisbon",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Nairobi",
+            "name" : "Nairobi",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Dubai",
+            "name" : "Dubai",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Dakar",
+            "name" : "Dakar",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Tokyo",
+            "name" : "Tokyo",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Sydney",
+            "name" : "Sydney",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Lima",
+            "name" : "Lima",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Denver",
+            "name" : "Denver",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "LongitudeScale",
+            "name" : "Longitude Scale",
+            "shape" : "model"
+          }
+        ]
+      },
+      {
+        "id" : "DE858CE8-15F7-4E8A-A40B-981BC4D50C31",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "00937405-231E-4B96-9443-BEEEBEA6335C",
+        "position" : {
+          "x" : 1392,
+          "y" : 552
+        }
+      },
+      {
+        "id" : "ABCDBBC0-B41C-41A8-B99D-D86352DBCBB1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "53A680EC-6197-4C37-BD1D-DBAB1DCF8588",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "5090D728-A5DC-4DB8-A135-FF793742A5D9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "241C0E5B-9056-4DD4-A4EE-545B6B2D8E1C",
+        "position" : {
+          "x" : 1392,
+          "y" : 72
+        }
+      },
+      {
+        "id" : "54BB5A12-2037-4DE2-8B7F-F9DCEC5A9680",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E5F3A96C-797B-49CC-94BA-87ED8E711B8D",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "DA521120-FF57-42B5-811B-DCF870D6557C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0AFE45C0-9120-4950-8E59-96560D061CD6",
+        "position" : {
+          "x" : 1392,
+          "y" : 2496
+        }
+      },
+      {
+        "id" : "4D0C285E-6EBE-4D86-946E-DCA752FCE84F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "69E799DA-4F8E-40B6-8342-102FE579BCF7",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "E974E256-4741-4CC4-86E0-1391CEAA9922",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0C693D00-A57E-49DF-A6E0-8890A701BFB0",
+        "position" : {
+          "x" : 1392,
+          "y" : 1716
+        }
+      },
+      {
+        "id" : "8D360E2D-1AB6-4D38-88FF-86ECD5F0F895",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1B175533-792F-48E7-BFC0-71DA0C128B15",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "E670C0A3-A1E2-4C9C-AF2E-5D466340D2B2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E53F9B59-AE72-4EA7-B6E8-7EA185AE5A90",
+        "position" : {
+          "x" : 1392,
+          "y" : 936
+        }
+      },
+      {
+        "id" : "96674D71-390A-47FB-97FC-3C4A617FBFC2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7F323734-E156-4EA7-9B66-C32927A470E4",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "52ACB719-CC01-408C-8E0F-9980083F3CBE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D56AD7B0-CB42-43B5-BE63-D832A2AA77B0",
+        "position" : {
+          "x" : 1392,
+          "y" : 2100
+        }
+      },
+      {
+        "id" : "DD24489A-B610-4060-A755-F13D703BC161",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "04A9853D-A7DF-4F66-B911-F6D53F592FA9",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "EF442F0D-721F-414A-90BF-0B30B5E8803C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3ECCEE69-34CF-4037-80AE-97099C0C75DB",
+        "position" : {
+          "x" : 1392,
+          "y" : 1332
+        }
+      },
+      {
+        "id" : "2E99E910-3876-43AF-B34D-7B72B6F313D6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "13FCB101-DFC2-4210-B7B3-76F18633488C",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "917CE904-C135-4CEE-B8CA-9541AD671CC1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6A22022E-61B4-46D8-83BC-C8F48BB30B53",
+        "position" : {
+          "x" : 1392,
+          "y" : 2880
+        }
+      },
+      {
+        "id" : "6C8E70AD-DB39-4E35-906E-F97271E510AE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3D7F7B1C-D4BB-4A94-9576-B770E32F5867",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "9B19BDD2-0365-4B88-AA87-EDD220B65B46",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7B58AFE8-137E-4D72-9069-3F3D8688376A",
+        "position" : {
+          "x" : 540,
+          "y" : 1764
+        }
+      },
+      {
+        "id" : "26388DFE-93F9-47E3-A8FA-7E0449FF2319",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6FE79A01-1598-42ED-B52B-2C84532DC609",
+        "position" : {
+          "x" : 120,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "23F0FA1B-8F46-49EE-A33E-489191E35ED1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9B9E8D2C-BE06-4A8B-9FC7-1D7328D3933F",
+        "position" : {
+          "x" : 120,
+          "y" : 960
+        }
+      },
+      {
+        "id" : "762049CF-FFCB-4E0C-A1AA-F589D7C721EE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "806FFAF4-433A-43B5-AC5D-32A33A5ADE66",
+        "position" : {
+          "x" : 888,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "4CA4845F-F699-4A32-8EB6-E1CE9139357D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B424DF4B-A9B5-4D20-A316-D04D974AB54F",
+        "position" : {
+          "x" : 120,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "EAE119DC-09D9-4EF4-BF88-225921E35CCC",
+        "inputs" : {
+
+        },
+        "kind" : "pan",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 0,
+          "y" : 1296
+        }
+      },
+      {
+        "id" : "5948BA66-33D5-4B36-94E6-DE3281C2CABB",
+        "inputs" : {
+
+        },
+        "kind" : "pinch",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 0,
+          "y" : 1512
+        }
+      },
+      {
+        "id" : "4A2AFF8B-036E-4752-BAE9-DBA20C5B6EDF",
+        "inputs" : {
+          "distance" : {
+            "type" : "number",
+            "value" : 5.55
+          },
+          "pitch" : {
+            "type" : "number",
+            "value" : 20
+          },
+          "yaw" : {
+            "type" : "number",
+            "value" : 17
+          }
+        },
+        "kind" : "orbitCamera",
+        "position" : {
+          "x" : 240,
+          "y" : 1308
+        }
+      },
+      {
+        "id" : "4D98E426-32E1-480B-A762-4976D6385B0D",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Cities"
+          }
+        },
+        "kind" : "scenePick",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 36,
+          "y" : 1836
+        }
+      },
+      {
+        "id" : "1415A41E-7A5B-4D2F-8DC6-147ACC6845EB",
+        "inputs" : {
+
+        },
+        "kind" : "sampleHold",
+        "name" : "Chosen city",
+        "position" : {
+          "x" : 240,
+          "y" : 1824
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "E2668003-7A9C-4009-9896-2CFF4CF48DDC",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -0.24
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 564,
+          "y" : 1488
+        }
+      },
+      {
+        "id" : "91BF15B8-CB25-4E3C-9494-63FE6A119935",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Lisbon"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "E5F86BDA-CDFD-45EE-BA1A-7A2527958EA3",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 480
+        }
+      },
+      {
+        "id" : "0C8B32E6-D52C-4251-9D2E-4DE8FD602F73",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 588
+        }
+      },
+      {
+        "id" : "DB270093-59CD-41CF-8FB1-172C453E833F",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 696
+        }
+      },
+      {
+        "id" : "8DED324F-723C-4995-B8E8-49B3D6E2D919",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Nairobi"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6F3FF80B-63C4-4DB6-ADA7-B91D516BC830",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 0
+        }
+      },
+      {
+        "id" : "33BFDF96-042A-4C85-B968-93968736598D",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 108
+        }
+      },
+      {
+        "id" : "FD50B378-EAA5-432E-9FAC-4106BD30D938",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "6FFDF4F1-9BD3-4BA8-B937-CF8B2E1F91F8",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Dubai"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 2472
+        }
+      },
+      {
+        "id" : "80F2086E-2C66-4FE2-AB1E-7944FAA8000E",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2424
+        }
+      },
+      {
+        "id" : "E211EF83-7E91-4A76-9F0B-F30D38997D7E",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2532
+        }
+      },
+      {
+        "id" : "58DA8A1B-F985-4187-BCA1-AEDD588BC4C5",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 2628
+        }
+      },
+      {
+        "id" : "73C77B4D-25CC-46DA-937B-7BBDE7E6FF21",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Dakar"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 1692
+        }
+      },
+      {
+        "id" : "305E44EF-265A-4D7A-B253-9130A62FEC24",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 1644
+        }
+      },
+      {
+        "id" : "8B7EE0CC-857B-417D-978A-6C8FBD1794C2",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 1752
+        }
+      },
+      {
+        "id" : "7B9A1592-26D2-4F27-BA0E-82BE7CA51F3C",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 1860
+        }
+      },
+      {
+        "id" : "49681724-748C-4439-9E91-AF7F4BC8EFB9",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Tokyo"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 912
+        }
+      },
+      {
+        "id" : "C04E68EE-F6A5-4A58-8425-8D09D8DBB402",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 876
+        }
+      },
+      {
+        "id" : "2B17C7E4-8BFA-4983-85E4-615893A0905C",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 972
+        }
+      },
+      {
+        "id" : "C2F9C047-FD89-4A26-AF39-CA57BB3B839D",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 1080
+        }
+      },
+      {
+        "id" : "BAAABBDA-2D2D-4395-AAB7-503545A0AF05",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Sydney"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 2076
+        }
+      },
+      {
+        "id" : "70E66B70-2961-40F5-9F0F-32112783A1C3",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2040
+        }
+      },
+      {
+        "id" : "08A80BF1-9E5F-4131-B005-6F9E85C09892",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2136
+        }
+      },
+      {
+        "id" : "626BF17C-2363-434F-8AE9-3A4EE7A19E61",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 2244
+        }
+      },
+      {
+        "id" : "0F53BA69-3DC4-43B4-BB84-8E8BA5EB58DD",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Lima"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 1308
+        }
+      },
+      {
+        "id" : "BA80C9AD-8EE0-4A6C-B1B7-654C4E20178D",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 1260
+        }
+      },
+      {
+        "id" : "86225372-418D-4F05-958D-152BC916312C",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 1368
+        }
+      },
+      {
+        "id" : "7BA7EB64-2116-443A-9C71-8428F1E9DFD5",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 1464
+        }
+      },
+      {
+        "id" : "5E5F7468-CF6F-4D75-96E9-47D95F676F2E",
+        "inputs" : {
+          "target" : {
+            "type" : "text",
+            "value" : "Denver"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "position" : {
+          "x" : 888,
+          "y" : 2856
+        }
+      },
+      {
+        "id" : "FA345A3A-F9CD-45B0-8D55-71952F170E1E",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 7
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2808
+        }
+      },
+      {
+        "id" : "E305C94C-8461-43D4-A243-36C0E3D17152",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : -12
+          }
+        },
+        "kind" : "add",
+        "position" : {
+          "x" : 1104,
+          "y" : 2916
+        }
+      },
+      {
+        "id" : "B13A2119-9A5F-4E47-8736-B59F12263A6A",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 5.32
+          }
+        },
+        "kind" : "less",
+        "position" : {
+          "x" : 1104,
+          "y" : 3024
+        }
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "5B362020-4A7A-45A0-98BC-D8AA2A346A18",
+        "kind" : "view",
+        "name" : "Stage",
+        "properties" : {
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 540,
+              "width" : 800
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "Earth",
+              "name" : "Earth",
+              "shape" : "sphere",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 1,
+                    "red" : 1
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.46
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "texture" : {
+                  "type" : "text",
+                  "value" : "Atlas.png"
+                },
+                "textureOffsetX" : {
+                  "type" : "number",
+                  "value" : 0.5
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Cities",
+              "name" : "Cities",
+              "shape" : "group",
+              "values" : {
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Lisbon",
+              "name" : "Lisbon",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.15058627098798752
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.7627960336208344
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.9401415514945983
+                }
+              }
+            },
+            {
+              "id" : "Nairobi",
+              "name" : "Nairobi",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.7306206476688385
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.027678545899689197
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.976640875339508
+                }
+              }
+            },
+            {
+              "id" : "Dubai",
+              "name" : "Dubai",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.9075556743144989
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5194507253170013
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.628421493768692
+                }
+              }
+            },
+            {
+              "id" : "Dakar",
+              "name" : "Dakar",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.3548528325557709
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.30958466708660126
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.1254495811462402
+                }
+              }
+            },
+            {
+              "id" : "Tokyo",
+              "name" : "Tokyo",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.6408018946647643
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.7119202816486359
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.7556073832511901
+                }
+              }
+            },
+            {
+              "id" : "Sydney",
+              "name" : "Sydney",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.4878310841321945
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.6804490208625793
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.8873612511157989
+                }
+              }
+            },
+            {
+              "id" : "Lima",
+              "name" : "Lima",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.1627548348903656
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.2536522740125656
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.2684432291984558
+                }
+              }
+            },
+            {
+              "id" : "Denver",
+              "name" : "Denver",
+              "parentID" : "Cities",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1568627450980392,
+                    "green" : 0.47058823529411764,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.9066831350326537
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.7792966902256012
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.24294501572847366
+                }
+              }
+            },
+            {
+              "id" : "LongitudeScale",
+              "model" : "Degrees.obj",
+              "name" : "Longitude Scale",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.4588235294117647,
+                    "green" : 0.7607843137254902,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 70
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 17
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            }
+          ],
+          "values" : {
+            "bloom" : {
+              "type" : "number",
+              "value" : 0.35
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 5.5
+            },
+            "cameraPitch" : {
+              "type" : "number",
+              "value" : 21
+            },
+            "contactShade" : {
+              "type" : "number",
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.86
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 38
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 2.2
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 48
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -34
+            },
+            "rayQuality" : {
+              "type" : "text",
+              "value" : "Automatic"
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 0
+            },
+            "vignette" : {
+              "type" : "number",
+              "value" : 0.35
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "53A680EC-6197-4C37-BD1D-DBAB1DCF8588",
+            "kind" : "text",
+            "name" : "Lisbon",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Lisbon"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "00937405-231E-4B96-9443-BEEEBEA6335C",
+        "kind" : "view",
+        "name" : "Lisbon tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "E5F3A96C-797B-49CC-94BA-87ED8E711B8D",
+            "kind" : "text",
+            "name" : "Nairobi",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Nairobi"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "241C0E5B-9056-4DD4-A4EE-545B6B2D8E1C",
+        "kind" : "view",
+        "name" : "Nairobi tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "69E799DA-4F8E-40B6-8342-102FE579BCF7",
+            "kind" : "text",
+            "name" : "Dubai",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Dubai"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "0AFE45C0-9120-4950-8E59-96560D061CD6",
+        "kind" : "view",
+        "name" : "Dubai tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "1B175533-792F-48E7-BFC0-71DA0C128B15",
+            "kind" : "text",
+            "name" : "Dakar",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Dakar"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "0C693D00-A57E-49DF-A6E0-8890A701BFB0",
+        "kind" : "view",
+        "name" : "Dakar tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "7F323734-E156-4EA7-9B66-C32927A470E4",
+            "kind" : "text",
+            "name" : "Tokyo",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Tokyo"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "E53F9B59-AE72-4EA7-B6E8-7EA185AE5A90",
+        "kind" : "view",
+        "name" : "Tokyo tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "04A9853D-A7DF-4F66-B911-F6D53F592FA9",
+            "kind" : "text",
+            "name" : "Sydney",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Sydney"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "D56AD7B0-CB42-43B5-BE63-D832A2AA77B0",
+        "kind" : "view",
+        "name" : "Sydney tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "13FCB101-DFC2-4210-B7B3-76F18633488C",
+            "kind" : "text",
+            "name" : "Lima",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Lima"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "3ECCEE69-34CF-4037-80AE-97099C0C75DB",
+        "kind" : "view",
+        "name" : "Lima tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "3D7F7B1C-D4BB-4A94-9576-B770E32F5867",
+            "kind" : "text",
+            "name" : "Denver",
+            "properties" : {
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Denver"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            }
+          }
+        ],
+        "id" : "6A22022E-61B4-46D8-83BC-C8F48BB30B53",
+        "kind" : "view",
+        "name" : "Denver tag",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1843137254901961,
+              "green" : 0.10980392156862745,
+              "red" : 0.06274509803921569
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 76
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "7B58AFE8-137E-4D72-9069-3F3D8688376A",
+        "kind" : "text",
+        "name" : "Selected city",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 24
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 555,
+              "y" : 48
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 208
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : ""
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Right"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.803921568627451,
+              "green" : 0.8588235294117647,
+              "red" : 0.42745098039215684
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "6FE79A01-1598-42ED-B52B-2C84532DC609",
+        "kind" : "text",
+        "name" : "Series",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 11
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 700
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 32,
+              "y" : 24
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 20,
+              "width" : 360
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "TANGO    /    3D STUDIES      +      02"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.803921568627451,
+              "green" : 0.8588235294117647,
+              "red" : 0.42745098039215684
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "9B9E8D2C-BE06-4A8B-9FC7-1D7328D3933F",
+        "kind" : "text",
+        "name" : "Title",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 34
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 30,
+              "y" : 45
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 46,
+              "width" : 730
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "World atlas"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9333333333333333,
+              "green" : 0.9568627450980393,
+              "red" : 0.9607843137254902
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "806FFAF4-433A-43B5-AC5D-32A33A5ADE66",
+        "kind" : "text",
+        "name" : "Gesture",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 15
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 500
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 32,
+              "y" : 484
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 30,
+              "width" : 690
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Drag to explore    /    Pinch to zoom    /    Tap an orange pin to select a city"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8235294117647058,
+              "green" : 0.796078431372549,
+              "red" : 0.7607843137254902
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "B424DF4B-A9B5-4D20-A316-D04D974AB54F",
+        "kind" : "text",
+        "name" : "Index",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 13
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 711,
+              "y" : 485
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 28,
+              "width" : 70
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "02 / 06"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.803921568627451,
+              "green" : 0.8588235294117647,
+              "red" : 0.42745098039215684
+            }
+          }
+        }
+      }
+    ],
+    "id" : "C2BD1435-414C-48A5-B411-025BB54EFE8F",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.12941176470588237,
+          "green" : 0.0784313725490196,
+          "red" : 0.0392156862745098
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 540,
+          "width" : 800
+        }
+      }
+    }
+  },
+  "version" : 5
+}

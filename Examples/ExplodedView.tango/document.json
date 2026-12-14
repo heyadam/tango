@@ -1,0 +1,1908 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "9977307B-3BBB-4DEE-87FC-3F1B8284D7CB",
+        "origin" : {
+          "x" : -24,
+          "y" : 624
+        },
+        "size" : {
+          "height" : 216,
+          "width" : 660
+        },
+        "text" : "Tap again to reverse the motion"
+      },
+      {
+        "id" : "C6154D00-C89E-4846-80B4-58162DC86C30",
+        "origin" : {
+          "x" : 396,
+          "y" : 1140
+        },
+        "size" : {
+          "height" : 264,
+          "width" : 240
+        },
+        "text" : "Label the driver as the speaker opens"
+      },
+      {
+        "id" : "0A6437AD-6E0B-4A5B-9C74-E4A6F7B5E50D",
+        "origin" : {
+          "x" : 720,
+          "y" : 252
+        },
+        "size" : {
+          "height" : 816,
+          "width" : 240
+        },
+        "text" : "Each part travels from its own rest height"
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "CCBAA4E0-B3AF-45A8-9174-50CCB8315868",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "FB34394E-DAAD-4CD7-A253-59F693482659",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "FB34394E-DAAD-4CD7-A253-59F693482659",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "AABBA02F-C501-4FA0-A83B-09CB7D64412D",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AABBA02F-C501-4FA0-A83B-09CB7D64412D",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Housing.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "4D7C4700-5513-4079-9DFD-EBCBD5D3751E",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4D7C4700-5513-4079-9DFD-EBCBD5D3751E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Seal.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "B66643FD-00F5-4354-A4A1-35A342D962C6",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B66643FD-00F5-4354-A4A1-35A342D962C6",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Driver.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "9AD12D8E-15E8-4107-94BA-8B06EF9B30FC",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9AD12D8E-15E8-4107-94BA-8B06EF9B30FC",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Magnet.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "B72781CB-AE35-474B-8393-7E5F38B6D8C6",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B72781CB-AE35-474B-8393-7E5F38B6D8C6",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Cap.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "870EDD43-CEB8-4C04-AFA7-EEE229A4EA8D",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "870EDD43-CEB8-4C04-AFA7-EEE229A4EA8D",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+          "port" : "scene.Vent.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9C5FB75E-3DB7-4868-A3C7-70B37353191F",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "62F1E35D-A276-4331-8CDB-CAF7A62FBC0A",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "62F1E35D-A276-4331-8CDB-CAF7A62FBC0A",
+          "port" : "opacity"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "EB11225D-65C9-44EB-9D24-3A4FD2B1BBB8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4D3E926C-13C7-4D0F-9D46-E9993E01B0C1",
+        "position" : {
+          "x" : 216,
+          "y" : -48
+        }
+      },
+      {
+        "id" : "55BAACEC-EC82-4A03-8BEF-59FA8C35AC74",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5604A0AB-E929-4848-BECB-238FD2E28C5B",
+        "position" : {
+          "x" : 1044,
+          "y" : 456
+        },
+        "scene" : [
+          {
+            "id" : "Housing",
+            "name" : "Housing",
+            "shape" : "model"
+          },
+          {
+            "id" : "Seal",
+            "name" : "Seal",
+            "shape" : "model"
+          },
+          {
+            "id" : "Driver",
+            "name" : "Driver",
+            "shape" : "model"
+          },
+          {
+            "id" : "Magnet",
+            "name" : "Magnet",
+            "shape" : "model"
+          },
+          {
+            "id" : "Cap",
+            "name" : "Cap",
+            "shape" : "model"
+          },
+          {
+            "id" : "Vent",
+            "name" : "Vent",
+            "shape" : "group"
+          },
+          {
+            "id" : "Grille",
+            "name" : "Grille",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Perforations",
+            "name" : "Perforations",
+            "shape" : "model"
+          },
+          {
+            "id" : "Badge",
+            "name" : "Badge",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bar0",
+            "name" : "Bar0",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Bar1",
+            "name" : "Bar1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Bar2",
+            "name" : "Bar2",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Bolt0",
+            "name" : "Bolt0",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt1",
+            "name" : "Bolt1",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt2",
+            "name" : "Bolt2",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt3",
+            "name" : "Bolt3",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt4",
+            "name" : "Bolt4",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt5",
+            "name" : "Bolt5",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt6",
+            "name" : "Bolt6",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bolt7",
+            "name" : "Bolt7",
+            "shape" : "cylinder"
+          }
+        ]
+      },
+      {
+        "id" : "62F1E35D-A276-4331-8CDB-CAF7A62FBC0A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "38C65D22-BC08-4CA0-977B-F2A2D4BA2F1C",
+        "position" : {
+          "x" : 720,
+          "y" : 1092
+        }
+      },
+      {
+        "id" : "06C0D4E8-7AA3-4F87-82C4-279DA57EC121",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2AE38A84-A4BB-41FF-BE74-3B7885BB3491",
+        "position" : {
+          "x" : 216,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "144170ED-1DEB-4A31-8E25-E7FCC1F5CF7C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DDC20C6B-EC26-41ED-B6AE-BC0A735EA2A6",
+        "position" : {
+          "x" : 216,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "82E3FF9E-B2F6-4354-B624-240077CFA32A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "30790FDE-F703-44AC-BE6E-1E51A51CD943",
+        "position" : {
+          "x" : 216,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "FF63B2C2-537B-474C-B3A4-FED1BAFB7F0B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1759E33B-43A8-496C-ADF9-D4A5DB68A7FF",
+        "position" : {
+          "x" : 216,
+          "y" : 480
+        }
+      },
+      {
+        "id" : "CCBAA4E0-B3AF-45A8-9174-50CCB8315868",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "5604A0AB-E929-4848-BECB-238FD2E28C5B",
+        "position" : {
+          "x" : 0,
+          "y" : 672
+        }
+      },
+      {
+        "id" : "FB34394E-DAAD-4CD7-A253-59F693482659",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "position" : {
+          "x" : 216,
+          "y" : 684
+        }
+      },
+      {
+        "id" : "AD574535-BA4C-4C6A-82BA-A53F69EF782B",
+        "inputs" : {
+          "duration" : {
+            "type" : "number",
+            "value" : 1.3
+          }
+        },
+        "kind" : "easing",
+        "position" : {
+          "x" : 420,
+          "y" : 684
+        }
+      },
+      {
+        "id" : "AABBA02F-C501-4FA0-A83B-09CB7D64412D",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : -1.21
+          },
+          "start" : {
+            "type" : "number",
+            "value" : -0.53
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 300
+        }
+      },
+      {
+        "id" : "4D7C4700-5513-4079-9DFD-EBCBD5D3751E",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : -0.585
+          },
+          "start" : {
+            "type" : "number",
+            "value" : -0.245
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "B66643FD-00F5-4354-A4A1-35A342D962C6",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : -0.055
+          },
+          "start" : {
+            "type" : "number",
+            "value" : -0.055
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 552
+        }
+      },
+      {
+        "id" : "9AD12D8E-15E8-4107-94BA-8B06EF9B30FC",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 0.575
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 0.235
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 684
+        }
+      },
+      {
+        "id" : "B72781CB-AE35-474B-8393-7E5F38B6D8C6",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 1.2000000000000002
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 0.52
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "870EDD43-CEB8-4C04-AFA7-EEE229A4EA8D",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 1.335
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 0.655
+          }
+        },
+        "kind" : "transition",
+        "position" : {
+          "x" : 744,
+          "y" : 936
+        }
+      },
+      {
+        "id" : "9C5FB75E-3DB7-4868-A3C7-70B37353191F",
+        "inputs" : {
+          "point" : {
+            "type" : "array",
+            "value" : [
+              {
+                "type" : "number",
+                "value" : 0.65
+              },
+              {
+                "type" : "number",
+                "value" : 0
+              },
+              {
+                "type" : "number",
+                "value" : 0.26
+              }
+            ]
+          },
+          "target" : {
+            "type" : "text",
+            "value" : "Driver"
+          }
+        },
+        "kind" : "project3D",
+        "layerID" : "5604A0AB-E929-4848-BECB-238FD2E28C5B",
+        "position" : {
+          "x" : 420,
+          "y" : 1188
+        }
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "5604A0AB-E929-4848-BECB-238FD2E28C5B",
+        "kind" : "view",
+        "name" : "Stage",
+        "properties" : {
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 540,
+              "width" : 800
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "Housing",
+              "model" : "Can.obj",
+              "name" : "Housing",
+              "shape" : "model",
+              "values" : {
+                "anisotropy" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.4196078431372549,
+                    "green" : 0.39215686274509803,
+                    "red" : 0.3137254901960784
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.26
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.53
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Seal",
+              "model" : "Gasket.obj",
+              "name" : "Seal",
+              "shape" : "model",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.8
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1607843137254902,
+                    "green" : 0.39215686274509803,
+                    "red" : 0.9098039215686274
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.32
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.24
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.24
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.24
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.245
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Driver",
+              "model" : "Surround.obj",
+              "name" : "Driver",
+              "shape" : "model",
+              "values" : {
+                "anisotropy" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5058823529411764,
+                    "green" : 0.7019607843137254,
+                    "red" : 0.807843137254902
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.74
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.06
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.06
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.06
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.055
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Magnet",
+              "model" : "Magnet.obj",
+              "name" : "Magnet",
+              "shape" : "model",
+              "values" : {
+                "anisotropy" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3333333333333333,
+                    "green" : 0.28627450980392155,
+                    "red" : 0.27058823529411763
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.34
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.68
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.68
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.68
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.235
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Cap",
+              "model" : "Rim.obj",
+              "name" : "Cap",
+              "shape" : "model",
+              "values" : {
+                "anisotropy" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.21568627450980393
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.25
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.32
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.32
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.32
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Vent",
+              "name" : "Vent",
+              "shape" : "group",
+              "values" : {
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.655
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Grille",
+              "name" : "Grille",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.16470588235294117,
+                    "green" : 0.12156862745098039,
+                    "red" : 0.07450980392156863
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.935
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.935
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.064
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Perforations",
+              "model" : "Lattice.obj",
+              "name" : "Perforations",
+              "parentID" : "Vent",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5882352941176471,
+                    "green" : 0.5725490196078431,
+                    "red" : 0.4666666666666667
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.9
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.9
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.9
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.021
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Badge",
+              "name" : "Badge",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.44313725490196076,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.425
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.045
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.425
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Bar0",
+              "name" : "Bar0",
+              "parentID" : "Vent",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8117647058823529,
+                    "green" : 0.9490196078431372,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.075
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.025
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Bar1",
+              "name" : "Bar1",
+              "parentID" : "Vent",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8117647058823529,
+                    "green" : 0.9490196078431372,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.025
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Bar2",
+              "name" : "Bar2",
+              "parentID" : "Vent",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8117647058823529,
+                    "green" : 0.9490196078431372,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.075
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.025
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Bolt0",
+              "name" : "Bolt0",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.04
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.0
+                }
+              }
+            },
+            {
+              "id" : "Bolt1",
+              "name" : "Bolt1",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.7353910524340095
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.7353910524340094
+                }
+              }
+            },
+            {
+              "id" : "Bolt2",
+              "name" : "Bolt2",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 6.368163355566237e-17
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.04
+                }
+              }
+            },
+            {
+              "id" : "Bolt3",
+              "name" : "Bolt3",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.7353910524340094
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.7353910524340095
+                }
+              }
+            },
+            {
+              "id" : "Bolt4",
+              "name" : "Bolt4",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.04
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.2736326711132475e-16
+                }
+              }
+            },
+            {
+              "id" : "Bolt5",
+              "name" : "Bolt5",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.7353910524340096
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.7353910524340094
+                }
+              }
+            },
+            {
+              "id" : "Bolt6",
+              "name" : "Bolt6",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.910449006669871e-16
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.04
+                }
+              }
+            },
+            {
+              "id" : "Bolt7",
+              "name" : "Bolt7",
+              "parentID" : "Vent",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6588235294117647,
+                    "green" : 0.7803921568627451,
+                    "red" : 0.8392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.84
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.7353910524340093
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.011
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.7353910524340096
+                }
+              }
+            }
+          ],
+          "values" : {
+            "bloom" : {
+              "type" : "number",
+              "value" : 0.23
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 7.04
+            },
+            "cameraPitch" : {
+              "type" : "number",
+              "value" : 21
+            },
+            "cameraYaw" : {
+              "type" : "number",
+              "value" : 26
+            },
+            "contactShade" : {
+              "type" : "number",
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 38
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 2.2
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 48
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -34
+            },
+            "rayQuality" : {
+              "type" : "text",
+              "value" : "Automatic"
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 8
+            },
+            "vignette" : {
+              "type" : "number",
+              "value" : 0.35
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "38C65D22-BC08-4CA0-977B-F2A2D4BA2F1C",
+        "kind" : "text",
+        "name" : "Driver label",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 12
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 700
+          },
+          "opacity" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 126
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "●   DRIVER"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.09019607843137255,
+              "green" : 0.25882352941176473,
+              "red" : 0.6745098039215687
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "2AE38A84-A4BB-41FF-BE74-3B7885BB3491",
+        "kind" : "text",
+        "name" : "Series",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 11
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 700
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 32,
+              "y" : 24
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 20,
+              "width" : 360
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "TANGO    /    3D STUDIES      +      06"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.12549019607843137,
+              "green" : 0.2823529411764706,
+              "red" : 0.7019607843137254
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "DDC20C6B-EC26-41ED-B6AE-BC0A735EA2A6",
+        "kind" : "text",
+        "name" : "Title",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 34
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 30,
+              "y" : 45
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 46,
+              "width" : 730
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Inside the speaker"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1450980392156863,
+              "green" : 0.13333333333333333,
+              "red" : 0.10196078431372549
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "30790FDE-F703-44AC-BE6E-1E51A51CD943",
+        "kind" : "text",
+        "name" : "Gesture",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 15
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 500
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 32,
+              "y" : 484
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 30,
+              "width" : 690
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Tap to separate the assembly    /    Tap again to close"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.2901960784313726,
+              "green" : 0.2627450980392157,
+              "red" : 0.20784313725490197
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "1759E33B-43A8-496C-ADF9-D4A5DB68A7FF",
+        "kind" : "text",
+        "name" : "Index",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 13
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 711,
+              "y" : 485
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 28,
+              "width" : 70
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "06 / 06"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.12549019607843137,
+              "green" : 0.2823529411764706,
+              "red" : 0.7019607843137254
+            }
+          }
+        }
+      }
+    ],
+    "id" : "4D3E926C-13C7-4D0F-9D46-E9993E01B0C1",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.8745098039215686,
+          "green" : 0.9019607843137255,
+          "red" : 0.8980392156862745
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 540,
+          "width" : 800
+        }
+      }
+    }
+  },
+  "version" : 5
+}

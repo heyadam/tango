@@ -1,0 +1,2211 @@
+{
+  "components" : [],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "8F002150-FF83-535B-AB30-C405EDEAA3DB",
+        "origin" : {
+          "x" : -24,
+          "y" : 0
+        },
+        "size" : {
+          "height" : 236,
+          "width" : 802
+        },
+        "text" : "Tap to separate the samples. Tap again to close."
+      },
+      {
+        "id" : "BE227804-8C31-575C-B28C-5047859E942E",
+        "origin" : {
+          "x" : 804,
+          "y" : 0
+        },
+        "size" : {
+          "height" : 1476,
+          "width" : 286
+        },
+        "text" : "The light moves across each finish as the stack opens."
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "27C83E93-34A4-5059-8F94-4538C98A9F78",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "12143D55-49B2-5FF7-A1BA-E0B97ED8F37C",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "12143D55-49B2-5FF7-A1BA-E0B97ED8F37C",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "A434E3E1-25D4-51C3-A4E3-8FA1A96CA66F",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A434E3E1-25D4-51C3-A4E3-8FA1A96CA66F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.lightYaw"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F1B83A7D-53D3-5AF3-BD8A-BBC1DC25C6CE",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F1B83A7D-53D3-5AF3-BD8A-BBC1DC25C6CE",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.cameraPitch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CD49E1A5-AE00-50C6-BF9F-1FD45381E581",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CD49E1A5-AE00-50C6-BF9F-1FD45381E581",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.cameraTargetY"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "7DBB57EB-591F-5781-8803-BFA8CAE778B5",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7DBB57EB-591F-5781-8803-BFA8CAE778B5",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.cameraDistance"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0222D2D4-B8EA-5EC8-A7B0-B046AF6FEF52",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0222D2D4-B8EA-5EC8-A7B0-B046AF6FEF52",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.Metal.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C387FC3D-4529-5221-8303-3B268BBBB815",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C387FC3D-4529-5221-8303-3B268BBBB815",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.Weave.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0A2047F9-7DC8-5273-9ABB-7315C7576494",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0A2047F9-7DC8-5273-9ABB-7315C7576494",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.Core.y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "6408EC1E-DA32-5B0E-BE98-F41461B40F34",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6408EC1E-DA32-5B0E-BE98-F41461B40F34",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+          "port" : "scene.Resin.y"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "0D88F73C-40BF-53F5-92F2-B35204A537A4",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "10E9AA3A-C51B-5E47-B3A0-BDCE4EA2FDE6",
+        "position" : {
+          "x" : 0,
+          "y" : -240
+        }
+      },
+      {
+        "id" : "27C83E93-34A4-5059-8F94-4538C98A9F78",
+        "inputs" : {},
+        "kind" : "tap",
+        "layerID" : "E2F67AC2-3E21-5E77-B27A-CAA582686027",
+        "position" : {
+          "x" : 0,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "12143D55-49B2-5FF7-A1BA-E0B97ED8F37C",
+        "inputs" : {},
+        "kind" : "switch",
+        "name" : "Open stack",
+        "position" : {
+          "x" : 276,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "3539DB56-145C-5283-996C-140C09E9B8F2",
+        "inputs" : {
+          "duration" : {
+            "type" : "number",
+            "value" : 2.4
+          }
+        },
+        "kind" : "easing",
+        "name" : "Separation",
+        "position" : {
+          "x" : 540,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "A434E3E1-25D4-51C3-A4E3-8FA1A96CA66F",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 141
+          },
+          "start" : {
+            "type" : "number",
+            "value" : -51
+          }
+        },
+        "kind" : "transition",
+        "name" : "Sweep the key light",
+        "position" : {
+          "x" : 828,
+          "y" : 60
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "F1B83A7D-53D3-5AF3-BD8A-BBC1DC25C6CE",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 23
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 21
+          }
+        },
+        "kind" : "transition",
+        "name" : "Rise above the rings",
+        "position" : {
+          "x" : 828,
+          "y" : 240
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "CD49E1A5-AE00-50C6-BF9F-1FD45381E581",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 2.25
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 1.8
+          }
+        },
+        "kind" : "transition",
+        "name" : "Keep the stack framed",
+        "position" : {
+          "x" : 828,
+          "y" : 420
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "7DBB57EB-591F-5781-8803-BFA8CAE778B5",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 11.7
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 9.45
+          }
+        },
+        "kind" : "transition",
+        "name" : "Pull back",
+        "position" : {
+          "x" : 828,
+          "y" : 600
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "0222D2D4-B8EA-5EC8-A7B0-B046AF6FEF52",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 1.24
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 1.02
+          }
+        },
+        "kind" : "transition",
+        "name" : "Lift alloy",
+        "position" : {
+          "x" : 828,
+          "y" : 780
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "C387FC3D-4529-5221-8303-3B268BBBB815",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 2.1
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 1.53
+          }
+        },
+        "kind" : "transition",
+        "name" : "Cut carbon",
+        "position" : {
+          "x" : 828,
+          "y" : 960
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "0A2047F9-7DC8-5273-9ABB-7315C7576494",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 3.06
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 2.13
+          }
+        },
+        "kind" : "transition",
+        "name" : "Diffuse the bars",
+        "position" : {
+          "x" : 828,
+          "y" : 1140
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "6408EC1E-DA32-5B0E-BE98-F41461B40F34",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 4.24
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 3.05
+          }
+        },
+        "kind" : "transition",
+        "name" : "Backlight the resin",
+        "position" : {
+          "x" : 828,
+          "y" : 1320
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "52627D4D-DC3D-540D-A568-BC8D8F2331B0",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "E2F67AC2-3E21-5E77-B27A-CAA582686027",
+        "position" : {
+          "x" : 1176,
+          "y" : 60
+        },
+        "scene" : [
+          {
+            "id" : "Plinth",
+            "name" : "Plinth",
+            "shape" : "plane"
+          },
+          {
+            "id" : "Basalt",
+            "name" : "Basalt",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Metal",
+            "name" : "Metal",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Weave",
+            "name" : "Weave",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Core",
+            "name" : "Core",
+            "shape" : "group"
+          },
+          {
+            "id" : "Frost",
+            "name" : "Frost",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Fin0",
+            "name" : "Fin0",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin1",
+            "name" : "Fin1",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin2",
+            "name" : "Fin2",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin3",
+            "name" : "Fin3",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin4",
+            "name" : "Fin4",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin5",
+            "name" : "Fin5",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin6",
+            "name" : "Fin6",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin7",
+            "name" : "Fin7",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin8",
+            "name" : "Fin8",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin9",
+            "name" : "Fin9",
+            "shape" : "box"
+          },
+          {
+            "id" : "Fin10",
+            "name" : "Fin10",
+            "shape" : "box"
+          },
+          {
+            "id" : "Resin",
+            "name" : "Resin",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Rim",
+            "name" : "Rim",
+            "shape" : "light"
+          },
+          {
+            "id" : "Fill",
+            "name" : "Fill",
+            "shape" : "light"
+          }
+        ]
+      },
+      {
+        "id" : "FD4E872B-3000-5638-8CCE-EF544B88E092",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "ECE60092-586A-5708-A554-656FEB49D01F",
+        "position" : {
+          "x" : 1548,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "1BA47E8E-9BDB-50F7-8335-0852DBD9F0D5",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "F6C4F6DD-6C80-56F8-8C83-F5909EA3CA39",
+        "position" : {
+          "x" : 1548,
+          "y" : 242
+        }
+      },
+      {
+        "id" : "3E0D1ECD-B412-5093-A2C5-CE9C4362D1CD",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "40857777-BF7E-516E-A373-B8C1D25D24A6",
+        "position" : {
+          "x" : 1548,
+          "y" : 424
+        }
+      },
+      {
+        "id" : "C23916AE-CF35-59DC-87F1-A6B05B4619BF",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "53E6A7FA-A2D4-51C5-8BDC-E78BEBFC59E6",
+        "position" : {
+          "x" : 1548,
+          "y" : 606
+        }
+      },
+      {
+        "id" : "51209DC9-960E-5EE0-913B-A257A6D3A736",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "D68D77CE-FF46-5F69-AB6C-BF531032724E",
+        "position" : {
+          "x" : 1548,
+          "y" : 788
+        }
+      },
+      {
+        "id" : "0CE0FECE-4AFD-5173-B3D5-711028A340D5",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "2A4D891F-11F0-5B59-BF1F-65EAC24AE905",
+        "position" : {
+          "x" : 1548,
+          "y" : 970
+        }
+      },
+      {
+        "id" : "3C06DEDF-0EED-52C6-9047-72F0F7809F4F",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "A327C707-0AEB-5BE8-8D6F-7FC0ECCDED44",
+        "position" : {
+          "x" : 1548,
+          "y" : 1152
+        }
+      },
+      {
+        "id" : "57EE97B1-99B8-58C2-B520-38848B7489B0",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "B1ABA229-BFFC-58A4-B112-0C836A2C509D",
+        "position" : {
+          "x" : 1548,
+          "y" : 1334
+        }
+      },
+      {
+        "id" : "7C54D612-5AAD-51BB-B387-83D2772A1E88",
+        "inputs" : {},
+        "kind" : "view",
+        "layerID" : "44279372-E5A1-510C-A497-AFDCBBC24BA5",
+        "position" : {
+          "x" : 1548,
+          "y" : 1516
+        }
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [],
+        "id" : "E2F67AC2-3E21-5E77-B27A-CAA582686027",
+        "kind" : "view",
+        "name" : "Stage",
+        "properties" : {
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 600,
+              "width" : 900
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "Plinth",
+              "name" : "Plinth",
+              "shape" : "plane",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.0784313725490196,
+                    "green" : 0.043137254901960784,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.68
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 145
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 145
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Basalt",
+              "name" : "Basalt",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.807843137254902,
+                    "red" : 0.807843137254902
+                  }
+                },
+                "heightMap" : {
+                  "type" : "text",
+                  "value" : "Strata.png"
+                },
+                "relief" : {
+                  "type" : "number",
+                  "value" : 0.25
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.83
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.94
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.15
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.67
+                },
+                "texture" : {
+                  "type" : "text",
+                  "value" : "Basalt.jpg"
+                },
+                "textureScale" : {
+                  "type" : "number",
+                  "value" : 3
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Metal",
+              "name" : "Metal",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5882352941176471,
+                    "green" : 0.592156862745098,
+                    "red" : 0.596078431372549
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 0.88
+                },
+                "edgeWear" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "fingerprints" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 18
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.67
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.15
+                },
+                "scratches" : {
+                  "type" : "number",
+                  "value" : 0.88
+                },
+                "surfaceFinish" : {
+                  "type" : "text",
+                  "value" : "Brushed Aluminum"
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.02
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Weave",
+              "name" : "Weave",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7607843137254902,
+                    "green" : 0.7333333333333333,
+                    "red" : 0.6980392156862745
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 1.15
+                },
+                "edgeWear" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : -14
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.13
+                },
+                "surfaceFinish" : {
+                  "type" : "text",
+                  "value" : "Carbon Fiber"
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.53
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Core",
+              "name" : "Core",
+              "shape" : "group",
+              "values" : {
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.13
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Frost",
+              "name" : "Frost",
+              "parentID" : "Core",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 0.9803921568627451,
+                    "red" : 0.8509803921568627
+                  }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.43
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.85
+                },
+                "surfaceFinish" : {
+                  "type" : "text",
+                  "value" : "Frosted Glass"
+                },
+                "transmission" : {
+                  "type" : "number",
+                  "value" : 0.91
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Fin0",
+              "name" : "Fin0",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.65
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin1",
+              "name" : "Fin1",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.52
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin2",
+              "name" : "Fin2",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.39
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin3",
+              "name" : "Fin3",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.26
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin4",
+              "name" : "Fin4",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.13
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin5",
+              "name" : "Fin5",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin6",
+              "name" : "Fin6",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.13
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin7",
+              "name" : "Fin7",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.26
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin8",
+              "name" : "Fin8",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.39
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin9",
+              "name" : "Fin9",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Fin10",
+              "name" : "Fin10",
+              "parentID" : "Core",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.34509803921568627,
+                    "red" : 0.984313725490196
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.51
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02
+                }
+              }
+            },
+            {
+              "id" : "Resin",
+              "name" : "Resin",
+              "shape" : "sphere",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.28
+                },
+                "coatRoughness" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.10588235294117647,
+                    "green" : 0.34509803921568627,
+                    "red" : 1.0
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.32
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.16
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.16
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.16
+                },
+                "scatterColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.44313725490196076,
+                    "green" : 0.7294117647058823,
+                    "red" : 1.0
+                  }
+                },
+                "subsurface" : {
+                  "type" : "number",
+                  "value" : 0.96
+                },
+                "thickness" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.05
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Rim",
+              "name" : "Rim",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.4117647058823529,
+                    "green" : 0.6784313725490196,
+                    "red" : 1.0
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 4.7
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.6
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.7
+                }
+              }
+            },
+            {
+              "id" : "Fill",
+              "name" : "Fill",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 0.8509803921568627,
+                    "red" : 0.7137254901960784
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 1.2
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.3
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.7
+                }
+              }
+            }
+          ],
+          "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "bloom" : {
+              "type" : "number",
+              "value" : 0.075
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 9.45
+            },
+            "cameraPitch" : {
+              "type" : "number",
+              "value" : 21
+            },
+            "cameraTargetX" : {
+              "type" : "number",
+              "value" : -0.89
+            },
+            "cameraTargetY" : {
+              "type" : "number",
+              "value" : 1.8
+            },
+            "cameraYaw" : {
+              "type" : "number",
+              "value" : 0
+            },
+            "contactShade" : {
+              "type" : "number",
+              "value" : 0.65
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.025
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Softbox"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.68
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 32
+            },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.9098039215686274,
+                "green" : 0.9607843137254902,
+                "red" : 1.0
+              }
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 2.85
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 48
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -51
+            },
+            "rayTracing" : {
+              "type" : "bool",
+              "value" : false
+            },
+            "refineStill" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 9
+            },
+            "temporal" : {
+              "type" : "text",
+              "value" : "MetalFX Upscale"
+            },
+            "vignette" : {
+              "type" : "number",
+              "value" : 0.21
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "ECE60092-586A-5708-A554-656FEB49D01F",
+        "kind" : "text",
+        "name" : "Edition",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 11
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 660
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 45,
+              "y" : 42
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 19,
+              "width" : 330
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "T A N G O     /     S T U D I O     0 1"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.396078431372549,
+              "green" : 0.6078431372549019,
+              "red" : 0.996078431372549
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "F6C4F6DD-6C80-56F8-8C83-F5909EA3CA39",
+        "kind" : "text",
+        "name" : "Title",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 61
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 635
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 42,
+              "y" : 86
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 72,
+              "width" : 382
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Material"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9176470588235294,
+              "green" : 0.9607843137254902,
+              "red" : 0.9803921568627451
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "40857777-BF7E-516E-A373-B8C1D25D24A6",
+        "kind" : "text",
+        "name" : "Subtitle",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 61
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 635
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 42,
+              "y" : 148
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 72,
+              "width" : 330
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "study"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9176470588235294,
+              "green" : 0.9607843137254902,
+              "red" : 0.9803921568627451
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "53E6A7FA-A2D4-51C5-8BDC-E78BEBFC59E6",
+        "kind" : "text",
+        "name" : "Sample0",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 475
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 264
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 290
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "05    Cast resin"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8431372549019608,
+              "green" : 0.8313725490196079,
+              "red" : 0.8274509803921568
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "D68D77CE-FF46-5F69-AB6C-BF531032724E",
+        "kind" : "text",
+        "name" : "Sample1",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 475
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 296
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 290
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "04    Frosted glass"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8431372549019608,
+              "green" : 0.8313725490196079,
+              "red" : 0.8274509803921568
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "2A4D891F-11F0-5B59-BF1F-65EAC24AE905",
+        "kind" : "text",
+        "name" : "Sample2",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 475
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 328
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 290
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "03    Carbon fiber"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8431372549019608,
+              "green" : 0.8313725490196079,
+              "red" : 0.8274509803921568
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "A327C707-0AEB-5BE8-8D6F-7FC0ECCDED44",
+        "kind" : "text",
+        "name" : "Sample3",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 475
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 360
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 290
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "02    Brushed aluminum"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8431372549019608,
+              "green" : 0.8313725490196079,
+              "red" : 0.8274509803921568
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "B1ABA229-BFFC-58A4-B112-0C836A2C509D",
+        "kind" : "text",
+        "name" : "Sample4",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 475
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 392
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 22,
+              "width" : 290
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "01    Basalt"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8431372549019608,
+              "green" : 0.8313725490196079,
+              "red" : 0.8274509803921568
+            }
+          }
+        }
+      },
+      {
+        "children" : [],
+        "id" : "44279372-E5A1-510C-A497-AFDCBBC24BA5",
+        "kind" : "text",
+        "name" : "Hint",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 15
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 570
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 46,
+              "y" : 535
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 23,
+              "width" : 300
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Tap to open or close the stack"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1.0,
+              "green" : 1.0,
+              "red" : 1.0
+            }
+          }
+        }
+      }
+    ],
+    "id" : "10E9AA3A-C51B-5E47-B3A0-BDCE4EA2FDE6",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.10588235294117647,
+          "green" : 0.07450980392156863,
+          "red" : 0.06666666666666667
+        }
+      },
+      "position" : {
+        "type" : "point",
+        "value" : {
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 600,
+          "width" : 900
+        }
+      }
+    }
+  },
+  "version" : 5
+}

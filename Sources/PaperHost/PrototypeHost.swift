@@ -127,7 +127,8 @@ public final class PrototypeHost {
     /// first (`handlesAI`, `forwardsRequest`) hears it.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
-        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
+        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true,
+        loadsModelsInBackground: Bool = false
     ) {
         self.restartToken = restartToken
         self.reachesLocalNetwork = reachesLocalNetwork
@@ -135,6 +136,7 @@ public final class PrototypeHost {
         self.registry = registry
         ownAssets = package.assets
         runtime = Runtime(document: package.document, registry: registry)
+        renderer.loadsModelsInBackground = loadsModelsInBackground
         if let startScreen {
             runtime.startPage = startScreen
             runtime.restart()
@@ -144,6 +146,9 @@ public final class PrototypeHost {
         // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
         runtime.onWake = { [weak self] in self?.onWake?() }
         pictures.libraryPhoto = { [photoPicker] name in photoPicker.image(named: name) }
+        runtime.sceneHeightField = { [weak self, pictures] name in
+            pictures.heightField(name, assets: self?.assets ?? [:])
+        }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
@@ -327,6 +332,7 @@ public final class PrototypeHost {
         started = true
         runtime.tick(dt: 0)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Hands a network request its answer. An answer that is a picture is kept for the
@@ -407,56 +413,85 @@ public final class PrototypeHost {
 
     // MARK: Frames and touches
 
-    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame }
+    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame || renderer.needsRefinement }
 
     /// Runs one frame and draws it. Returns whether another is wanted. `waits` off is for
     /// a display link, whose frames are only shown: the main thread does not wait for the
     /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
     public func step(dt: Double, waits: Bool = true) -> Bool {
-        step(frames: 1, of: dt, waits: waits)
+        // A live refinement redraws the same pose. Explicit replay steps still
+        // advance by the requested number of ticks, even when the scene rests.
+        let refining = !waits && !runtime.needsAnotherFrame && renderer.needsRefinement
+        return step(frames: refining ? 0 : 1, of: dt, waits: waits)
     }
 
-    /// Text for the Viewer and player. Keep the readout outside the prototype
-    /// so that neither glass nor a recording sees it.
-    public func showGPUTiming(_ update: ((String) -> Void)?) {
-        guard let update else {
-            renderer.onGPUTiming = nil
-            return
+    private var profiler: SceneProfiler?
+    public var sceneDebugMode: SceneDebugMode {
+        get { renderer.sceneDebugMode }
+        set {
+            guard newValue != renderer.sceneDebugMode else { return }
+            renderer.sceneDebugMode = newValue
+            onWake?()
         }
-        renderer.onGPUTiming = { timing in
-            func duration(_ ms: Double?) -> String {
-                ms.map { String(format: "%.2f ms", $0) } ?? "n/a"
-            }
-            let heaviest = timing.passes.sorted { ($0.milliseconds ?? 0) > ($1.milliseconds ?? 0) }
-            var lines = ["GPU  " + (heaviest.isEmpty ? "No passes" : duration(timing.total))]
-            for pass in heaviest.prefix(3) {
-                let name = pass.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                lines.append(String(name.prefix(15)) + "  " + duration(pass.milliseconds))
-            }
-            update(lines.joined(separator: "\n"))
+    }
+
+    /// Count actual callbacks, including ones whose scene draw was coalesced.
+    public func displayCallback() { profiler?.displayCallback() }
+
+    /// Count completions while attached, sample detailed counters and repaint
+    /// the HUD at most four times per second. Do not drive idle frames.
+    public func showSceneDiagnostics(_ update: ((SceneDiagnosticsReport) -> Void)?) {
+        profiler = nil
+        renderer.onGPUTiming = nil
+        renderer.onFrameEncoded = nil
+        renderer.gpuTimingInterval = update == nil ? 0.25 : 0
+        renderer.stageTimingInterval = update == nil ? 0 : 0.25
+        renderer.measureGPUStages = update != nil
+        guard let update else { return }
+        let monitor = SceneProfiler(update: update)
+        profiler = monitor
+        renderer.onFrameEncoded = { [weak renderer, weak monitor] id, ms in
+            guard let renderer else { return }
+            monitor?.encoded(id: id, ms: ms, mode: renderer.sceneDebugMode, reasons: renderer.sceneDebugUnavailableReasons)
         }
-        runtime.setNeedsFrame()
+        renderer.onGPUTiming = { [weak monitor] timing in monitor?.receive(timing) }
+        renderer.requestDiagnosticFrame()
         onWake?()
+    }
+
+    public func showGPUTiming(_ update: ((String) -> Void)?) {
+        guard let update else { showSceneDiagnostics(nil); return }
+        showSceneDiagnostics { update($0.compactText) }
     }
 
     /// Advances `frames` frames of `dt` seconds each without rendering, for headless
     /// snapshot runs that only draw at `.look` beats.
     public func tick(frames: Int = 1, of dt: Double) {
+        let start = profiler == nil ? 0 : CACurrentMediaTime()
         for _ in 0..<max(frames, 0) { runtime.tick(dt: dt) }
+        profiler?.tickMS = (CACurrentMediaTime() - start) * 1000
         for effect in runtime.takeEffects() { onEffect?(effect) }
     }
 
     /// Draws the current resolved frame to the renderer, refitting the screen if its size changed.
     public func renderCurrent(waits: Bool = true) {
         renderer.waitsForGPU = waits
-        defer { renderer.waitsForGPU = true }
+        let background = renderer.loadsModelsInBackground
+        renderer.loadsModelsInBackground = !waits
+        renderer.movingPreview = !waits && runtime.needsAnotherFrame
+        defer {
+            renderer.waitsForGPU = true
+            renderer.loadsModelsInBackground = background
+            renderer.movingPreview = false
+        }
         // An edit gave the device another size: the screen is fitted again, or it would
         // stay at the old scale, cut off or small, in a view whose bounds did not change.
         if let fitted, fitted.screen != screenSize {
             layout(in: fitted.bounds, fills: fitted.fills, backingScale: fitted.backingScale, keepsDensity: fitted.keepsDensity)
         } else {
             renderer.render(runtime.resolved)
+            runtime.sceneModels = renderer.sceneModels
         }
     }
 
@@ -466,7 +501,7 @@ public final class PrototypeHost {
     public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
         tick(frames: frames, of: dt)
         renderCurrent(waits: waits)
-        return runtime.needsAnotherFrame
+        return needsAnotherFrame
     }
 
     public func send(_ event: InputEvent) {
@@ -521,6 +556,7 @@ public final class PrototypeHost {
         }
         renderer.setViewport(scale: scale, offset: origin)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Where a point of `layer` (y-down, as a `UIView` has it) is on the prototype's screen.

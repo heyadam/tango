@@ -102,6 +102,46 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         String(UUID().uuidString.filter { $0.isLetter || $0.isNumber }.prefix(8)).lowercased()
     }
 
+    /// Defaults for a finish stay sparse. Switching back to Standard restores
+    /// the original material, and an individual override always wins.
+    public enum Finish: String, CaseIterable, Sendable {
+        case standard = "Standard"
+        case aluminum = "Brushed Aluminum"
+        case glass = "Frosted Glass"
+        case carbon = "Carbon Fiber"
+
+        func preset(_ key: String) -> Double? {
+            switch (self, key) {
+            case (.aluminum, "metalness"): 0.96
+            case (.aluminum, "roughness"): 0.31
+            case (.aluminum, "anisotropy"): -0.88
+            case (.glass, "transmission"): 0.84
+            case (.glass, "roughness"): 0.46
+            case (.carbon, "roughness"): 0.37
+            case (.carbon, "clearcoat"): 0.72
+            case (.carbon, "coatRoughness"): 0.18
+            default: nil
+            }
+        }
+    }
+
+    public var finish: Finish {
+        guard case let .text(name) = values["surfaceFinish"] else { return .standard }
+        return Finish(rawValue: name) ?? .standard
+    }
+
+    public static let finishInputs: [SceneInput] = [
+        SceneInput("surfaceFinish", "Finish", .text(Finish.standard.rawValue), options: Finish.allCases.map(\.rawValue)),
+        SceneInput("surfaceGrain", "Surface Grain", .number(0)),
+        SceneInput("detailScale", "Detail Scale", .number(1)),
+        SceneInput("scratches", "Scratches", .number(0)),
+        SceneInput("fingerprints", "Fingerprints", .number(0)),
+        SceneInput("edgeWear", "Edge Wear", .number(0)),
+        SceneInput("subsurface", "Subsurface Scattering", .number(0)),
+        SceneInput("scatterColor", "Scatter Color", .color(.white)),
+        SceneInput("thickness", "Optical Thickness", .number(1)),
+    ]
+
     /// What every object has. Distances are in the scene's units (a shape is one unit
     /// across), angles in degrees, y is up.
     public static let inputs: [SceneInput] = [
@@ -119,6 +159,10 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("color", "Color", .color(ColorValue(white: 0.8))),
         SceneInput("metalness", "Metalness", .number(0)),
         SceneInput("roughness", "Roughness", .number(0.45)),
+        SceneInput("clearcoat", "Clearcoat", .number(0)),
+        SceneInput("coatRoughness", "Coat Roughness", .number(0.12)),
+        SceneInput("sheen", "Sheen", .number(0)),
+        SceneInput("anisotropy", "Anisotropy", .number(0)),
         SceneInput("visible", "Visible", .bool(true)),
         SceneInput("pickable", "Pickable", .bool(true)),
         // Light of its own, added to what it reflects before the picture is toned: a lamp,
@@ -134,7 +178,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
         SceneInput("lightSpill", "Light Spill", .number(1)),
-    ] + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs
+    ] + finishInputs + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs
 
     public static let textureInputs: [SceneInput] = [
         // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
@@ -153,7 +197,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("alphaCutoff", "Alpha Cutoff", .number(0)),
     ]
 
-    /// Planes and surface scatter read the same linear height field across their extent.
+    /// Linear red-channel displacement. Surface scatter matches the plane's height field.
     public static let reliefInputs: [SceneInput] = [
         SceneInput("heightMap", "Height Map", .text("")),
         SceneInput("relief", "Relief", .number(1)),
@@ -166,6 +210,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("aimYaw", "Aim Yaw", .number(0)),
         SceneInput("aimPitch", "Aim Pitch", .number(-60)),
         SceneInput("haze", "Haze", .number(0)),
+        SceneInput("lightRadius", "Source Radius", .number(0)),
+        SceneInput("castsShadow", "Cast Shadows", .bool(false)),
     ]
 
     /// What only a model or an emitter of models has: the model a cable can bring, a Poly
@@ -173,6 +219,9 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// the Inspector (`SceneObject.model`).
     public static let modelInputs: [SceneInput] = [
         SceneInput("model", "Model", .text("")),
+        SceneInput("animationProgress", "Animation Progress", .number(0)),
+        SceneInput("animationSecond", "Second Pose", .number(0)),
+        SceneInput("animationBlend", "Pose Blend", .number(0)),
     ]
 
     /// What only an emitter has. Each copy is placed by a hash of its number in a box
@@ -226,8 +275,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// The most copies an emitter draws.
     public static let mostParticles = 20_000
 
-    public static let materialKeys: Set<String> = Set(textureInputs.map(\.id)).union([
-        "color", "metalness", "roughness", "opacity", "transmission", "ior", "softness",
+    public static let materialKeys: Set<String> = Set((textureInputs + finishInputs).map(\.id)).union([
+        "color", "metalness", "roughness", "clearcoat", "coatRoughness", "sheen", "anisotropy", "opacity", "transmission", "ior", "softness",
         "emission", "emissionColor", "lightSpill",
     ])
 
@@ -237,7 +286,11 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
 
     /// The inputs that mean something for an object of this shape: an emitter's own only
     /// for an emitter.
-    public static func inputs(for shape: Shape) -> [SceneInput] {
+    private static let shapeInputs = Dictionary(uniqueKeysWithValues: Shape.allCases.map { ($0, makeInputs(for: $0)) })
+
+    public static func inputs(for shape: Shape) -> [SceneInput] { shapeInputs[shape] ?? [] }
+
+    private static func makeInputs(for shape: Shape) -> [SceneInput] {
         if shape == .material { return inputs.filter { materialKeys.contains($0.id) } }
         if shape == .group {
             let keys: Set<String> = ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "visible"]
@@ -253,15 +306,15 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
             return inputs.filter { shared.contains($0.id) } + oceanInputs
         }
         let own: [SceneInput] = switch shape {
-        case .model: modelInputs
+        case .model: modelInputs + reliefInputs
         case .particles: particleInputs + modelInputs + reliefInputs
-        case .plane: reliefInputs
+        case .plane, .sphere: reliefInputs
         case .cloud: cloudInputs + particleInputs.filter { $0.id == "seed" }
         default: []
         }
         var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
-        if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
+        if shape == .cloud { others.formUnion((textureInputs + finishInputs).map(\.id)) }
         if shape == .cloud || shape == .particles { others.formUnion(["lightSpill", "pickable"]) }
         return inputs.filter { !others.contains($0.id) }
     }
@@ -280,6 +333,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     public func value(_ input: String) -> Value {
         if let stored = values[input] { return stored }
         if let leader = SceneObject.follows[input] { return value(leader) }
+        if input == "relief", shape == .sphere || shape == .model { return .number(0.05) }
+        if values["surfaceFinish"] != nil, let preset = finish.preset(input) { return .number(preset) }
         if shape == .ocean && input == "color" { return .color(ColorValue(red: 0.09, green: 0.37, blue: 0.45)) }
         return SceneObject.input(input)?.defaultValue ?? .number(0)
     }
@@ -321,6 +376,21 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
 /// them and the light they stand in. The scene is drawn under the views inside the view,
 /// over its fill. Like a shader's inputs, everything here is an input on the view's patch.
 public struct SceneUse: Codable, Hashable, Sendable {
+    /// Camera bookmarks live with the scene. They have no ports and never override a cable.
+    public struct Shot: Codable, Hashable, Sendable, Identifiable {
+        public var id: UUID
+        public var name: String
+        public var values: [String: Value]
+        public init(name: String, scene: SceneUse) {
+            id = UUID()
+            self.name = name
+            values = Dictionary(uniqueKeysWithValues: SceneUse.cameraKeys.map { ($0, scene.value($0)) })
+        }
+    }
+    public static let cameraKeys = Set(inputs.map(\.id).filter {
+        $0.hasPrefix("camera") || ["fieldOfView", "aperture", "focusDistance"].contains($0)
+    })
+    public var shots: [Shot]?
     public var objects: [SceneObject]
     /// Stored values of the scene's own inputs (`SceneUse.inputs`), by id.
     public var values: [String: Value]
@@ -330,11 +400,12 @@ public struct SceneUse: Codable, Hashable, Sendable {
         self.values = values
     }
 
-    public static let environments = ["Studio", "Daylight", "Sunset", "Night"]
+    public static let environments = ["Studio", "Daylight", "Sunset", "Night", "Softbox", "Alpenglow"]
 
     /// The camera turns round its target: yaw round the vertical, pitch above
     /// the horizon, at a distance. The light is a direction, given the same way.
     public static let inputs: [SceneInput] = [
+        SceneInput("cameraOrthographic", "Orthographic", .bool(false)),
         SceneInput("cameraYaw", "Camera Yaw", .number(0)),
         SceneInput("cameraPitch", "Camera Pitch", .number(12)),
         SceneInput("cameraDistance", "Camera Distance", .number(3)),
@@ -362,11 +433,31 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("fogDensity", "Fog Density", .number(0)),
         SceneInput("fogStart", "Fog Start", .number(0)),
         SceneInput("fogColor", "Fog Color", .color(ColorValue(white: 0.7))),
+        // The graph supplies elapsed seconds so a stopped clock freezes the entire volume.
+        SceneInput("weatherTime", "Weather Time", .number(0)),
+        SceneInput("rain", "Rain", .number(0)),
+        SceneInput("snow", "Snow", .number(0)),
+        SceneInput("windX", "Wind X", .number(0)),
+        SceneInput("windZ", "Wind Z", .number(0)),
+        SceneInput("wetness", "Wetness", .number(0)),
+        SceneInput("snowCover", "Snow Cover", .number(0)),
+        SceneInput("mistHeight", "Mist Height", .number(0)),
+        SceneInput("mistDensity", "Mist Density", .number(0)),
+        SceneInput("temporal", "Temporal Preview", .text("Off"), options: ["Off", "MetalFX AA", "MetalFX Upscale", "MetalFX Performance"]),
         SceneInput("exposure", "Exposure", .number(1)),
         SceneInput("rayTracing", "Ray Tracing", .bool(true)),
-        SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive", "Reflections"]),
+        SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive", "Reflections", "Automatic"]),
         // How much of what is brighter than white spills round it as a glow.
         SceneInput("bloom", "Bloom", .number(0)),
+        SceneInput("bloomThreshold", "Bloom Threshold", .number(1)),
+        SceneInput("saturation", "Saturation", .number(1)),
+        SceneInput("contrast", "Contrast", .number(1)),
+        SceneInput("vignette", "Vignette", .number(0)),
+        SceneInput("toneMap", "Tone Mapping", .text("ACES"), options: ["ACES", "Reinhard", "Linear"]),
+        SceneInput("edgeSmoothing", "Edge Smoothing", .number(0)),
+        SceneInput("bounceLight", "Bounce Light", .number(0)),
+        SceneInput("refineStill", "Refine Still", .bool(false)),
+        SceneInput("contactShade", "Contact Shade", .number(0)),
     ]
 
     private static let inputsByID = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0) })
@@ -494,12 +585,20 @@ public struct SceneUse: Codable, Hashable, Sendable {
     public static let presetPorts = [portID("cameraYaw"), portID("cameraPitch")]
 
     /// What the view's patch needs to know of the scene to have its ports: the objects.
-    public var entries: [SceneEntry] { objects.map { SceneEntry(id: $0.id, name: $0.name) } }
+    public var entries: [SceneEntry] { objects.map { SceneEntry(id: $0.id, name: $0.name, shape: $0.shape) } }
 
     /// Keeps what is stored as a file would read it back: a number that is not finite is
     /// dropped, an object's id holds only letters and digits and is its own.
     public mutating func settleStoredValues() {
         for (key, value) in values where !value.isFinite { values[key] = nil }
+        if var saved = shots {
+            var ids: Set<UUID> = []
+            saved.removeAll { !ids.insert($0.id).inserted }
+            for i in saved.indices {
+                saved[i].values = saved[i].values.filter { Self.cameraKeys.contains($0.key) && $0.value.isFinite }
+            }
+            shots = saved.isEmpty ? nil : saved
+        }
         var seen: Set<String> = []
         for index in objects.indices {
             for (key, value) in objects[index].values where !value.isFinite { objects[index].values[key] = nil }
@@ -541,10 +640,11 @@ public struct SceneUse: Codable, Hashable, Sendable {
         )
     }
 
-    private enum CodingKeys: String, CodingKey { case objects, values }
+    private enum CodingKeys: String, CodingKey { case objects, values, shots }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        shots = try container.decodeIfPresent([Shot].self, forKey: .shots)
         objects = try container.decodeIfPresent([SceneObject].self, forKey: .objects) ?? []
         values = try container.decodeIfPresent([String: Value].self, forKey: .values) ?? [:]
     }
@@ -556,8 +656,22 @@ public struct SceneEntry: Codable, Hashable, Sendable {
     public var id: String
     public var name: String
 
-    public init(id: String, name: String) {
+    /// Older nodes carry only a name until normalization refreshes the mirror.
+    public var shape: SceneObject.Shape?
+
+    public init(id: String, name: String, shape: SceneObject.Shape? = nil) {
+        self.shape = shape
         self.id = id
         self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, shape }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        // A newer shape is unknown here too. Normalization copies the object's fallback.
+        shape = try? container.decode(SceneObject.Shape.self, forKey: .shape)
     }
 }

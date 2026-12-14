@@ -1,0 +1,5395 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "777AEDEB-A37C-5446-B4FD-B501744D0E5F",
+        "origin" : {
+          "x" : -24,
+          "y" : 1728
+        },
+        "size" : {
+          "height" : 648,
+          "width" : 504
+        },
+        "text" : "Select a quality or tap the room to compare it with rays off."
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "03506120-EC9B-54F4-984F-538968D7190F",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "room"
+        }
+      },
+      {
+        "from" : {
+          "node" : "481BC983-F6BE-5300-A28A-D2BE909BFB7F",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "off"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BBB21E62-C14D-529A-8CE7-E0D540BB2DB4",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "reflections"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2A9BC3A3-C4DF-55C3-99FB-B1ACB5B6D166",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "interactive"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E180ACDC-A198-569C-8C53-6C1A45735BC3",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "full"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "rays"
+        },
+        "to" : {
+          "node" : "0074ACF6-E099-5061-A3E9-7EBAD1A8E0CB",
+          "port" : "scene.rayTracing"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "quality"
+        },
+        "to" : {
+          "node" : "0074ACF6-E099-5061-A3E9-7EBAD1A8E0CB",
+          "port" : "scene.rayQuality"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+          "port" : "highlight"
+        },
+        "to" : {
+          "node" : "D7685B8D-4308-5129-8C73-28650B38F7B8",
+          "port" : "x"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "391A9149-3D63-5185-BF34-F0C75477EE59",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BA3050E7-6033-5F8E-B74B-4A49CE518D19",
+        "position" : {
+          "x" : -24,
+          "y" : -384
+        }
+      },
+      {
+        "id" : "0074ACF6-E099-5061-A3E9-7EBAD1A8E0CB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A2FB1545-1B1E-5408-B606-26C2E2B92836",
+        "position" : {
+          "x" : 552,
+          "y" : -384
+        },
+        "scene" : [
+          {
+            "id" : "Obsidian",
+            "name" : "Obsidian",
+            "shape" : "box"
+          },
+          {
+            "id" : "669479d6",
+            "name" : "Joint X -3",
+            "shape" : "box"
+          },
+          {
+            "id" : "1d9d0c0d",
+            "name" : "Joint X -2",
+            "shape" : "box"
+          },
+          {
+            "id" : "59ae34b1",
+            "name" : "Joint X -1",
+            "shape" : "box"
+          },
+          {
+            "id" : "19fd6829",
+            "name" : "Joint X 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "3503f55e",
+            "name" : "Joint X 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "f148961a",
+            "name" : "Joint X 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "1af52872",
+            "name" : "Joint X 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "7e836831",
+            "name" : "Joint Z -2",
+            "shape" : "box"
+          },
+          {
+            "id" : "4b7bd2ae",
+            "name" : "Joint Z -1",
+            "shape" : "box"
+          },
+          {
+            "id" : "c1a7bc91",
+            "name" : "Joint Z 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "f8ddec96",
+            "name" : "Joint Z 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "c0729586",
+            "name" : "Joint Z 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "5042fff7",
+            "name" : "Joint Z 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "f1a7e41c",
+            "name" : "Joint Z 4",
+            "shape" : "box"
+          },
+          {
+            "id" : "5f72ade7",
+            "name" : "Rear wall",
+            "shape" : "box"
+          },
+          {
+            "id" : "Ceiling",
+            "name" : "Ceiling",
+            "shape" : "box"
+          },
+          {
+            "id" : "52272c05",
+            "name" : "West wall",
+            "shape" : "box"
+          },
+          {
+            "id" : "f68acf8a",
+            "name" : "West fin 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "32061c78",
+            "name" : "West fin 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "d33aac63",
+            "name" : "West fin 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "0304ee57",
+            "name" : "West fin 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "83b401ba",
+            "name" : "West fin 4",
+            "shape" : "box"
+          },
+          {
+            "id" : "64b65ab1",
+            "name" : "West fin 5",
+            "shape" : "box"
+          },
+          {
+            "id" : "8e6b229d",
+            "name" : "West fin 6",
+            "shape" : "box"
+          },
+          {
+            "id" : "be8679d7",
+            "name" : "West fin 7",
+            "shape" : "box"
+          },
+          {
+            "id" : "9e8a289e",
+            "name" : "West fin 8",
+            "shape" : "box"
+          },
+          {
+            "id" : "80727ac5",
+            "name" : "West fin 9",
+            "shape" : "box"
+          },
+          {
+            "id" : "422bf6c7",
+            "name" : "West column 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "0771ba62",
+            "name" : "West strip 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "e1d6f026",
+            "name" : "West column 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "0d9c9848",
+            "name" : "West strip 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "c8bbca60",
+            "name" : "West column 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "bc245eb2",
+            "name" : "West strip 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "26d94f75",
+            "name" : "West column 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "f0dd7ed0",
+            "name" : "West strip 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "df41aab2",
+            "name" : "West panel",
+            "shape" : "box"
+          },
+          {
+            "id" : "684ece22",
+            "name" : "West sill",
+            "shape" : "box"
+          },
+          {
+            "id" : "eae5a3c9",
+            "name" : "West wash",
+            "shape" : "light"
+          },
+          {
+            "id" : "2027f4df",
+            "name" : "East wall",
+            "shape" : "box"
+          },
+          {
+            "id" : "35114ed5",
+            "name" : "East fin 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "de12574f",
+            "name" : "East fin 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "41eb4428",
+            "name" : "East fin 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "b0b32166",
+            "name" : "East fin 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "bfbd2ac4",
+            "name" : "East fin 4",
+            "shape" : "box"
+          },
+          {
+            "id" : "245de9f5",
+            "name" : "East fin 5",
+            "shape" : "box"
+          },
+          {
+            "id" : "6f27c6a6",
+            "name" : "East fin 6",
+            "shape" : "box"
+          },
+          {
+            "id" : "758b18d7",
+            "name" : "East fin 7",
+            "shape" : "box"
+          },
+          {
+            "id" : "11a11fbd",
+            "name" : "East fin 8",
+            "shape" : "box"
+          },
+          {
+            "id" : "65666671",
+            "name" : "East fin 9",
+            "shape" : "box"
+          },
+          {
+            "id" : "a6228804",
+            "name" : "East column 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "eaa73f0e",
+            "name" : "East strip 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "3220f27f",
+            "name" : "East column 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "792958c2",
+            "name" : "East strip 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "34cf655c",
+            "name" : "East column 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "b12a73e1",
+            "name" : "East strip 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "9c9cf413",
+            "name" : "East column 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "4b237ec2",
+            "name" : "East strip 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "2392e4be",
+            "name" : "East panel",
+            "shape" : "box"
+          },
+          {
+            "id" : "b7a617ec",
+            "name" : "East sill",
+            "shape" : "box"
+          },
+          {
+            "id" : "cbba1256",
+            "name" : "East wash",
+            "shape" : "light"
+          },
+          {
+            "id" : "Aureole",
+            "name" : "Aureole",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Inlay",
+            "name" : "Inlay",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Eclipse",
+            "name" : "Eclipse",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "d4537040",
+            "name" : "Halo 0",
+            "shape" : "light"
+          },
+          {
+            "id" : "731f0a9a",
+            "name" : "Halo 1",
+            "shape" : "light"
+          },
+          {
+            "id" : "1d5e564d",
+            "name" : "Halo 2",
+            "shape" : "light"
+          },
+          {
+            "id" : "Dais",
+            "name" : "Dais",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "a931fba9",
+            "name" : "Brass reveal",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Travertine",
+            "name" : "Travertine",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Cap",
+            "name" : "Cap",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Vermilion",
+            "name" : "Vermilion",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Chrome",
+            "name" : "Chrome",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Crystal",
+            "name" : "Crystal",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "fb05992a",
+            "name" : "Calibration 0",
+            "shape" : "box"
+          },
+          {
+            "id" : "ad2dfe31",
+            "name" : "Calibration 1",
+            "shape" : "box"
+          },
+          {
+            "id" : "ea3cc0d2",
+            "name" : "Calibration 2",
+            "shape" : "box"
+          },
+          {
+            "id" : "54acdbcd",
+            "name" : "Calibration 3",
+            "shape" : "box"
+          },
+          {
+            "id" : "8d3ee46c",
+            "name" : "Calibration 4",
+            "shape" : "box"
+          },
+          {
+            "id" : "323cc3a4",
+            "name" : "Cool key",
+            "shape" : "light"
+          },
+          {
+            "id" : "b751eae9",
+            "name" : "Amber rim",
+            "shape" : "light"
+          },
+          {
+            "id" : "aadcb854",
+            "name" : "Front bounce",
+            "shape" : "light"
+          }
+        ]
+      },
+      {
+        "id" : "1F723147-2E38-51E7-90DC-12DCE8B6BCCF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CD7DB418-FEC4-57AB-9766-5B4B43DB3D51",
+        "position" : {
+          "x" : -24,
+          "y" : -288
+        }
+      },
+      {
+        "id" : "A127470B-2E64-5E83-8DA8-8BCA96F9DBCF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3DCC551B-C35C-5BEF-8186-D5F84C6F8228",
+        "position" : {
+          "x" : -24,
+          "y" : -144
+        }
+      },
+      {
+        "id" : "CF78006F-6DEA-5499-9BFB-828C94CE2E81",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2927F8ED-5570-5926-BCF8-E74556BE1B30",
+        "position" : {
+          "x" : -24,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "9E395D45-1FAC-5982-824E-9969E22D4505",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "701D7003-9369-54D3-B09E-5EA5C60D2E6E",
+        "position" : {
+          "x" : -24,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "D7685B8D-4308-5129-8C73-28650B38F7B8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BB202157-7863-5356-8F06-05719EC8A1F8",
+        "position" : {
+          "x" : 552,
+          "y" : -120
+        }
+      },
+      {
+        "id" : "C2818C09-64BF-5B99-9B8D-E3E7319054EF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "701C76EB-CD7A-5406-83D7-3C5E617907AC",
+        "position" : {
+          "x" : -24,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "C74649EE-FD43-54B2-A597-2527AAD3D6B9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0ACCB9B3-C721-5AB0-9E5D-FF4ED0B755C9",
+        "position" : {
+          "x" : -24,
+          "y" : 576
+        }
+      },
+      {
+        "id" : "231F0F39-8AE8-5875-A19A-757213F3A3F0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "EDDA3C7B-F24F-5754-B1B4-0F57C9AEFC01",
+        "position" : {
+          "x" : -24,
+          "y" : 720
+        }
+      },
+      {
+        "id" : "E937AE91-8DC6-58DC-9B65-45B1C0B225B0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "36A9ABA1-05EA-556A-8FA8-8E423703606B",
+        "position" : {
+          "x" : -24,
+          "y" : 912
+        }
+      },
+      {
+        "id" : "32DD652B-FB25-52B5-99A1-E165C1D5BDF1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "83C8EBD3-C8F6-5D77-BFFF-130C2C409213",
+        "position" : {
+          "x" : -24,
+          "y" : 1056
+        }
+      },
+      {
+        "id" : "AB0016D1-2F3D-5303-820D-E72ED487EE1A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6EBB3D5F-B770-5F8F-9166-C86281462512",
+        "position" : {
+          "x" : -24,
+          "y" : 1248
+        }
+      },
+      {
+        "id" : "0EB8BD24-3BFB-5A70-A993-77A8B1925027",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E160CB2B-3CC7-57C3-A163-013714401079",
+        "position" : {
+          "x" : -24,
+          "y" : 1392
+        }
+      },
+      {
+        "id" : "B0BD2F57-0F3A-5016-8254-93906E0B2BF2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CF7C4CF1-C4D3-5F0B-9EBC-8318D5C9893C",
+        "position" : {
+          "x" : -24,
+          "y" : 1584
+        }
+      },
+      {
+        "id" : "03506120-EC9B-54F4-984F-538968D7190F",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "A2FB1545-1B1E-5408-B606-26C2E2B92836",
+        "position" : {
+          "x" : 0,
+          "y" : 1776
+        }
+      },
+      {
+        "id" : "481BC983-F6BE-5300-A28A-D2BE909BFB7F",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "701C76EB-CD7A-5406-83D7-3C5E617907AC",
+        "position" : {
+          "x" : 0,
+          "y" : 1896
+        }
+      },
+      {
+        "id" : "BBB21E62-C14D-529A-8CE7-E0D540BB2DB4",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "EDDA3C7B-F24F-5754-B1B4-0F57C9AEFC01",
+        "position" : {
+          "x" : 0,
+          "y" : 2016
+        }
+      },
+      {
+        "id" : "2A9BC3A3-C4DF-55C3-99FB-B1ACB5B6D166",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "83C8EBD3-C8F6-5D77-BFFF-130C2C409213",
+        "position" : {
+          "x" : 0,
+          "y" : 2136
+        }
+      },
+      {
+        "id" : "E180ACDC-A198-569C-8C53-6C1A45735BC3",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "E160CB2B-3CC7-57C3-A163-013714401079",
+        "position" : {
+          "x" : 0,
+          "y" : 2256
+        }
+      },
+      {
+        "id" : "0E9720C2-2F1A-55B7-AE0A-EBA27C5BC9AB",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Trace mode",
+        "position" : {
+          "x" : 264,
+          "y" : 1776
+        },
+        "script" : "inputs = { room:pulse(), off:pulse(), reflections:pulse(), interactive:pulse(), full:pulse() }\noutputs = { rays:true, quality:\"Full\", highlight:0 }\nvar active = 3, previous = 3\nfunction evaluate(i,o) {\n    var modes = [\"Off\",\"Reflections\",\"Interactive\",\"Full\"]\n    if (i.room) active = active ? 0 : previous\n    modes.forEach(function(mode,index) { if(i[mode.toLowerCase()]) active=index })\n    if (active) previous=active\n    o.rays = active !== 0\n    o.quality = modes[previous]\n    o.highlight = 491 + 110.5 * active\n}"
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "A2FB1545-1B1E-5408-B606-26C2E2B92836",
+        "kind" : "view",
+        "name" : "Room",
+        "properties" : {
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 76
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 640,
+              "width" : 960
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "Obsidian",
+              "name" : "Obsidian",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2,
+                    "red" : 0.18823529411764706
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.57
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.16
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.06
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "669479d6",
+              "name" : "Joint X -3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.35
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "1d9d0c0d",
+              "name" : "Joint X -2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.9
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "59ae34b1",
+              "name" : "Joint X -1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.45
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "19fd6829",
+              "name" : "Joint X 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "3503f55e",
+              "name" : "Joint X 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.45
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "f148961a",
+              "name" : "Joint X 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.9
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "1af52872",
+              "name" : "Joint X 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 11
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.35
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1
+                }
+              }
+            },
+            {
+              "id" : "7e836831",
+              "name" : "Joint Z -2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.9
+                }
+              }
+            },
+            {
+              "id" : "4b7bd2ae",
+              "name" : "Joint Z -1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.45
+                }
+              }
+            },
+            {
+              "id" : "c1a7bc91",
+              "name" : "Joint Z 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "f8ddec96",
+              "name" : "Joint Z 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.45
+                }
+              }
+            },
+            {
+              "id" : "c0729586",
+              "name" : "Joint Z 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 2.9
+                }
+              }
+            },
+            {
+              "id" : "5042fff7",
+              "name" : "Joint Z 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 4.35
+                }
+              }
+            },
+            {
+              "id" : "f1a7e41c",
+              "name" : "Joint Z 4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.043137254901960784,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.03529411764705882
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.002
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.001
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 5.8
+                }
+              }
+            },
+            {
+              "id" : "5f72ade7",
+              "name" : "Rear wall",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.16470588235294117,
+                    "green" : 0.13333333333333333,
+                    "red" : 0.1450980392156863
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.72
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 6
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.25
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.54
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.71
+                }
+              }
+            },
+            {
+              "id" : "Ceiling",
+              "name" : "Ceiling",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1607843137254902,
+                    "green" : 0.13333333333333333,
+                    "red" : 0.12941176470588237
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.72
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.15
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 9
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 5.72
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "52272c05",
+              "name" : "West wall",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2235294117647059,
+                    "green" : 0.1803921568627451,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.72
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 8
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.62
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.86
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.1
+                }
+              }
+            },
+            {
+              "id" : "f68acf8a",
+              "name" : "West fin 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.85
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "32061c78",
+              "name" : "West fin 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "d33aac63",
+              "name" : "West fin 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.19
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "0304ee57",
+              "name" : "West fin 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.3600000000000003
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "83b401ba",
+              "name" : "West fin 4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.5300000000000002
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "64b65ab1",
+              "name" : "West fin 5",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.7
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "8e6b229d",
+              "name" : "West fin 6",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.87
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "be8679d7",
+              "name" : "West fin 7",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.04
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "9e8a289e",
+              "name" : "West fin 8",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.21
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "80727ac5",
+              "name" : "West fin 9",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.38
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "422bf6c7",
+              "name" : "West column 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.95
+                }
+              }
+            },
+            {
+              "id" : "0771ba62",
+              "name" : "West strip 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.793
+                }
+              }
+            },
+            {
+              "id" : "e1d6f026",
+              "name" : "West column 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.3800000000000001
+                }
+              }
+            },
+            {
+              "id" : "0d9c9848",
+              "name" : "West strip 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.223
+                }
+              }
+            },
+            {
+              "id" : "c8bbca60",
+              "name" : "West column 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.18999999999999995
+                }
+              }
+            },
+            {
+              "id" : "bc245eb2",
+              "name" : "West strip 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.347
+                }
+              }
+            },
+            {
+              "id" : "26d94f75",
+              "name" : "West column 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.7599999999999998
+                }
+              }
+            },
+            {
+              "id" : "f0dd7ed0",
+              "name" : "West strip 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.9169999999999998
+                }
+              }
+            },
+            {
+              "id" : "df41aab2",
+              "name" : "West panel",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.64
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.035
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.68
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.82
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.41
+                }
+              }
+            },
+            {
+              "id" : "684ece22",
+              "name" : "West sill",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2.1
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.034
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 7.2
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -4.33
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.075
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "eae5a3c9",
+              "name" : "West wash",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9176470588235294,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 7
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.54
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.29
+                }
+              }
+            },
+            {
+              "id" : "2027f4df",
+              "name" : "East wall",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2235294117647059,
+                    "green" : 0.1803921568627451,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.72
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 8
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.62
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.86
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.1
+                }
+              }
+            },
+            {
+              "id" : "35114ed5",
+              "name" : "East fin 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "de12574f",
+              "name" : "East fin 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "41eb4428",
+              "name" : "East fin 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.19
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "b0b32166",
+              "name" : "East fin 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.3600000000000003
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "bfbd2ac4",
+              "name" : "East fin 4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.5300000000000002
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "245de9f5",
+              "name" : "East fin 5",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.7
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "6f27c6a6",
+              "name" : "East fin 6",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.87
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "758b18d7",
+              "name" : "East fin 7",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.04
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "11a11fbd",
+              "name" : "East fin 8",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.21
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "65666671",
+              "name" : "East fin 9",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.19607843137254902,
+                    "green" : 0.21176470588235294,
+                    "red" : 0.2784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.097
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.66
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.38
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.83
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.46
+                }
+              }
+            },
+            {
+              "id" : "a6228804",
+              "name" : "East column 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.95
+                }
+              }
+            },
+            {
+              "id" : "eaa73f0e",
+              "name" : "East strip 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.793
+                }
+              }
+            },
+            {
+              "id" : "3220f27f",
+              "name" : "East column 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.3800000000000001
+                }
+              }
+            },
+            {
+              "id" : "792958c2",
+              "name" : "East strip 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.223
+                }
+              }
+            },
+            {
+              "id" : "34cf655c",
+              "name" : "East column 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.18999999999999995
+                }
+              }
+            },
+            {
+              "id" : "b12a73e1",
+              "name" : "East strip 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.347
+                }
+              }
+            },
+            {
+              "id" : "9c9cf413",
+              "name" : "East column 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.09411764705882353
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.21
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.7
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.415
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.7599999999999998
+                }
+              }
+            },
+            {
+              "id" : "4b237ec2",
+              "name" : "East strip 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.8
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.065
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.38
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.036
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.318
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.9169999999999998
+                }
+              }
+            },
+            {
+              "id" : "2392e4be",
+              "name" : "East panel",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 4.2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 5.64
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.035
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.68
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.82
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.41
+                }
+              }
+            },
+            {
+              "id" : "b7a617ec",
+              "name" : "East sill",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 2.1
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.034
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 7.2
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 4.33
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.075
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "cbba1256",
+              "name" : "East wash",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3764705882352941,
+                    "green" : 0.6784313725490196,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 7
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.54
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.29
+                }
+              }
+            },
+            {
+              "id" : "Aureole",
+              "name" : "Aureole",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.6039215686274509,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 5.2
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.62
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 3.92
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.063
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 3.92
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.05
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.3
+                }
+              }
+            },
+            {
+              "id" : "Inlay",
+              "name" : "Inlay",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2196078431372549,
+                    "green" : 0.49411764705882355,
+                    "red" : 0.807843137254902
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.5
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.62
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 3.81
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.063
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 3.81
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.05
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.245
+                }
+              }
+            },
+            {
+              "id" : "Eclipse",
+              "name" : "Eclipse",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.11372549019607843,
+                    "green" : 0.10588235294117647,
+                    "red" : 0.13725490196078433
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.62
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 3.748
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.063
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 3.748
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.35
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.05
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.18
+                }
+              }
+            },
+            {
+              "id" : "d4537040",
+              "name" : "Halo 0",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.14901960784313725,
+                    "green" : 0.4745098039215686,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 4
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 2.65
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.69
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.18
+                }
+              }
+            },
+            {
+              "id" : "731f0a9a",
+              "name" : "Halo 1",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.14901960784313725,
+                    "green" : 0.4745098039215686,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 4
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 2.65
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.72
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.18
+                }
+              }
+            },
+            {
+              "id" : "1d5e564d",
+              "name" : "Halo 2",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.14901960784313725,
+                    "green" : 0.4745098039215686,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 4
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 2.65
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.69
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -3.18
+                }
+              }
+            },
+            {
+              "id" : "Dais",
+              "name" : "Dais",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.10196078431372549,
+                    "green" : 0.09803921568627451,
+                    "red" : 0.10588235294117647
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.96
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.96
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.09
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "a931fba9",
+              "name" : "Brass reveal",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.5019607843137255,
+                    "red" : 0.8117647058823529
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.23
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.848
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.047
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.848
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.203
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Travertine",
+              "name" : "Travertine",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.44313725490196076,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.592156862745098
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.15
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.91
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.328
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.91
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.389
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Cap",
+              "name" : "Cap",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.41568627450980394,
+                    "green" : 0.6666666666666666,
+                    "red" : 0.8431372549019608
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.82
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.25
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.932
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.932
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.568
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Vermilion",
+              "name" : "Vermilion",
+              "shape" : "roundedBox",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.75
+                },
+                "coatRoughness" : {
+                  "type" : "number",
+                  "value" : 0.13
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09411764705882353,
+                    "green" : 0.2196078431372549,
+                    "red" : 0.9176470588235294
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.26
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 27
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : -32
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 19
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.27
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.384
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.97
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Chrome",
+              "name" : "Chrome",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9647058823529412,
+                    "red" : 0.9490196078431372
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.055
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.82
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.91
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.62
+                }
+              }
+            },
+            {
+              "id" : "Crystal",
+              "name" : "Crystal",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9568627450980393,
+                    "red" : 0.7764705882352941
+                  }
+                },
+                "ior" : {
+                  "type" : "number",
+                  "value" : 1.47
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.035
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.82
+                },
+                "transmission" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.02
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.91
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.62
+                }
+              }
+            },
+            {
+              "id" : "fb05992a",
+              "name" : "Calibration 0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.5098039215686274,
+                    "red" : 0.9098039215686274
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1.05
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.61
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.76
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.805
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.19
+                }
+              }
+            },
+            {
+              "id" : "ad2dfe31",
+              "name" : "Calibration 1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5882352941176471,
+                    "green" : 0.8313725490196079,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1.05
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.61
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.068
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.805
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.19
+                }
+              }
+            },
+            {
+              "id" : "ea3cc0d2",
+              "name" : "Calibration 2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.5098039215686274,
+                    "red" : 0.9098039215686274
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1.05
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.61
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.376
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.805
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.19
+                }
+              }
+            },
+            {
+              "id" : "54acdbcd",
+              "name" : "Calibration 3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5882352941176471,
+                    "green" : 0.8313725490196079,
+                    "red" : 1
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1.05
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.61
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.684
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.805
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.19
+                }
+              }
+            },
+            {
+              "id" : "8d3ee46c",
+              "name" : "Calibration 4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.5098039215686274,
+                    "red" : 0.9098039215686274
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1.05
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.61
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.992
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.805
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.19
+                }
+              }
+            },
+            {
+              "id" : "323cc3a4",
+              "name" : "Cool key",
+              "shape" : "light",
+              "values" : {
+                "castsShadow" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.8,
+                    "red" : 0.5725490196078431
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 29
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 0.54
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 8
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.25
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.78
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 2.15
+                }
+              }
+            },
+            {
+              "id" : "b751eae9",
+              "name" : "Amber rim",
+              "shape" : "light",
+              "values" : {
+                "castsShadow" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.592156862745098,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 32
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 0.38
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 7
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.85
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.8
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -1.75
+                }
+              }
+            },
+            {
+              "id" : "aadcb854",
+              "name" : "Front bounce",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1,
+                    "green" : 0.9019607843137255,
+                    "red" : 0.8862745098039215
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 1.5
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 7
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.38
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 3.23
+                }
+              }
+            }
+          ],
+          "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "bloom" : {
+              "type" : "number",
+              "value" : 0.16
+            },
+            "bloomThreshold" : {
+              "type" : "number",
+              "value" : 1.25
+            },
+            "bounceLight" : {
+              "type" : "number",
+              "value" : 0.12
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 10.1
+            },
+            "cameraPitch" : {
+              "type" : "number",
+              "value" : 9
+            },
+            "cameraTargetY" : {
+              "type" : "number",
+              "value" : 1.56
+            },
+            "contactShade" : {
+              "type" : "number",
+              "value" : 0
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.025
+            },
+            "edgeSmoothing" : {
+              "type" : "number",
+              "value" : 0.5
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Softbox"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.24
+            },
+            "exposure" : {
+              "type" : "number",
+              "value" : 1.06
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 34
+            },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.8196078431372549,
+                "green" : 0.9215686274509803,
+                "red" : 1
+              }
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 2.85
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 50
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.17
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -37
+            },
+            "rayQuality" : {
+              "type" : "text",
+              "value" : "Full"
+            },
+            "rayTracing" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "refineStill" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 0
+            },
+            "temporal" : {
+              "type" : "text",
+              "value" : "MetalFX Performance"
+            },
+            "vignette" : {
+              "type" : "number",
+              "value" : 0.24
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "CD7DB418-FEC4-57AB-9766-5B4B43DB3D51",
+        "kind" : "text",
+        "name" : "Title",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 27
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 650
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 28,
+              "y" : 20
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 165
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Ray Room"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9333333333333333,
+              "green" : 0.9725490196078431,
+              "red" : 1
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "3DCC551B-C35C-5BEF-8186-D5F84C6F8228",
+        "kind" : "view",
+        "name" : "Divider",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.26666666666666666,
+              "green" : 0.2549019607843137,
+              "red" : 0.2549019607843137
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 181,
+              "y" : 26
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 1
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "2927F8ED-5570-5926-BCF8-E74556BE1B30",
+        "kind" : "text",
+        "name" : "Hint",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 15
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 455
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 204,
+              "y" : 29
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 275
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Tap the room to toggle rays"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.7411764705882353,
+              "green" : 0.7137254901960784,
+              "red" : 0.7058823529411765
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "701D7003-9369-54D3-B09E-5EA5C60D2E6E",
+        "kind" : "view",
+        "name" : "Track",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 22
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1568627450980392,
+              "green" : 0.1411764705882353,
+              "red" : 0.13725490196078433
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 488,
+              "y" : 16
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 448
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "BB202157-7863-5356-8F06-05719EC8A1F8",
+        "kind" : "view",
+        "name" : "Selected mode",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 19
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.13333333333333333,
+              "green" : 0.2823529411764706,
+              "red" : 0.7176470588235294
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 491,
+              "y" : 19
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 110.5
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "701C76EB-CD7A-5406-83D7-3C5E617907AC",
+        "kind" : "view",
+        "name" : "Off button",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 491,
+              "y" : 19
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 110.5
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "0ACCB9B3-C721-5AB0-9E5D-FF4ED0B755C9",
+        "kind" : "text",
+        "name" : "Off",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 590
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 491,
+              "y" : 29
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 110.5
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Off"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "EDDA3C7B-F24F-5754-B1B4-0F57C9AEFC01",
+        "kind" : "view",
+        "name" : "Reflections button",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 601.5,
+              "y" : 19
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 110.5
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "36A9ABA1-05EA-556A-8FA8-8E423703606B",
+        "kind" : "text",
+        "name" : "Reflections",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 590
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 601.5,
+              "y" : 29
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 110.5
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Reflections"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "83C8EBD3-C8F6-5D77-BFFF-130C2C409213",
+        "kind" : "view",
+        "name" : "Interactive button",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 712,
+              "y" : 19
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 110.5
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "6EBB3D5F-B770-5F8F-9166-C86281462512",
+        "kind" : "text",
+        "name" : "Interactive",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 590
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 712,
+              "y" : 29
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 110.5
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Interactive"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "E160CB2B-3CC7-57C3-A163-013714401079",
+        "kind" : "view",
+        "name" : "Full button",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 822.5,
+              "y" : 19
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 38,
+              "width" : 110.5
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "CF7C4CF1-C4D3-5F0B-9EBC-8318D5C9893C",
+        "kind" : "text",
+        "name" : "Full",
+        "properties" : {
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fontSize" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 590
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 822.5,
+              "y" : 29
+            }
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 110.5
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Full"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        }
+      }
+    ],
+    "id" : "BA3050E7-6033-5F8E-B74B-4A49CE518D19",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.0784313725490196,
+          "green" : 0.06666666666666667,
+          "red" : 0.06274509803921569
+        }
+      },
+      "position" : {
+        "type" : "point",
+        "value" : {
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 716,
+          "width" : 960
+        }
+      }
+    }
+  },
+  "version" : 5
+}

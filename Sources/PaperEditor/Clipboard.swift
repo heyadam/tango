@@ -67,6 +67,12 @@ public struct DocumentFragment: Codable, Sendable {
             }
             copy.shader = shader
         }
+        renameSceneFiles(in: &copy, renamed)
+        copy.children = copy.children.map { renaming($0, renamed) }
+        return copy
+    }
+
+    static func renameSceneFiles(in copy: inout Layer, _ renamed: [String: String]) {
         if var scene = copy.scene {
             if let sky = scene.environmentFile, let new = renamed[sky] { scene.values["environment"] = .text(new) }
             for index in scene.objects.indices {
@@ -79,8 +85,6 @@ public struct DocumentFragment: Codable, Sendable {
             }
             copy.scene = scene
         }
-        copy.children = copy.children.map { renaming($0, renamed) }
-        return copy
     }
 }
 

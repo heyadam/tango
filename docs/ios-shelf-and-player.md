@@ -255,7 +255,7 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
 
 ### Running a prototype on the phone
 
-Choose **Show GPU Timing** in the player menu (hold three fingers, or shake the simulator). The overlay ignores touches and shows this device’s [sampled Metal pass times](rendering.md#gpu-timing). Choose **Hide GPU Timing** to stop sampling.
+Hold three fingers or shake the simulator to open the player menu. **Show GPU Timing** displays the [compact readout](rendering.md#gpu-timing) without intercepting touches. **3D Debug Views…** selects a [diagnostic display](renderer-debugger.md) with a legend. **Normal Rendering** exits that display. Hide timing and return to normal to stop sampling. The simulator uses single-sample raster rendering because it cannot resolve multisampled depth. Physical devices use four samples. Traced local shadows and [MetalFX temporal previews](rendering.md#weather-and-temporal-previews) require a supported device.
 
 - **The phone runs the real thing**, not a stream of pictures: `PrototypeHost` (PaperHost) with a `Runtime` and a `LayerRenderer`, in `PlayerView`, the player's one UIKit view.
   - The Mac's Viewer and `ViewerSnapshot` run on the same host, so what the phone and the Mac do with a prototype is one piece of code. The Mac adds its own through the host's hooks (`handlesAI`, `forwardsRequest`, `assetSource`, `usesWebAsset`), which the player leaves nil.

@@ -238,7 +238,7 @@ public struct AssistantMessage {
                 let shortID = AssistantToolbox.short(doc.screen.id)
                 return "[Blank \(device) (\(Value.format(size.width)) × \(Value.format(size.height))) screen (id: \(shortID)). No views or patches yet — call edit_document directly without calling get_document.]"
             }
-            let described = AssistantToolbox(store: store).describe()
+            let described = AssistantToolbox(store: store).describe(fullScenes: false)
             let json = AssistantToolbox.json(described)
             if json.utf8.count <= maxInlineBytes {
                 return "[Current document state — you can edit directly without calling get_document:\n\(json)]"

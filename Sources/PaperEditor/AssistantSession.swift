@@ -78,6 +78,7 @@ public final class AssistantSession: Identifiable {
         public var chips: [AssistantReference.Chip]
         /// How many variations it asks for (`AssistantSession.variations`).
         public var variations = 0
+        public var force3D = false
     }
 
     /// How hard the model thinks before it answers. The raw value is what the Agent SDK
@@ -136,6 +137,10 @@ public final class AssistantSession: Identifiable {
             // refused): agents it left working have nobody to report to, so they stop, and
             // nothing they made is handed over or answered into a later conversation.
             answersEnded &+= 1
+            sceneWork?.cancel()
+            sceneWork = nil
+            sceneReview = nil
+            waitingForScene.removeAll()
             cancelRecording()
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
@@ -236,6 +241,9 @@ public final class AssistantSession: Identifiable {
     public var dismissedContextWarning = false
     /// Character length of the system prompt sent when this chat connected, for fallback estimation.
     @ObservationIgnored private var connectedSystemPromptLength = 0
+    /// A scene-first conversation gets reference sections on demand. Reset with the transport.
+    private enum ReferenceState { case none, scenes, full }
+    @ObservationIgnored private var referenceState: ReferenceState = .full
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
         didSet { if model != oldValue, !followingSettings { newChat() } }
@@ -276,6 +284,7 @@ public final class AssistantSession: Identifiable {
     /// How many variations the next message asks for: the app then tells the model to fan out
     /// to that many agents. Zero leaves it to the model. Used up by the message it goes with.
     public var variations = 0
+    public var force3D = false
     /// Brief summary carried over when branching into a new chat (e.g., switching models),
     /// sent once with the first message and then cleared.
     @ObservationIgnored public var carriedContext: String?
@@ -358,6 +367,7 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored public var includesDocumentContext = true
     /// Document snapshot at the end of the assistant's previous answer, for detecting manual edits.
     @ObservationIgnored private var lastAssistantDocument: PaperModel.Document?
+    @ObservationIgnored private var sceneReview: SceneReview?
     @ObservationIgnored private var sentTurns = 0
     @ObservationIgnored private var timing = AssistantTiming()
     /// The clock timings are read from; tests set their own.
@@ -940,7 +950,7 @@ public final class AssistantSession: Identifiable {
     /// The part of `send` that waits for nothing: the message is in `queued` (or has
     /// answered the open question) when this returns. True when `sendNext` is to follow.
     /// For a caller that counts what waits, which `send` would only tell once it had begun.
-    func enqueue(_ text: String, references: [AssistantReference]? = nil) -> Bool {
+    func enqueue(_ text: String, references: [AssistantReference]? = nil, fromPhone: Bool = false) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
         guard !trimmed.isEmpty else { return false }
@@ -962,9 +972,10 @@ public final class AssistantSession: Identifiable {
         composerNotice = nil
         queued.append(Queued(
             text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
-            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0, force3D: !fromPhone && force3D
         ))
         variations = 0
+        if !fromPhone { force3D = false }
         holdsQueue = false
         return true
     }
@@ -983,9 +994,10 @@ public final class AssistantSession: Identifiable {
         composerNotice = nil
         let item = Queued(
             text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
-            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0, force3D: force3D
         )
         variations = 0
+        force3D = false
         queued.insert(item, at: 0)
         // Stop in-flight work, but keep holdsQueue = false so the steering message dispatches
         // immediately as soon as the interrupted turn settles.
@@ -1016,14 +1028,29 @@ public final class AssistantSession: Identifiable {
            let docContext = AssistantMessage.documentContext(store: store, previous: lastAssistantDocument, isFirstTurn: sentTurns == 0) {
             contextParts.append(docContext)
         }
+        let direction = SceneDirection.direction(for: next.text, forced: next.force3D, store: store)
+        if next.force3D {
+            contextParts.append("[The designer selected 3D for this message. Use Tango’s editable Scene tools and preserve unrelated views.]")
+        }
+        sceneReview = direction.map { _ in SceneReview() }
+        if let direction {
+            contextParts.append(direction.note)
+            if !agents && store.document.screen.children.isEmpty {
+                contextParts.append(AssistantPrompt.sceneCreation)
+            }
+        }
         let combinedContext = contextParts.isEmpty ? nil : contextParts.joined(separator: "\n")
         let message = AssistantMessage.make(
             next.text, references: next.references, selection: notesSelection, documentContext: combinedContext, store: store
         )
+        if let sceneReview, message.pictures.count == 1 {
+            sceneReview.reference = SceneDiagnostics.metrics(message.pictures[0].data)
+        }
         request = AgentTeam.Request(
             text: next.text, references: next.references,
             selection: notesSelection ? AssistantMessage.selectionNote(of: store) : ""
         )
+        request?.force3D = next.force3D
         // Baseline for manual-edit deltas starts from what this turn saw, so if the turn is
         // stopped or steered before `done`, prior designer edits are not reported twice.
         lastAssistantDocument = store.fullDocument
@@ -1051,7 +1078,27 @@ public final class AssistantSession: Identifiable {
             return
         }
         guard chat == self.chat, send == sends else { return }
-        let text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        var text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        if referenceState != .full {
+            let guide: String
+            if direction == nil || agents {
+                guide = AssistantPrompt.reference(
+                    registry: store.registry, components: store.fullDocument.components,
+                    compact: model.provider == .local && AssistantSettings.localCompact(),
+                    asking: asksQuestions ? QuestionTool.prompt : AssistantPrompt.plainAsking, recording: true
+                )
+                referenceState = .full
+            } else if referenceState == .none {
+                guide = AssistantPrompt.scenes
+                referenceState = .scenes
+            } else {
+                guide = ""
+            }
+            if !guide.isEmpty {
+                text = "[Tango reference for this request]\n" + guide + "\n[End reference]\n" + text
+                connectedSystemPromptLength += guide.count
+            }
+        }
         var sent: [String: Any] = ["type": "user", "text": text]
         if !message.pictures.isEmpty {
             sent["images"] = message.pictures.map {
@@ -1237,6 +1284,8 @@ public final class AssistantSession: Identifiable {
         turnSteps = 0
         lastAssistantDocument = nil
         sentTurns = 0
+        sceneReview = nil
+        force3D = false
     }
 
     // MARK: Taking an answer back
@@ -1355,7 +1404,13 @@ public final class AssistantSession: Identifiable {
             self.status = ""
         }
         let leads = agents
-        let prompt = systemPrompt(agents: leads)
+        // A transport keeps this prompt across turns. Art direction travels with each message.
+        let deferred = !leads && sceneReview != nil && store.document.screen.children.isEmpty
+        referenceState = deferred ? .none : .full
+        let prompt = deferred
+            ? AssistantPrompt.introduction(agents: leads, questions: asksQuestions) + "\n" +
+                (asksQuestions ? QuestionTool.prompt : AssistantPrompt.plainAsking)
+            : systemPrompt(agents: leads)
         connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in
@@ -1387,7 +1442,53 @@ public final class AssistantSession: Identifiable {
         return connected
     }
 
+    @ObservationIgnored private var sceneWork: Task<Void, Never>?
+    @ObservationIgnored private var waitingForScene: [[String: Any]] = []
+
     private func receive(_ message: [String: Any]) {
+        if sceneWork != nil {
+            waitingForScene.append(message)
+            return
+        }
+        guard message["type"] as? String == "tool_call", let id = message["id"] as? String,
+              let name = message["name"] as? String, let input = message["input"] as? [String: Any],
+              let plan = ScenePreparation.Plan.work(name, input) else {
+            process(message)
+            return
+        }
+        endThought()
+        timing.enter(name == "view_prototype" || AssistantToolbox.diagnosticNames.contains(name) ? .looking : .applying, at: now())
+        guard status != Self.stopping, status != Self.redirecting else {
+            transport?.send(["type": "tool_result", "id": id, "text": "Scene work interrupted.", "isError": true])
+            return
+        }
+        let stopped = stops, scope = store.scope
+        sceneWork = Task { [weak self] in
+            let prepared = await plan.prepare()
+            guard let self, !Task.isCancelled else { return }
+            if stopped != self.stops || scope != self.store.scope {
+                self.settleLive()
+                self.transport?.send(["type": "tool_result", "id": id, "text": "Scene edit interrupted or editing scope changed.", "isError": true])
+            } else {
+                var toolbox = AssistantToolbox(store: self.store)
+                toolbox.preparation = prepared
+                var reply = self.performTool(name, input: input, message: message, toolbox: toolbox)
+                if self.stops == stopped { await reply.result.finishShots() }
+                guard !Task.isCancelled else { return }
+                if self.stops == stopped {
+                    self.finishTool(reply.result, name: name, id: id, appliedSince: reply.note, stepSummary: reply.summary)
+                } else {
+                    self.transport?.send(["type": "tool_result", "id": id, "text": "Scene preview interrupted.", "isError": true])
+                }
+            }
+            self.sceneWork = nil
+            let queued = self.waitingForScene
+            self.waitingForScene.removeAll()
+            for next in queued { self.receive(next) }
+        }
+    }
+
+    private func process(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "text":
             guard let delta = message["delta"] as? String else { return }
@@ -1432,7 +1533,12 @@ public final class AssistantSession: Identifiable {
             let live = (message["useId"] as? String).flatMap { liveEdits[$0] }
             status = withOwnRefs {
                 // Built as it is written, so the person watches the prototype take shape.
-                if let live { toolbox.apply(item, to: live) }
+                if let live {
+                    // Keep this operation and its dependants in order for the
+                    // completed call, where preparation can suspend safely.
+                    if ScenePreparation.Plan([item]) != nil { live.defersSceneWork = true }
+                    if !live.defersSceneWork { toolbox.apply(item, to: live) }
+                }
                 return AssistantProgress.line(
                     tool: message["name"] as? String ?? "", item: item, count: itemsWritten,
                     resolve: { toolbox.name(for: $0, in: live) }
@@ -1465,66 +1571,8 @@ public final class AssistantSession: Identifiable {
                 delegate(name, input: input, call: id)
                 return
             }
-            // A variation applied while this answer went on is told with this call's result.
-            // Taken before the call runs, so it speaks of the document the call found.
-            let appliedSince = takeAppliedNote()
-            let result: AssistantToolResult
-            var stepSummary: EditSummary?
-            if name == "edit_document", let useId = message["useId"] as? String,
-               let live = liveEdits.removeValue(forKey: useId) {
-                let stepBefore = live.startingSnapshot.wholeDocument
-                result = withOwnRefs {
-                    finishLive(live, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
-                }
-                if !result.isError, stepBefore != store.fullDocument {
-                    stepSummary = editSummary(from: stepBefore)
-                }
-                lastAssistantDocument = store.fullDocument
-            } else if name == "undo" || name == "redo" {
-                // Undo and redo must run outside `holdTransaction()` / `releaseTransaction()`:
-                // wrapping them in a transaction would register a new "Assistant Edit" step on
-                // release, clearing the redo stack and scrambling Cmd-Z history.
-                settleLive()
-                result = withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
-                if let before = turnBefore, store.fullDocument == before {
-                    turnBefore = nil
-                    turnSteps = 0
-                }
-                lastAssistantDocument = store.fullDocument
-            } else {
-                let before = store.fullDocument
-                // Held like a batch built as it streams, so a chat building meanwhile
-                // knows this one changed the document too.
-                store.holdTransaction()
-                result = agents && name == AgentTools.adopt
-                    ? adopt(input) : withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
-                store.releaseTransaction(AssistantToolbox(store: store).editName)
-                if store.fullDocument != before {
-                    if turnBefore == nil { turnBefore = before }
-                    turnSteps += 1
-                    if !result.isError { stepSummary = editSummary(from: before) }
-                }
-                lastAssistantDocument = store.fullDocument
-            }
-            // Reading is not worth a line of its own every time; changes are.
-            if name != "get_document" || entries.last?.text != result.summary {
-                entries.append(Entry(
-                    kind: result.isError ? .problem : .action, text: result.summary,
-                    symbol: Self.symbol(of: name), picture: result.images.last,
-                    editSummary: stepSummary
-                ))
-            }
-            var answer: [String: Any] = [
-                "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
-            ]
-            if !result.images.isEmpty {
-                answer["images"] = result.images.map { $0.base64EncodedString() }
-                answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
-            }
-            transport?.send(answer)
-            timing.enter(.waiting, at: now())
-            status = "Working…"
-            onProgress?()
+            let reply = performTool(name, input: input, message: message, toolbox: AssistantToolbox(store: store))
+            finishTool(reply.result, name: name, id: id, appliedSince: reply.note, stepSummary: reply.summary)
         case "model":
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":
@@ -1586,6 +1634,76 @@ public final class AssistantSession: Identifiable {
         }
     }
 
+    private func performTool(_ name: String, input: [String: Any], message: [String: Any], toolbox: AssistantToolbox)
+        -> (result: AssistantToolResult, note: String?, summary: EditSummary?) {
+        // A variation applied while this answer went on is told with this call's result.
+        // Taken before the call runs, so it speaks of the document the call found.
+        let appliedSince = takeAppliedNote()
+        var toolbox = toolbox
+        toolbox.sceneReview = sceneReview
+        let result: AssistantToolResult
+        var stepSummary: EditSummary?
+        if name == "edit_document", let useId = message["useId"] as? String,
+           let live = liveEdits.removeValue(forKey: useId) {
+            let stepBefore = live.startingSnapshot.wholeDocument
+            result = withOwnRefs {
+                finishLive(live, toolbox: toolbox, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
+            }
+            if !result.isError, stepBefore != store.fullDocument {
+                stepSummary = editSummary(from: stepBefore)
+            }
+            lastAssistantDocument = store.fullDocument
+        } else if name == "undo" || name == "redo" {
+            // Undo and redo must run outside `holdTransaction()` / `releaseTransaction()`:
+            // wrapping them in a transaction would register a new "Assistant Edit" step on
+            // release, clearing the redo stack and scrambling Cmd-Z history.
+            settleLive()
+            result = withOwnRefs { toolbox.call(name, input: input) }
+            if let before = turnBefore, store.fullDocument == before {
+                turnBefore = nil
+                turnSteps = 0
+            }
+            lastAssistantDocument = store.fullDocument
+        } else {
+            let before = store.fullDocument
+            // Held like a batch built as it streams, so a chat building meanwhile
+            // knows this one changed the document too.
+            store.holdTransaction()
+            result = agents && name == AgentTools.adopt
+                ? adopt(input) : withOwnRefs { toolbox.call(name, input: input) }
+            store.releaseTransaction(AssistantToolbox(store: store).editName)
+            if store.fullDocument != before {
+                if turnBefore == nil { turnBefore = before }
+                turnSteps += 1
+                if !result.isError { stepSummary = editSummary(from: before) }
+            }
+            lastAssistantDocument = store.fullDocument
+        }
+        return (result, appliedSince, stepSummary)
+    }
+
+    private func finishTool(_ result: AssistantToolResult, name: String, id: String, appliedSince: String?, stepSummary: EditSummary?) {
+        // Reading is not worth a line of its own every time; changes are.
+        if name != "get_document" || entries.last?.text != result.summary {
+            entries.append(Entry(
+                kind: result.isError ? .problem : .action, text: result.summary,
+                symbol: Self.symbol(of: name), picture: result.images.last,
+                editSummary: stepSummary
+            ))
+        }
+        var answer: [String: Any] = [
+            "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
+        ]
+        if !result.images.isEmpty {
+            answer["images"] = result.images.map { $0.base64EncodedString() }
+            answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
+        }
+        transport?.send(answer)
+        timing.enter(.waiting, at: now())
+        status = "Working…"
+        onProgress?()
+    }
+
     // MARK: Thoughts
 
     /// What is said before the first word. A model on this Mac reads the whole request
@@ -1621,9 +1739,8 @@ public final class AssistantSession: Identifiable {
     /// The call arrived whole. What streamed was built already; anything the stream missed
     /// is applied now. If the call is not what streamed, the batch is built again from it.
     private func finishLive(
-        _ live: AssistantToolbox.LiveEdit, operations: [[String: Any]], preview: Any? = nil
+        _ live: AssistantToolbox.LiveEdit, toolbox: AssistantToolbox, operations: [[String: Any]], preview: Any? = nil
     ) -> AssistantToolResult {
-        let toolbox = AssistantToolbox(store: store)
         let built = live.operations
         // While another chat builds too, building again from the start would take its work
         // with it, so what streamed stands and only what follows it is added.

@@ -10,9 +10,13 @@ struct SceneLight {
     var radiance: SIMD4<Float> = .zero  // linear RGB, scattering
     var axis: SIMD4<Float> = .zero      // direction, cosine of half angle
 
+    var shadow: SIMD4<Float> = .zero
+
     private init() {}
 
     init?(_ object: SceneObject, parent: simd_float4x4 = matrix_identity_float4x4) {
+        shadow.x = object.value("castsShadow").boolValue ? 1 : 0
+        shadow.y = SceneRendering.clamp(object.number("lightRadius"), 0, 100)
         let power = SceneRendering.clamp(object.number("intensity"), 0, 10000)
         let range = SceneRendering.clamp(object.number("range"), 0, 1000)
         guard power > 0, range > 0.001 else { return nil }

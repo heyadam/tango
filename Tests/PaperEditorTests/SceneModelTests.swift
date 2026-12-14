@@ -25,6 +25,27 @@ import simd
         return SceneViewTests.document([SceneObject(id: "thing", name: "Thing", shape: .model, model: model, values: all)])
     }
 
+    @Test func repeatedModelsResolveOncePerFrameAndRetryMissingFiles() throws {
+        try #require(LayerRenderer.drawsScenes)
+        let objects = (0..<48).map { SceneObject(id: "Tree\($0)", shape: .model, model: "tree.obj") }
+        let runtime = Runtime(document: SceneViewTests.document(objects))
+        runtime.tick(dt: 0)
+        let renderer = LayerRenderer()
+        let cube = try Self.cube
+        var lookups = 0
+        renderer.modelURL = { name in
+            lookups += 1
+            return lookups == 1 ? nil : VideoFiles.assetURL(for: name, assets: [name: cube])
+        }
+        renderer.render(runtime.resolved)
+        #expect(lookups == 1)
+        #expect(renderer.sceneModels["tree.obj"] === SceneSpace.Model.empty)
+        renderer.render(runtime.resolved)
+        #expect(lookups == 2)
+        let loaded = try #require(renderer.sceneModels["tree.obj"])
+        #expect(loaded !== SceneSpace.Model.empty)
+    }
+
     /// How many of the view's pixels are not the white behind it.
     static func drawn(_ picture: NSBitmapImageRep?) -> Int {
         var count = 0

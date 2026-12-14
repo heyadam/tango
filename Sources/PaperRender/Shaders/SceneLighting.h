@@ -17,7 +17,7 @@ struct SceneUniforms {
     float4 camera;
     float4 lightDirection;
     float4 lightColor; // w: interactive ray budget
-    float4 zenith;
+    float4 zenith; // w selects standard (0), Softbox (1) or Alpenglow (2)
     float4 horizon;
     float4 ground;
     float4 lampDirection[3];
@@ -31,11 +31,15 @@ struct SceneUniforms {
     float4 environment;
     float4 fog;
     float4x4 sunlight;
-    float4 shadow;
+    float4 shadow; // span, shaft strength, resolved depth for clouds, refinement index
+    float4 weather; // rain, snow, seconds, render height
+    float4 surfaceWeather; // standing water, settled snow, mist height and density
+    float4 wind; // xy: world XZ velocity, z: temporal area-light sample
+    float4 clearBounds; // center and radius of mask 2
 };
 
 // Apply extinction in linear light, preserving coverage for compositing over other views.
-static float3 scene_fog(constant SceneUniforms &scene, float3 light, float cover, float distance_) {
+static inline float3 scene_fog(constant SceneUniforms &scene, float3 light, float cover, float distance_) {
     if (scene.fog.w <= 0.0) { return light; }
     float transmittance = exp(-scene.fog.w * max(distance_ - scene.environment.w, 0.0));
     return mix(scene.fog.rgb * cover, light, transmittance);
@@ -62,7 +66,7 @@ static float2 scene_equirect(float3 direction) {
 // surface gathers light from all round its direction, so for it everything is blurred:
 // the horizon softens and each lamp spreads out and dims by as much as it spreads.
 // With an HDRI, the picture instead: sharp for a mirror, then its blurred levels.
-static float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS, float3 direction, float roughness) {
+static inline float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS, float3 direction, float roughness) {
     if (scene.environment.x > 0.5) {
         float turn = scene.environment.y;
         float c = cos(turn), s = sin(turn);
@@ -84,11 +88,45 @@ static float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS
     float3 sky = mix(scene.horizon.rgb, scene.zenith.rgb, pow(saturate(up), mix(0.45, 1.0, roughness)));
     float3 floor = mix(scene.horizon.rgb, scene.ground.rgb, pow(saturate(-up), mix(0.35, 1.0, roughness)));
     float3 color = mix(floor, sky, smoothstep(-soft, soft, up));
+    if (scene.zenith.w == 2.0) {
+        // Angular distance squared keeps the solar disc round across the frame.
+        float d = max(0.0, 2.0 - 2.0 * dot(direction, scene.lightDirection.xyz));
+        float width = 0.00019 + roughness * roughness;
+        float disk = (1.0 - smoothstep(width * 0.8, width, d)) * 0.003 / width;
+        float halo = 0.0025 / (0.0014 + d + roughness * roughness);
+        float height = smoothstep(0.0, 0.34, up);
+        color = mix(color, scene.zenith.rgb, height * (1.0 - roughness));
+        float3 sun = scene.lightColor.rgb * (disk + halo) * smoothstep(-0.06, 0.02, up);
+        return (color + sun) * scene.environment.z;
+    }
     for (int index = 0; index < 3; index++) {
         float tight = max(scene.lampDirection[index].w, 1.0);
         float wide = tight / (1.0 + tight * roughness * roughness * 0.5);
         float toward = dot(direction, scene.lampDirection[index].xyz);
-        color += scene.lampColor[index].rgb * (wide / tight) * exp(wide * (toward - 1.0));
+        float lobe = exp(wide * (toward - 1.0));
+        if (scene.zenith.w == 1.0 && roughness < 0.55 && toward > 0.0) {
+            float3 axis = scene.lampDirection[index].xyz;
+            float3 right = normalize(cross(float3(0, 1, 0), axis));
+            float2 q = abs(float2(dot(direction, right), dot(direction, cross(axis, right))));
+            float2 size = index == 1 ? float2(0.10, 0.42) : float2(0.44, 0.16);
+            float blur = 0.015 + roughness * 0.7;
+            float2 panel = 1.0 - smoothstep(size - blur, size + blur, q);
+            lobe = mix(panel.x * panel.y, lobe, smoothstep(0.1, 0.55, roughness));
+        }
+        color += scene.lampColor[index].rgb * (wide / tight) * lobe;
     }
     return color * scene.environment.z;
+}
+
+// Integrate a low bank of mist along the portion of a ray below the
+// wind-driven boundary. The soft transition keeps horizontal rays stable.
+static inline float3 scene_mist(constant SceneUniforms &scene, float3 light, float cover, float3 point) {
+    if (scene.surfaceWeather.w <= 0.0) { return light; }
+    float3 ray = point - scene.camera.xyz;
+    float2 flow = point.xz - scene.wind.xy * scene.weather.z;
+    float top = scene.surfaceWeather.z + 0.22 * sin(flow.x * 0.87 + flow.y * 0.45) + 0.13 * sin(flow.y * 1.39);
+    float low = min(point.y, scene.camera.y);
+    float fraction = saturate((top - low + 0.35) / (abs(ray.y) + 0.7));
+    float extinction = scene.surfaceWeather.w * fraction * length(ray);
+    return mix(scene.fog.rgb * cover, light, exp(-extinction));
 }

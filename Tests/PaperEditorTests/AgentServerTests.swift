@@ -7,6 +7,26 @@ import PaperModel
 @testable import PaperEditor
 
 @Suite struct AgentServerTests {
+    @Test func sceneShotsAndInspectionThroughMCP() throws {
+        let store = DocumentStore()
+        let server = server(("Studio", store))
+        let stage: [String: Any] = ["op":"add_view","kind":"scene","name":"Stage","lighting":"studio","frame":"Rig",
+            "objects":[["shape":"group","name":"Rig","x":4,"rotationY":35],
+                       ["shape":"roundedBox","name":"Case","parent":"Rig","x":2,"scaleX":3]] as [[String: Any]]]
+        let shots: [[String: Any]] = [[:], ["yaw":85]]
+        let preview: [String: Any] = ["scene":"Stage","shots":shots]
+        let edit = try call(server, "edit_document", ["operations":[stage],"preview":preview])
+        #expect(!edit.isError && edit.images == 2)
+        let original = store.document
+        let scene = try #require(original.screen.children.first?.scene)
+        #expect(scene.number("cameraTargetX") > 5)
+        let detail = try call(server, "get_document", ["scene":"Stage","object":"Case"])
+        #expect(detail.text.contains("pivot") && !detail.text.contains("patches"))
+        #expect(try call(server, "view_prototype", preview).images == 2)
+        #expect(try call(server, "view_prototype", ["scene":"Stage","shots":[["seconds":1e300]]]).isError)
+        #expect(store.document == original)
+    }
+
     private func ask(_ server: AgentServer, _ method: String, _ params: [String: Any] = [:], id: Any? = 1) throws -> [String: Any] {
         var message: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
         if let id { message["id"] = id }
@@ -32,6 +52,34 @@ import PaperModel
         return AgentServer(documents: documents)
     }
 
+    @Test func sceneEditorAndMCPReadAndWriteTheSameObject() throws {
+        let store = DocumentStore()
+        let view = store.addView(.scene, name: "Stage")
+        let ball = try #require(store.addSceneObject(.sphere, named: "Ball", to: view))
+        let server = server(("Studio", store))
+        let operations: [[String: Any]] = [
+            ["op": "set_scene", "view": "Stage", "inputs": ["cameraDistance": 4], "objects": [
+                ["name": "Rig", "shape": "group"],
+                ["name": "Gold", "shape": "material", "metalness": 0.95],
+                ["id": ball, "name": "Orb", "parent": "Rig", "material": "Gold", "x": 0.3, "visible": false],
+            ]],
+            ["op": "add_patch", "kind": "drag3D", "view": "Stage", "ref": "drag", "inputs": ["target": ball]],
+            ["op": "connect", "from": "drag", "output": "y", "to": "Stage", "input": "Orb Y"],
+        ]
+        let result = try call(server, "edit_document", ["operations": operations])
+        #expect(!result.isError, "\(result.text)")
+        let scene = try #require(store.document.layer(view)?.scene)
+        let orb = try #require(scene.applyingMaterials().object(ball))
+        #expect(scene.number("cameraDistance") == 4)
+        #expect(orb.name == "Orb" && orb.number("x") == 0.3 && !orb.value("visible").boolValue)
+        #expect(orb.number("metalness") == 0.95)
+        #expect(orb.parentID == scene.object(named: "Rig")?.id)
+        #expect(store.document.graph.connections.contains { $0.to.port == SceneUse.portID(object: ball, "y") })
+        store.renameSceneObject(ball, to: "Studio Orb", in: view)
+        let read = try call(server, "get_document")
+        #expect(read.text.contains("Studio Orb") && read.text.contains(ball))
+    }
+
     @Test func aClientCanShakeHandsAndListTheTools() throws {
         let server = server()
         let hello = try ask(server, "initialize", ["protocolVersion": "2025-06-18", "capabilities": [:]], id: "a")
@@ -50,6 +98,7 @@ import PaperModel
         #expect(tools.compactMap { $0["name"] as? String } == [
             "get_reference", "list_documents", "new_document", "get_document", "edit_document",
             "view_prototype", "interact_prototype",
+            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "create_variation", "apply_variation", "clear_variations",
             "set_window", "undo", "redo",
             "mark_baseline", "get_changes", "compare_prototype",
@@ -515,6 +564,7 @@ import PaperModel
         let tools = try #require((try ask(server(), "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         let withVariation: Set<String> = [
             "get_document", "edit_document", "view_prototype", "interact_prototype",
+            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "apply_variation", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype",
         ]
         for tool in tools {
