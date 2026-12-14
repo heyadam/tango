@@ -915,7 +915,10 @@ public final class AgentService {
     private func listen() {
         let server = AgentServer()
         server.onActivity = { [weak self] tool in self?.noteActivity(tool) }
-        let listener = AgentListener(server: server)
+        let listener = AgentListener { request in
+            guard let answer = await server.handleLive(request.body) else { return HTTPResponse(status: 202) }
+            return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
+        }
         listener.onState = { [weak self, weak listener] state in
             guard let self, let listener, self.listener === listener else { return }
             guard case .failed = state else {

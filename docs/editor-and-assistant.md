@@ -72,6 +72,67 @@ Select the Scene view, then **Edit in 3D** (spec 5, 6.5 and 8). The preview take
 - The in-app assistant and external MCP clients share `get_document` and the `set_scene` operation in `edit_document`. Both can edit stored object and camera inputs, groups and shared materials, and use `add_patch` and `connect` to wire interactions. Selection, guides, snap and an unapplied camera preview are local to the sheet. Saved shots are in the document but have no agent operations.
 - **Add Scene Patch** targets a stable object ID. **Touch** on the view also offers untargeted scene patches. See [spatial patches](engine-and-patches.md#spatial-patches).
 
+### Authoring scenes with agents
+
+The in-app assistant and external MCP clients use the same tools. For an outside client, request `get_reference` with `{"topics":["scenes"]}`. The compact local prompt includes a runnable forest example. These controls extend spec 6.4–6.5 and 8.
+
+Try this `edit_document` call on a blank document. Tap the scene to ease the rain away, then tap again to reverse it. Both pictures come back with the edit.
+
+```json
+{
+  "operations": [{
+    "op": "add_view", "kind": "scene", "name": "Studio",
+    "properties": {"width": 360, "height": 540},
+    "lighting": "studio", "weather": "rain",
+    "materials": {"Shell": "aluminum", "Lens": "glass"},
+    "objects": [
+      {"name": "Rig", "shape": "group", "rotationY": 25},
+      {"name": "Case", "shape": "roundedBox", "parent": "Rig", "material": "Shell", "scaleY": 1.4, "scaleZ": 0.3},
+      {"name": "Dial", "shape": "sphere", "parent": "Rig", "material": "Lens", "scale": 0.6, "scaleZ": 0.12, "z": 0.16}
+    ],
+    "frame": "Rig",
+    "animate": [
+      {"input": "weatherTime", "mode": "clock"},
+      {"input": "rain", "to": 0, "seconds": 2},
+      {"object": "Rig", "input": "rotationY", "to": -25, "seconds": 2}
+    ]
+  }],
+  "preview": {"scene": "Studio", "shots": [{}, {"tap": {"x": 180, "y": 270}, "seconds": 2.5}]}
+}
+```
+
+- To inspect a single object, call `get_document` with `{"scene":"Studio","object":"Case"}`. The response includes the stable object id, local inputs, shared material values, drivers and projected pivot. Change one property with `{"op":"set_scene","view":"Studio","objects":[{"name":"Shell","scratches":0.3}]}`. Use the id to rename an object without disturbing cables. Set a surface override to null to inherit it again.
+- A regular document read shows the first 32 objects of larger scenes and the next offset. `get_document` with just `scene` and optional `offset` pages through 64 objects at a time. It includes scene drivers, particle counts, missing local files and offscreen pivots. These estimates use stored transforms and view size. A wide object may remain visible with its center outside the picture. For all values and ports, use `full_scenes:true` without a scene selector.
+- `add_view` and `set_scene` accept the same scene options. Pick `lighting` from studio, golden and neon, and `weather` from clear, snow, rain and mist. Explicit `inputs` override presets. If a cable drives any preset input, the operation fails and reports the driver. Edit the driver or disconnect it explicitly before applying the preset. Use `materials` to create shared aluminum, glass, carbon or wax finishes. Adjust them through ordinary object inputs.
+- `generate` accepts up to 32 named generators. Use `{"kind":"terrain","name":"Hill","seed":7}` and `{"kind":"forest","name":"Grove","terrainSeed":7}` with matching width, depth and height. Both use one generated height map. Forest embeds the editor’s bundled `Spruce.obj` mesh. Forest and scatter each create one Particles object with up to 20,000 instances. Use `fields` to supply overrides such as a model, color, material or size. City creates a group of seeded towers and water creates an Ocean. Generators need fresh names. The agent can add up to 512 objects per scene. Generated objects, maps and motion remain ordinary document data.
+- `frame` fits a named object, a group or `*` for all visible geometry. It projects transformed bounding boxes with a margin, using the stored aspect ratio. Displacement, particles and moving poses have approximate bounds. Check a `view_prototype` call with `scene` and `shots`, or pass the same fields in `preview`. Up to four shots start fresh on the scene’s screen. Each takes optional yaw, pitch, distance, tap coordinates and seconds (0–30). Overrides disconnect the corresponding inputs only in a temporary copy. When editing a component, the preview substitutes the temporary definition into the running document.
+- `animate` accepts 1–32 tracks on uncabled numeric inputs. Give an input id and optional object. Mode `tap` eases from the stored value or explicit `from` to `to` over `seconds` and reverses on another tap. Mode `loop` repeats a linear transition. Mode `clock` sends seconds directly. Tracks in one operation share clocks, toggles and matching durations. Edit the resulting patches to retime them. The edit and its graph undo together. Imported files follow the same retention rules as Inspector assets.
+
+#### Bringing meshes from Blender
+
+Select meshes and run [scene-import.py](../scripts/scene-import.py) in Blender’s Text Editor. An external Blender agent can call `runpy.run_path(path)["export_selected"]("Case.obj")` with the local script path. The helper exports the selected geometry with modifiers applied. Supply surface maps separately. You can also run `python3 scripts/scene-import.py Case.obj Finish.png` outside Blender. Copy the printed `imports` field onto a scene operation with `objects:[{"name":"Body","model":"Case.obj","texture":"Finish.png"}]`.
+
+For a reusable assembly, pass one JSON file containing a flat array of named objects without ids, using the same fields as `objects`. Include the printed `geometry` digest on the scene operation. The array is limited to 1 MiB. Explicit object edits can follow it in the same operation. No operations or scripts run from that file.
+
+The helper stages files in `~/Library/Application Support/Tango/Scene Imports`. Tango accepts SHA-256 digests, checks file contents and refuses symbolic links, path names and name conflicts. Each operation accepts up to 32 standalone OBJ, PNG or JPEG assets totaling 32 MiB. OBJ files must use LF line endings without material library references. Images are limited to 8192 pixels per side. The assistant cannot list the inbox. Once the document has the assets the staged copies can be deleted.
+
+#### Reproducing the weather benchmark
+
+[Install the optional study documents](../scripts/scene-studies.sh) first.
+
+Run `SCENE_AUTHORING=1 swift test --filter recreateWeatherStudies`. The test prints its temporary output directory with both rebuilt documents, JPEGs and text transcripts. It starts each build on a blank screen. Both paths reuse the studies’ authored geometry, source assets, text, shader and gondola script. The compact path stages object lists and assets, then creates the editable weather graph with `animate`. The comparison sends objects, patches and wires explicitly. The earlier 200-object limit and lack of import prevented a full legacy replay, so the comparison uses today’s cap and preloaded files.
+
+| Study | Text tokens, explicit → compact | Calls | Operations | Median edit time |
+| --- | ---: | ---: | ---: | ---: |
+| Alpine | 202,139 → 3,369 | 3 → 1 | 38 → 16 | 284 → 171 ms |
+| Midnight | 186,650 → 3,179 | 3 → 1 | 28 → 6 | 116 → 19 ms |
+
+Local Debug measurements use five alternating warm runs after one validation run. The timed section covers the edit call, including compact imports. It excludes staging, model generation, transport and rendering. Count each saved text transcript with `len(tiktoken.get_encoding("o200k_base").encode_ordinary(text))`. The transcripts include tool arguments and text responses, excluding system prompts, external staging and images. Generated ids can vary token counts slightly.
+
+The explicit sequence edits with an opening preview, reads the document and renders after a tap. The compact call returns both pictures with focused scene inspection. The two pairs of JPEGs matched byte for byte. This saves about 98% of text context and 67% of calls. The 80% call target remains unmet. Creation alone already takes one batched call on either path.
+
+Run `SCENE_AUTHORING=1 swift test --filter denseScenePreparation` to measure a 512-object scene with an imported mesh, a city, terrain and a forest. Across five warm Debug runs the median synchronous edit took 80.1 ms. With background preparation the median was 51.1 ms overall, including 17.1 ms applying the edit on the main actor. The test also checks four camera angles outside the timed section.
+
 ### The store
 
 - `DocumentStore` owns the document. Every change goes through `apply(name) { }` (one undo step) or `interactive { }` … `endInteractive(name)` (a drag). `transaction(name) { }` wraps several `apply` calls into one undo step.
@@ -266,7 +327,7 @@ OpenAI, Gemini and OpenCode Go on an account answer through a program the person
   - Tried against Codex 0.172 with a ChatGPT login: a chat, a tool call and its answer, and an edit through `papertool assistant … --account`; the MCP setting read back with `config/read` (every listed server off, its other settings kept); `account/read` and `codex login status` on an API key, in a throwaway `CODEX_HOME`. Reasoning, interrupting, steering, pictures, a failed turn and a `thread/start` that never answers are covered by a fake line only.
   - **OpenAI allows this for a local or open-source app** (the Codex app-server docs, "Auth endpoints", https://learn.chatgpt.com/docs/app-server, formerly developers.openai.com/codex/app-server, read December 2026; the page carries no date): a local or open-source application built on app-server authentication "can continue using it", while that authentication "has never been permitted for commercial or hosted services". Tango is both (an MIT-licensed app that runs on the person's Mac), and its line is the one those docs describe: the `codex` the person installed, as it ships, in Codex's own `chatgpt` mode, where Codex "owns the ChatGPT OAuth flow", and Tango never reads its tokens (`~/.codex/auth.json`); the agent loop is Codex's own, with our tools given as its dynamic tools. "Codex as a platform" (https://developers.openai.com/blog/codex-as-a-platform) names app-server as the way in "when the agent is part of the product itself", but says nothing about sign-in. What is not allowed or not said: the same note recommends moving to Sign in with ChatGPT, a separate mechanism (https://developers.openai.com/siwc) in which the app registers its own OAuth client, holds the token itself and passes it to app-server; its plan-usage docs cover open-source and locally hosted apps, and a paid or hosted app joins through an interest form (https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites: "launched with a limited set of partners"). Tango has not registered for it. A commercial or hosted Tango would need it or API keys. OpenAI's Terms of Use forbid sharing account credentials or making an account available to anyone else. Nothing addresses a signed build distributed free of charge beyond "local or open-source".
 - **Antigravity** (`AntigravityTransport`): `agy acp --process-per-session --disable-telemetry --sandbox --agent tango-chat`, the Agent Client Protocol.
-  - The tools reach it over MCP: `ChatToolServer` is an endpoint of the chat's own on 127.0.0.1, an ephemeral port and a bearer token, given in `session/new`. It listens with `AgentListener`'s async handler, which answers a connection's requests in order and holds the idle timer while an answer is owed (a tool may wait minutes for the person). A connection may have only so much waiting for answers, the one worked out among them (`mostWaiting`, 8 requests, and `mostWaitingBytes`, 8 MB of bodies, the one worked out's and a request half read's counted too): past that it is not read until answers make room, so what it sends waits in the socket rather than in memory; a request that would pass the bytes stays unread until it fits, and one larger than the budget runs alone, so a connection with nothing waiting is always read. A request half read when reading stopped gets its deadline again when reading resumes. The shared server, which answers at once, has no such cap.
+  - The tools reach it over MCP: `ChatToolServer` is an endpoint of the chat's own on 127.0.0.1, an ephemeral port and a bearer token, given in `session/new`. It listens with `AgentListener`'s async handler, which answers a connection's requests in order and holds the idle timer while an answer is owed (a tool may wait minutes for the person). A connection may have only so much waiting for answers, the one worked out among them (`mostWaiting`, 8 requests, and `mostWaitingBytes`, 8 MB of bodies, the one worked out's and a request half read's counted too): past that it is not read until answers make room, so what it sends waits in the socket rather than in memory; a request that would pass the bytes stays unread until it fits, and one larger than the budget runs alone, so a connection with nothing waiting is always read. A request half read when reading stopped gets its deadline again when reading resumes. The shared MCP server uses the same ordered queue and limits per connection.
   - **The chat runs as a custom agent of its own** (`AntigravityTransport.agentFile`), written to `.agents/agents/tango-chat.md` in the chat folder before `session/new`: `excludeDefaultComponents: true` drops agy's own prompt, the person's rules (`AGENTS.md`, `GEMINI.md`) and its built-in tools, `tools: []` adds none back, and the system prompt is the file's body. What remains (1.5.23): the chat's MCP tools, MCP `list_resources`/`read_resource`, and `manage_task`. agy runs its default agent, with every built-in tool, if it cannot find the file, without saying so; the prompt is also in `AGENTS.md` for that case, and then only the sandbox, the empty folder and the permission answers stand around its tools (reading files is not asked about).
   - Model and thinking level are the session's config options (`model` and `thought_level` by category; `session/set_config_option`). The models are kept for the menu from every session, and before any chat by `AntigravityTransport.refreshModels(defaults:)`, which opens a session with no tools in a folder of its own, sends no prompt and ends; the Welcome probe (`WelcomeAIStatus.probeAntigravity`, over `checkAntigravity`, which also says whether agy refused for want of a sign-in, was missing or failed: `AntigravityTransport.SessionCheck`) is ready only when that opened, and counts one from the last hour while `agy` can still be found, since agy saves even an empty session as a conversation; a line or listing that finds agy signed out or gone forgets that hour (`AntigravityTransport.forgetReady`), and Settings and Welcome asking at once share one probe. Welcome probes each provider's program at once and shows each as it answers, then moves the dock's model to one its menu offers (`WelcomeAIStatus.validated`, as `AssistantSettings.offered`). An id is matched exactly, else by prefix either way (`gemini-4-neon-high`, as `agy models` lists it, is `gemini-4-neon`). The `model` message is the one that answers; a model asked for that agy does not offer is said once, as an error, and agy's own answers. Default thinking sets back the level the session started at.
   - `session/request_permission` is allowed once only for a call whose `name` (agy's field beside ACP's) is exactly `mcp_tango_<tool>` with kind `other`; a title is never read. Everything else is rejected; `fs/*` and `terminal/*` are refused. `session/cancel` interrupts (`stopReason: cancelled`); a turn stopped before its `session/prompt` went is not sent. `initialize`, `session/new` and option changes have a deadline (45 s) and the line is given up past it; prompts and tool calls have none.
@@ -290,7 +351,7 @@ OpenAI, Gemini and OpenCode Go on an account answer through a program the person
 
 - **The model has no file or shell tools.** Its built-in tools are `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `undo`, `redo` and `record_prototype`.
   - `ChatRequest.tools` takes the first six from `AgentServer.tools`, leaves out `document`/`variation` and adds the recording tool. `ProcessTransport.outgoing` sends them in `start` and the sidecar turns each JSON Schema into a Zod shape with `shapeOf`.
-  - The app answers synchronous calls through `AssistantToolbox`, which calls the same `DocumentStore` commands the interface uses. `AssistantSession` handles recording asynchronously.
+  - The app uses `AssistantToolbox` to call the same `DocumentStore` commands the interface uses. The shared MCP server rechecks the target window, variation and editing scope after asynchronous scene preparation before applying an edit. `AssistantSession` handles recording asynchronously.
 - **`ask_user` asks the person in the middle of an answer** (`QuestionTool`, `AssistantQuestion`): one to four questions, each with two to four options (`label`, `description`), `multiSelect`, and always room for an answer of the person's own.
   - Like the agent tools it is the built-in assistant's alone: it is not in `AgentServer.tools`, and `ChatRequest.tools(agents:questions:)` adds it when the session's `asksQuestions` is on (`start` carries `questions`). It is off for an agent on its copy (`child(store:)`) and for `papertool assistant`, where nobody could answer; a stray call there is answered at once with "decide for yourself". The prompt's line about asking follows: with the tool it says when to call it (`QuestionTool.prompt`), without it the plain "ask one short question" (`AssistantPrompt.plainAsking`), which is also what outside agents read.
   - The call waits as `run_agents` does. `AssistantSession.ask` appends an entry of kind `.question`, sets `waitingQuestion` and the status "Waiting for your answer…", and returns without a `tool_result`. `answer(_:_:attached:)` sends it (`"<question>" = "<answer>"` for each; the choices of a multi-select one joined with "; ", since a label may hold a comma) and the answer goes on. A variation applied while the question waited is told in the same result (`takeAppliedNote`), not with the next message.
@@ -383,7 +444,7 @@ Ask “Record the Viewer while I open the card and check for jumps” or “Tap 
 - **The prototype is built while the model writes.** A big `edit_document` batch takes a minute to write, and the call only arrives whole.
   - The sidecar follows each call's JSON as it streams (`ItemScanner`) and sends `thinking`, `tool_start` and one `tool_item` per operation or step the moment it is complete, each with the call's `useId`.
   - `AssistantProgress` words them for the status line, naming what a ref or id points at (`AssistantToolbox.name(for:in:)`) ("12 changes planned · Adding text “Temperature”…").
-- **Applying as it streams.** For `edit_document` the session applies each operation as it arrives (`AssistantToolbox.beginEdit`, `apply(_:to:)`, `finishEdit`, the same steps `edit` takes at once), inside one store transaction held open across the event loop (`store.beginTransaction`/`endTransaction`), so the whole batch is still one undo step.
+- **Applying as it streams.** For `edit_document` the session applies each operation as it arrives (`AssistantToolbox.beginEdit`, `apply(_:to:)`, `finishEdit`, the same steps `edit` takes at once), inside one store transaction held open across the event loop (`store.beginTransaction`/`endTransaction`), so the whole batch is still one undo step. When an operation needs staged files or a terrain map, it and the remaining operations wait for the complete call so the session can prepare them together.
   - When the call arrives it is matched by `useId`: operations the stream missed are applied then, and a call that differs from what streamed is rebuilt from the call.
   - A call the SDK refused on the way (`tool_abandoned`) is taken back; Stop, `done` or a dead process keep what was built, laid out.
   - New patches are laid out once, at the end.
@@ -392,7 +453,7 @@ Ask “Record the Viewer while I open the card and check for jumps” or “Tap 
 
 ### Local models
 
-**Local models get compact instructions** (`AssistantPrompt.system(compact:)`, `AssistantSettings.localCompact`): the reference without shaders, scenes, design tools, the component shelf and templates, about 36% shorter, with a `# Left out` note telling the model to offer a version made of views.
+**Local models get compact instructions** (`AssistantPrompt.system(compact:)`, `AssistantSettings.localCompact`): a scene quick start and the reference without shaders, advanced scene controls, design tools, the component shelf and templates, with a `# Left out` note telling the model to offer a version made of views.
 
 - **Why.** A model on this Mac reads the whole prompt before its first word (a minute or more for 20k tokens on a 27B model), so this is most of its wait; a server with a prompt cache (oMLX) reads it once per chat.
 - **Warming up.** That reading starts while the person types the first message. The composer calls `AssistantSession.warmUp()` on every change of the draft. For a local model, with no message yet and instructions not yet warmed in this chat (`WarmKey`, compared before the prompt is written out, so a keystroke costs nothing), it sends `ChatTransport.warm`:
@@ -539,7 +600,7 @@ With `mode: "parts"` each agent builds one named piece. Parts get no slots in th
 
 ### Cost
 
-Agents cost the main thread. Every tool call, every card's picture (`ViewerSnapshot`) and every slot's live Viewer runs on the main actor, so six agents looking at their prototypes at once can make the window hitch. Not yet measured in the app; moving the hidden runs of headless stores off the main thread is the fix if it shows.
+The chat and shared MCP server prepare staged scene files and terrain maps off the main actor. They reserve up to 64 MiB for staged file data per call. Uncached files load during the edit. Document changes, each card’s picture (`ViewerSnapshot`) and live Viewers still run on the main actor. Multi-shot previews yield between pictures, but an individual render can still make the window hitch.
 
 ## How outside agents drive the app
 
