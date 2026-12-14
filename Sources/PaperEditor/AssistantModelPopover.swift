@@ -200,6 +200,7 @@ struct AssistantModelPopover: View {
     /// Incremented only on keyboard navigation (`↑`/`↓`) so hovering rows never auto-scrolls the list.
     @State private var keyboardScrollNonce = 0
     @FocusState private var searchFocused: Bool
+    @Namespace private var providerPillNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Precomputed render snapshot so `body` decodes OpenRouter JSON and reads saved keys once
@@ -273,11 +274,14 @@ struct AssistantModelPopover: View {
             if snapshot.showsThinking || snapshot.showsFast {
                 Divider().opacity(0.6)
                 executionControls(showsThinking: snapshot.showsThinking, showsFast: snapshot.showsFast)
+                    .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
             }
             Divider().opacity(0.6)
             footer
         }
         .frame(width: 344)
+        .assistantAnimation(AssistantMotion.reveal, value: snapshot.showsThinking)
+        .assistantAnimation(AssistantMotion.reveal, value: snapshot.showsFast)
         .onAppear {
             snapshotRecents = AssistantSettings.recentModels(in: recentModelsText)
             highlightedRowID = session.model.id
@@ -319,6 +323,7 @@ struct AssistantModelPopover: View {
                     .buttonStyle(.borderless)
                     .font(.system(size: 11))
                     .foregroundStyle(AssistantStyle.faint)
+                    .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.78))
             }
         }
         .padding(.horizontal, 9)
@@ -326,8 +331,13 @@ struct AssistantModelPopover: View {
         .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+                .strokeBorder(
+                    searchFocused ? Color.accentColor.opacity(0.45) : AssistantStyle.subtleLine,
+                    lineWidth: 1
+                )
         }
+        .assistantAnimation(AssistantMotion.focus, value: searchFocused)
+        .assistantAnimation(AssistantMotion.control, value: query.isEmpty)
         .padding(.horizontal, 10)
         .padding(.top, 10)
         .padding(.bottom, 8)
@@ -336,48 +346,33 @@ struct AssistantModelPopover: View {
     private func providerStrip(allGroups: [AssistantModelIndex.ProviderGroup]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                providerPill(title: "All", isSelected: selectedProvider == nil, isReady: true) {
-                    selectedProvider = nil
+                ProviderFilterPill(
+                    title: "All",
+                    isSelected: selectedProvider == nil,
+                    isReady: true,
+                    namespace: providerPillNamespace
+                ) {
+                    AssistantMotion.animate(AssistantMotion.segment, reduceMotion: reduceMotion) {
+                        selectedProvider = nil
+                    }
                 }
                 ForEach(allGroups) { group in
-                    providerPill(
+                    ProviderFilterPill(
                         title: group.provider.name,
                         isSelected: selectedProvider == group.provider,
-                        isReady: group.isReady
+                        isReady: group.isReady,
+                        namespace: providerPillNamespace
                     ) {
-                        selectedProvider = selectedProvider == group.provider ? nil : group.provider
+                        AssistantMotion.animate(AssistantMotion.segment, reduceMotion: reduceMotion) {
+                            selectedProvider = selectedProvider == group.provider ? nil : group.provider
+                        }
                     }
                 }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
         }
-    }
-
-    private func providerPill(title: String, isSelected: Bool, isReady: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(AssistantStyle.tiny.weight(isSelected ? .semibold : .medium))
-                .foregroundStyle(
-                    isSelected
-                        ? AnyShapeStyle(.tint)
-                        : isReady ? AnyShapeStyle(AssistantStyle.dim) : AnyShapeStyle(AssistantStyle.faint)
-                )
-                .padding(.horizontal, 7.5)
-                .padding(.vertical, 4)
-                .background(
-                    isSelected ? AssistantStyle.accentSoft : AssistantStyle.fill,
-                    in: .capsule
-                )
-                .overlay {
-                    Capsule().strokeBorder(
-                        isSelected ? Color.accentColor.opacity(0.32) : AssistantStyle.subtleLine,
-                        lineWidth: 0.75
-                    )
-                }
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
+        .assistantAnimation(AssistantMotion.segment, value: selectedProvider)
     }
 
     // MARK: Model List
@@ -449,7 +444,7 @@ struct AssistantModelPopover: View {
             .frame(maxHeight: 248)
             .onChange(of: keyboardScrollNonce) { _, _ in
                 guard let id = highlightedRowID else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.1)) {
+                AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
                     proxy.scrollTo(id)
                 }
             }
@@ -499,7 +494,9 @@ struct AssistantModelPopover: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.tint)
                     .opacity(isSelected ? 1 : 0)
+                    .scaleEffect(isSelected || reduceMotion ? 1 : 0.6)
                     .frame(width: 13)
+                    .assistantAnimation(AssistantMotion.control, value: isSelected)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.title)
@@ -539,6 +536,8 @@ struct AssistantModelPopover: View {
                 in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
             )
             .contentShape(.rect)
+            .assistantAnimation(AssistantMotion.hover, value: isHighlighted)
+            .assistantAnimation(AssistantMotion.control, value: isSelected)
         }
         .buttonStyle(.plain)
         .id(rowID)
@@ -612,35 +611,13 @@ struct AssistantModelPopover: View {
                             .foregroundStyle(AssistantStyle.faint)
                     }
 
-                    HStack(spacing: 2) {
-                        ForEach(AssistantSession.Effort.allCases) { effort in
-                            let selected = session.effort == effort
-                            Button {
-                                session.effort = effort
-                            } label: {
-                                Text(effort.shortTitle)
-                                    .font(AssistantStyle.micro.weight(selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 23)
-                                    .background(
-                                        selected ? AssistantStyle.cardFill : .clear,
-                                        in: .rect(cornerRadius: 6, style: .continuous)
-                                    )
-                                    .overlay {
-                                        if selected {
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
-                                        }
-                                    }
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Thinking level: \(effort.title)")
-                        }
-                    }
-                    .padding(2)
-                    .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
+                    AssistantSegmentedStrip(
+                        options: Array(AssistantSession.Effort.allCases),
+                        selection: session.effort,
+                        title: \.shortTitle,
+                        help: { "Thinking level: \($0.title)" },
+                        onSelect: { session.effort = $0 }
+                    )
                 }
             }
 
@@ -649,7 +626,9 @@ struct AssistantModelPopover: View {
                     Image(systemName: fastBinding.wrappedValue ? "bolt.fill" : "bolt")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(fastBinding.wrappedValue ? AnyShapeStyle(.orange) : AnyShapeStyle(AssistantStyle.dim))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: 16)
+                        .assistantAnimation(AssistantMotion.control, value: fastBinding.wrappedValue)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Fast Mode")
                             .font(AssistantStyle.tiny.weight(.medium))
@@ -681,15 +660,18 @@ struct AssistantModelPopover: View {
                 Label("Provider Settings…", systemImage: "gearshape")
                     .font(AssistantStyle.tiny)
                     .foregroundStyle(AssistantStyle.dim)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(AssistantSubtlePillButtonStyle())
+            .padding(.leading, -6)
             Spacer(minLength: 8)
             Text("↑↓  ↵")
                 .font(AssistantStyle.micro)
                 .foregroundStyle(AssistantStyle.faint)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 
     // MARK: Actions
@@ -726,5 +708,54 @@ struct AssistantModelPopover: View {
         if session.model != model {
             onSelectModel(model)
         }
+    }
+}
+
+/// Interactive provider filter pill with hover state and a gliding `matchedGeometryEffect` selection fill.
+private struct ProviderFilterPill: View {
+    let title: String
+    let isSelected: Bool
+    let isReady: Bool
+    let namespace: Namespace.ID
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(AssistantStyle.tiny.weight(isSelected ? .semibold : .medium))
+                .foregroundStyle(
+                    isSelected
+                        ? AnyShapeStyle(.tint)
+                        : isHovered
+                            ? AnyShapeStyle(AssistantStyle.text)
+                            : isReady ? AnyShapeStyle(AssistantStyle.dim) : AnyShapeStyle(AssistantStyle.faint)
+                )
+                .padding(.horizontal, 7.5)
+                .padding(.vertical, 4)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(AssistantStyle.accentSoft)
+                            .overlay {
+                                Capsule().strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
+                            }
+                            .matchedGeometryEffect(id: "provider-filter-pill", in: namespace)
+                    } else {
+                        Capsule()
+                            .fill(isHovered ? AssistantStyle.raised : AssistantStyle.fill)
+                            .overlay {
+                                Capsule().strokeBorder(AssistantStyle.subtleLine, lineWidth: 0.75)
+                            }
+                    }
+                }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isHovered && !isSelected && !reduceMotion ? 1.02 : 1)
+        .onHover { isHovered = $0 }
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 }

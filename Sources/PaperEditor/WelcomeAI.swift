@@ -367,6 +367,7 @@ struct WelcomePromptDock: View {
     @Binding var remixItem: GalleryItem?
     var isFocused: FocusState<Bool>.Binding
     let onSubmit: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let starterPrompts: [(label: String, prompt: String)] = [
         ("Breathing timer", "Build a calm meditation timer with a glowing shader breathing ring, spring start/pause button, and session length pills."),
@@ -389,7 +390,7 @@ struct WelcomePromptDock: View {
                         Text("Remixing \(item.title)")
                             .font(.caption.weight(.medium))
                         Button {
-                            withAnimation(.snappy(duration: 0.2)) { remixItem = nil }
+                            AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) { remixItem = nil }
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9, weight: .bold))
@@ -404,7 +405,7 @@ struct WelcomePromptDock: View {
                     .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.28), lineWidth: 0.75))
                     .padding(.leading, 4)
                     .padding(.top, 2)
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.92))
                 }
 
                 HStack(spacing: 10) {
@@ -481,8 +482,9 @@ struct WelcomePromptDock: View {
                 .transition(.opacity)
             }
         }
-        .animation(.snappy(duration: 0.2), value: remixItem?.id)
-        .animation(.snappy(duration: 0.2), value: prompt.isEmpty)
+        .assistantAnimation(AssistantMotion.control, value: remixItem?.id)
+        .assistantAnimation(AssistantMotion.control, value: prompt.isEmpty)
+        .assistantAnimation(AssistantMotion.focus, value: isFocused.wrappedValue)
     }
 
     private var modelMenu: some View {
