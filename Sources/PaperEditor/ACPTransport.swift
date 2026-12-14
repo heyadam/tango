@@ -924,12 +924,12 @@ public class ACPTransport: AssistantTransport {
     /// sending no prompt, within `setupTimeout` a request. True when a session opened, so the
     /// program is installed and signed in.
     @discardableResult
-    static func refreshModels(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> Bool {
+    class func refreshModels(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> Bool {
         await checkSession(defaults: defaults, setupTimeout: setupTimeout) == .opened
     }
 
     /// `refreshModels`, saying why a session did not open.
-    static func checkSession(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> SessionCheck {
+    class func checkSession(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> SessionCheck {
         let transport = Self(line: JSONLineProcess(), defaults: defaults, setupTimeout: setupTimeout)
         return await transport.checkSession()
     }

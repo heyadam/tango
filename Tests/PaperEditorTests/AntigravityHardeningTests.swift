@@ -217,7 +217,7 @@ struct AntigravityHardeningTests {
         defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
         let line = AntigravityTransportTests.FakeLine()
         let emptyProbe = AntigravityTransport(
-            line: line, findProgram: { hangScript }, makeFolder: { workDir }, defaults: defaults, agyHomes: []
+            line: line, findProgram: { hangScript }, makeFolder: { workDir }, defaults: defaults
         )
         let checkTask = Task { await emptyProbe.checkSession() }
         await line.answer("initialize", ["protocolVersion": 1])

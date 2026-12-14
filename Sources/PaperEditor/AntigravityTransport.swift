@@ -43,7 +43,11 @@ public final class AntigravityTransport: ACPTransport {
 
     override func launchArguments(_ launch: Launch) -> [String] { Self.arguments }
 
+    /// The folder of a model probe, kept so its conversation can be removed after the program ends.
+    private var probeFolder: URL?
+
     override func sessionParams(folder: URL, toolServer: ToolServerAddress?) -> [String: Any] {
+        if toolServer == nil { probeFolder = folder }
         var params = super.sessionParams(folder: folder, toolServer: toolServer)
         if toolServer != nil {
             params["_meta"] = ["antigravity": ["eagerMcpServers": [ChatToolServer.name]]]
@@ -164,6 +168,37 @@ public final class AntigravityTransport: ACPTransport {
 
     override class func turnProblem(stopReason: String?, error: Any?, meta: Any?) -> String? {
         AntigravityAccount.problem(stopReason: stopReason, error: error, meta: meta)
+    }
+
+    /// A session with no model choices does not count as a fresh model list, so Welcome asks again.
+    /// The conversation the probe opened is removed once the program has gone.
+    override func checkSession() async -> SessionCheck {
+        let result = await super.checkSession()
+        if result == .opened {
+            let values = Self.values(of: option(.model) ?? [:])
+            if Self.menuModels(from: values.map(\.value)).isEmpty {
+                defaults.removeObject(forKey: Self.refreshedKey)
+            }
+        }
+        if let id = sessionID, let folder = probeFolder {
+            probeFolder = nil
+            let deadline = Date().addingTimeInterval(ProcessTransport.stopGrace + 2)
+            while !closed, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            if closed { AntigravityAccount.removeProbeSession(id, folder: folder) }
+        }
+        return result
+    }
+
+    /// Tries `agy usage` and `agy models` before opening an ACP session.
+    override class func checkSession(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> SessionCheck {
+        guard let program = await ProcessTransport.findProgram(executable) else {
+            forgetReady(in: defaults)
+            return .missing
+        }
+        if let check = await AntigravityAccount.checkSessionless(program: program, defaults: defaults) {
+            return check
+        }
+        return await super.checkSession(defaults: defaults, setupTimeout: setupTimeout)
     }
 
     /// The tool a call's `name` is: exactly `mcp_tango_<tool>`.
