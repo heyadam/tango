@@ -1,4 +1,5 @@
 import Foundation
+import PaperEngine
 import PaperModel
 import Testing
 @testable import PaperEditor
@@ -15,6 +16,27 @@ import Testing
         ], values: ["rayTracing": .bool(false)])
         screen.children = [view]
         return DocumentStore(package: DocumentPackage(document: PaperModel.Document(screen: screen)))
+    }
+
+    @Test func diagnosticReplaysUseTheViewersExtensionRegistry() async throws {
+        func capture(_ value: Double) async throws -> Data {
+            let store = fixture(0.5)
+            let ext = try Fixture.package(script: "function evaluate(i, o) { o.total = \(value); }")
+            store.setRegistry(Fixture.registry(ext))
+            let source = store.addPatch(Fixture.kind)
+            let layer = try #require(store.document.screen.children.first)
+            let view = try #require(store.viewNode(for: layer.id))
+            let input = SceneUse.portID(object: "finish", "roughness")
+            try #require(store.connect(from: PortRef(node: source, port: "total"), to: PortRef(node: view.id, port: input)))
+            var reply = try AssistantToolbox(store: store).sceneDiagnostic("capture_debug_view",
+                input: ["frames": 1, "view": "roughness"], sceneID: layer.id)
+            await reply.finishShots()
+            try #require(!reply.isError && reply.images.count == 2, "\(reply.text)")
+            return try #require(reply.images.last)
+        }
+        let smooth = try await capture(0.1)
+        let rough = try await capture(0.9)
+        #expect(smooth != rough)
     }
 
     @Test func liveToolsDiagnoseAndVerifyTheSameReplayOnTwoSnapshots() async throws {

@@ -11,7 +11,8 @@ extension AssistantToolbox {
     func sceneDiagnostic(_ name: String, input: [String: Any], sceneID: LayerID?) throws -> AssistantToolResult {
         var package = store.package
         package.document = store.runtimeDocument
-        let runtime = Runtime(document: package.document, registry: store.registry)
+        let registry = store.runtimeRegistry
+        let runtime = Runtime(document: package.document, registry: registry)
         runtime.tick(dt: 0)
         let scenes = runtime.resolved.children.filter { $0.scene != nil }
         guard scenes.count == 1, let layer = scenes.first, let scene = layer.scene,
@@ -48,6 +49,7 @@ extension AssistantToolbox {
         var request = SceneReplay(document: layer.name, name: replay, comparison: compare ? .quality : nil,
                                   runs: compare ? 2 : 1, warmup: 4, frames: frames, scale: 1, frame: frame,
                                   revision: ProcessInfo.processInfo.environment["TANGO_REVISION"] ?? "unspecified", view: mode)
+        request.registry = registry
         request.maxSide = 2048
         request.targetID = layer.id
         do { _ = try request.sceneIndex(in: runtime.resolved) }
