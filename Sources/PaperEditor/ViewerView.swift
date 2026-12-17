@@ -669,6 +669,7 @@ public final class ViewerView: NSView {
             self.occlusionObserver = nil
         }
         if let window {
+            store.openPendingDebugger(in: self)
             occlusionObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
             ) { [weak self] _ in

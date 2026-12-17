@@ -6,6 +6,21 @@ import PaperModel
 import Testing
 
 @Suite struct RendererDebuggerTests {
+    @Test func debuggerRequestWaitsForTheViewerWindow() {
+        let store = DocumentStore()
+        store.setViewerVisible(false)
+        store.requestRendererDebugger()
+        #expect(store.showsViewer)
+        let viewer = ViewerView(store: store, sendsRequests: false, usesMicrophone: false)
+        defer { viewer.stop() }
+        #expect(viewer.debuggerPanel == nil)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = viewer
+        #expect(viewer.debuggerPanel != nil)
+        window.contentView = nil
+    }
+
     @Test func liveHistorySeparatesCachedSkippedAndFailedRequests() throws {
         let profiler = SceneProfiler { _ in }
         let pass = GPUTiming.Pass(name: "Scene", start: 1, end: 1.005)
