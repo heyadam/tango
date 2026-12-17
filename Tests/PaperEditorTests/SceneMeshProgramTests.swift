@@ -4,6 +4,29 @@ import PaperModel
 @testable import PaperEditor
 
 extension AgentSceneTests {
+    @Test func meshFitIgnoresVerticesOutsideRetainedFaces() throws {
+        let parts = try SceneMeshProgram.build("""
+        part("Triangle");
+        mesh([[100,0,0],[0,0,0],[1,0,0],[0,1,0]],[[0,0,1],[1,2,3]]);
+        """)
+        let part = try #require(parts.first)
+        #expect(part.center == SIMD3<Float>(0.5, 0.5, 0))
+        #expect(part.span == 1)
+    }
+
+    @Test func reflectedInstancesPreserveOutwardNormals() throws {
+        let parts = try SceneMeshProgram.build("""
+        part("Mirrors");
+        define("triad",()=>mesh([[0,0,0],[1,0,0],[0,1,0]],[[0,1,2]]));
+        instance("triad",[0,0,0],[-1,1,1]);
+        instance("triad",[2,0,0],[-1,-1,1]);
+        """)
+        let obj = String(decoding: try #require(parts.first).data, as: UTF8.self)
+        let normals = obj.split(separator: "\n").filter { $0.hasPrefix("vn ") }
+        #expect(normals.count == 6)
+        #expect(normals.allSatisfy { $0.hasSuffix(" 1.0") })
+    }
+
     @Test func meshRecipeAndIncrementalUpdates() async throws {
         let source = """
         part("Arc",{color:"#887744",surfaceGrain:0.7});

@@ -767,7 +767,7 @@ final class SceneSurface {
         sampleCount = 0
         needsRefinement = false
         history = nil
-        preview = nil
+        resetPreview()
         rayBindings = nil
         built = nil
         shadows.invalidate()
@@ -812,12 +812,26 @@ final class SceneSurface {
     #endif
     /// What the picture on show was drawn from, so the same scene is not drawn twice.
     private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int, temporal: Bool, debug: SceneDebugMode)?
-    private(set) var preview: SceneTemporal?
     private(set) var debugUnavailableReason: String?
     private var diagnosticFrameRequested = false
 
     /// Bypass the idle cache once, without discarding valid temporal history.
     func requestDiagnosticFrame() { diagnosticFrameRequested = true }
+    // Keep a failed allocation until this live preview ends or its configuration changes.
+    private var previewRequest: (size: SIMD2<Int>, mode: String)?
+    private(set) var preview: SceneTemporal?
+
+    func updatePreview(size: SIMD2<Int>, mode: String, make: () -> SceneTemporal?) {
+        guard previewRequest?.size != size || previewRequest?.mode != mode else { return }
+        previewRequest = (size, mode)
+        preview = nil
+        preview = make()
+    }
+
+    func resetPreview() {
+        previewRequest = nil
+        preview = nil
+    }
     private var outputSize = SIMD2<Int>.zero
 
     init(rendering: SceneRendering) {
@@ -1091,7 +1105,7 @@ final class SceneSurface {
             ring.settle()
             display.contents = nil
             shown = nil
-            preview = nil
+            resetPreview()
             return
         }
         width = min(width, ShaderSurface.limit)
@@ -1104,11 +1118,11 @@ final class SceneSurface {
         let target = SIMD2(Int(width), Int(height))
         let mode = scene.value("temporal").textValue
         if temporal && !synchronous && scene.value("backdrop").boolValue {
-            if preview?.outputSize != target || preview?.mode != mode {
-                preview = SceneTemporal(rendering: rendering, size: target, mode: mode)
+            updatePreview(size: target, mode: mode) {
+                SceneTemporal(rendering: rendering, size: target, mode: mode)
             }
         } else {
-            preview = nil
+            resetPreview()
         }
         if let preview {
             width = CGFloat(preview.inputSize.x)
