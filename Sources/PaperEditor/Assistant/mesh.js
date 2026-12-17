@@ -139,7 +139,12 @@ function instance(name,position,scale=1,rotation=[0,0,0]) {
         [y,z]=turn(y,z,a); [z,x]=turn(z,x,b); [x,y]=turn(x,y,c);
         vertex(add(position,[x,y,z]),source.v[i+3],source.v[i+4]);
     }
-    for(let i=0;i<source.f.length;i+=3) tri(base+source.f[i],base+source.f[i+1],base+source.f[i+2]);
+    // A reflection reverses face orientation. Preserve the original outward normals.
+    const mirror=s[0]*s[1]*s[2]<0;
+    for(let i=0;i<source.f.length;i+=3){
+        const b=base+source.f[i+1], c=base+source.f[i+2];
+        tri(base+source.f[i],mirror?c:b,mirror?b:c);
+    }
 }
 // Surface nets. Place one vertex at the mean zero crossing of each active
 // cell and connect four neighbours around each sign-changing lattice edge.

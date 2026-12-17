@@ -74,6 +74,27 @@ import Testing
         #expect(try draw() == 0)
     }
 
+    @Test func failedPreviewCreationWaitsForAConfigurationChange() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var attempts = 0
+        func request(_ width: Int, _ mode: String) {
+            surface.updatePreview(size: [width, 150], mode: mode) {
+                attempts += 1
+                return nil
+            }
+        }
+        request(240, "MetalFX AA")
+        request(240, "MetalFX AA")
+        #expect(attempts == 1)
+        #expect(surface.preview == nil)
+        request(241, "MetalFX AA")
+        request(241, "MetalFX Upscale")
+        #expect(attempts == 3)
+        surface.resetPreview()
+        request(241, "MetalFX Upscale")
+        #expect(attempts == 4)
+    }
+
     @Test func temporalHistoryIsLocalToMovingOpaqueViews() throws {
         let rendering = try #require(SceneRendering.shared)
         let surface = SceneSurface(rendering: rendering)
