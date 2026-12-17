@@ -1,2 +1,5 @@
 docs/assets/*.png binary
 docs/assets/*.gif binary
+
+# Generated geometry for the offline forest generator.
+Sources/PaperEditor/Spruce.obj linguist-generated=true

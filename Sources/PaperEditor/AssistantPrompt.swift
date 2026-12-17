@@ -7,7 +7,7 @@ import PaperModel
 /// reference of every view, property, patch and component generated from the code, so it
 /// never goes stale.
 public enum AssistantPrompt {
-    /// `compact` leaves out what only a large model manages (shaders, scenes, design tools,
+    /// `compact` leaves out what only a large model manages (shaders, advanced scene controls, design tools,
     /// the component shelf), so a model on this Mac reads a third less before its first word.
     public static func system(
         registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false, compact: Bool = false,
@@ -94,7 +94,7 @@ public enum AssistantPrompt {
         \(coreReference(asking: asking ?? plainAsking, recording: recording))
 
         \(compact ? leftOut : designToolsAndShaders)
-        \(compact ? "" : scenes)
+        \(compact ? sceneQuickStart : scenes)
 
         \(assets())
 
@@ -300,6 +300,7 @@ public enum AssistantPrompt {
         to; `inside` is the view whose level it is kept in (absent means the screen's level).
         - `cables` are written `from.output -> to.input`, with a view named by its id and a \
         published port by its name.
+        - Over 32 objects, scenes show a page instead of every port. Call `get_document` with `scene` (view id) and optional `object` (name or id) for stored values and drivers or `offset` for the next page. Use `full_scenes:true` only for exhaustive reads.
         - A scene view has `scene`: its `inputs` (camera, light, surroundings) and its \
         `objects`, each with its shape and what is set on it; `in` lists the names `connect` \
         takes. In `cables` a scene input is written `scene.cameraYaw` or `scene.<object id>.rotationY`.
@@ -381,7 +382,7 @@ public enum AssistantPrompt {
         code, sets its inputs, or both. `add_view` with kind `shader` takes `shader` and `inputs` too.
         - `set_scene` {view, inputs?: {input: value}, objects?: [{id?, name, shape?, ...}], remove?: [names]} \
         changes a scene view. An object in `objects` is found by its `id` (from `get_document`), \
-        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too.
+        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too. See scenes for generate, lighting, weather, frame, animate and imports.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
         - `tidy_patches` {inside?, patches?: [..]} lays a level of the graph out afresh: the \
@@ -438,7 +439,7 @@ public enum AssistantPrompt {
         # Left out
 
         These instructions are shortened for a model running on this Mac. They leave out shader \
-        and scene views, design tools and the built-in component shelf. Build with views and \
+        views, advanced scene controls, design tools and the built-in component shelf. Build with views and \
         patches; if the person asks for one of those, say that a larger model (Claude, for one) \
         handles it better, and offer a version made of views.
 
@@ -684,6 +685,16 @@ public enum AssistantPrompt {
         """),
     ]
 
+    static let sceneQuickStart = """
+        `add_view` kind `scene` and `set_scene` support lighting (studio, golden, neon), weather (clear, snow, rain, mist), explicit inputs overriding presets, frame (object/group name or * for all), and animate. Example operation
+        \(sceneRecipe)
+        Use `preview:{"scene":"Peak","shots":[{},{"yaw":25,"seconds":1}]}` in edit_document or pass the same object to view_prototype. Returns scene diagnostics and up to four independent shots with optional yaw, pitch, distance, seconds (0–30), tap {x,y}. The document camera stays put.
+        """
+
+    static let sceneRecipe = #"""
+        {"op":"add_view","kind":"scene","name":"Peak","properties":{"width":360,"height":540},"lighting":"golden","weather":"snow","generate":[{"kind":"terrain","name":"Ridge","seed":7,"width":24,"depth":24,"height":3.5},{"kind":"forest","name":"Pines","terrainSeed":7,"width":24,"depth":24,"height":3.5,"count":280,"fields":{"size":2.65}}],"inputs":{"cameraPitch":10,"cameraDistance":11,"cameraTargetY":3.05,"lightYaw":177,"lightPitch":8,"fieldOfView":40,"mistDensity":0.1,"mistHeight":2.2,"fogDensity":0.033,"windX":0.12,"shadowSpan":26,"snowCover":0.28,"contrast":1.1},"animate":[{"input":"weatherTime","mode":"clock"},{"input":"snow","to":0,"seconds":3},{"object":"Pines","input":"time","mode":"clock"},{"object":"Crest","input":"drift","mode":"loop","to":2,"seconds":180}],"objects":[{"name":"Crest","shape":"cloud","scaleX":30,"scaleY":3.4,"scaleZ":11,"x":-11,"y":6,"z":-8,"density":0.74,"coverage":0.42}]}
+        """#
+
     /// What agents are told about scene views.
     static var scenes: String {
         """
@@ -695,7 +706,12 @@ public enum AssistantPrompt {
         drawn over the view's `fill` (clear unless you set one) and under the views inside \
         it, so labels and buttons go in it like in any view.
 
+        \(sceneQuickStart)
+        - generate takes 1–32 entries {kind,name,seed?,width?,depth?,height?,count?,fields?}. Use terrain for a displaced plane, forest or scatter for GPU copies (fields.model for an asset, terrainSeed and matching dimensions for relief), city for grouped towers, water for ocean. Fields override object inputs. Use fresh names, then edit by name or id. Limit 512 objects. Explicit objects follow generated ones.
+        - animate takes 1–32 {object?,input,mode?,from?,to?,seconds?,name?}. Omit object for scene inputs. Use the id of a numeric input. tap (default) eases to the target and reverses on the next tap. loop repeats linearly. clock sends raw seconds for weatherTime, ocean time or particle time. Edit existing drivers by patch id.
+        - For Blender, use the manifest from scripts/scene-import.py. Include imports (file name to digest) and/or geometry (digest of a named JSON object list) on the scene operation. Give model and map inputs their file names. Never send paths or binary data.
         - Use shape `group` for a movable assembly. Set a child's `parent` to its group name. Positions and rotations are local. Group Scale is uniform.
+        - Use `materials:{"Metal":"aluminum","Lens":"glass"}` for named presets (also carbon and wax). Set `material` on a surface or generator fields. Customize with an object edit by material name.
         - Define shape `material` once, then set `material` on surfaces to its name. Stored or cabled surface inputs override shared values. Send null for an override to inherit again. Empty parent or material names unlink.
         - Spatial patches carry arrays [x,y,z]. Pack with vector3D, split with split3D. Attach sceneObject, project3D, unproject3D, surfaceSample and drag3D to a Scene. Use stable object IDs for target. sceneObject.position is world space. project3D.point is scene-local on output, so use a child view with top-left anchor. Wire drag3D x/y/z to the object's local axes. orbitCamera takes Pan translation, panning and velocity plus Pinch scale and pinching. Wire yaw, pitch and distance to the camera.
         - For a bouncing sphere chain collider3D.colliders into rigidBody3D.colliders and wire its X, Y, Z to a scene object. Feed force3D.impulse from a tap. Use path3D with cameraFollow for a moving shot. Cable modelAnimation.progress to Animation Progress to play rigid USD transforms.
@@ -785,7 +801,7 @@ public enum AssistantPrompt {
         - Use clearcoat for lacquer, sheen for fabric, anisotropy for brushed highlights. Local lights can set castsShadow for Full or Interactive tracing. Try contactShade for depth-based shading and bounceLight (0 to 1) for nearby color spill. Softbox and Alpenglow are studio and outdoor environments. Enable refineStill for five temporal samples after motion stops. cameraOrthographic uses parallel rays.
         - Cable seconds to weatherTime for moving rain and snow. rain, snow, wetness and snowCover each range from 0 to 1. windX and windZ are units per second. Set mistHeight and mistDensity for low drifting fog. With backdrop on, temporal can be MetalFX AA, MetalFX Upscale (1.5×) or MetalFX Performance (2×) for moving previews.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
-        use one that is already among the document's files, and only the person can add one \
+        use one in the document, a staged OBJ or a file the person adds \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \
         "polyhaven:<id>@1k"`, or cable a `polyHavenModel` patch's `model` into "<object> Model" \
         (furniture, plants, food, props, with their own textures). It is fitted to 1 unit and keeps its own colors until you \

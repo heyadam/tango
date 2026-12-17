@@ -49,7 +49,8 @@ let package = Package(
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
             // And elkjs, the engine that lays out patches agents add and Tidy (`ElkLayout`).
-            resources: [.copy("Assistant"), .copy("Elk")],
+            // The forest generator embeds this mesh in the document for the player.
+            resources: [.copy("Assistant"), .copy("Elk"), .copy("Spruce.obj")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.

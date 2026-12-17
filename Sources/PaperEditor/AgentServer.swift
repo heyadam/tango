@@ -21,6 +21,18 @@ public final class AgentServer {
     /// Called when a tool call begins (`name`) and finishes (`nil`), for live UI indicators.
     public var onActivity: ((String?) -> Void)?
 
+    // One listener can serve several connections while a scene is preparing.
+    private var activeCalls = 0
+    private func beginCall(_ name: String) {
+        activeCalls += 1
+        onActivity?(name)
+    }
+
+    private func endCall() {
+        activeCalls -= 1
+        if activeCalls == 0 { onActivity?(nil) }
+    }
+
     public init(documents: OpenDocuments = .shared, variations: AgentVariationStore? = nil) {
         self.documents = documents
         // Share one variation store for the app's live OpenDocuments so listener restarts
@@ -40,6 +52,53 @@ public final class AgentServer {
             return answers.isEmpty ? nil : Self.encode(answers)
         }
         return answer(parsed).map(Self.encode)
+    }
+
+    /// The live HTTP listener can suspend between messages in a batch.
+    func handleLive(_ body: Data) async -> Data? {
+        guard let parsed = try? JSONSerialization.jsonObject(with: body) else { return handle(body) }
+        if let batch = parsed as? [Any] {
+            var replies = [[String: Any]]()
+            for message in batch {
+                if let reply = await answerLive(message) { replies.append(reply) }
+            }
+            return replies.isEmpty ? nil : Self.encode(replies)
+        }
+        return await answerLive(parsed).map(Self.encode)
+    }
+
+    private func target(_ arguments: [String: Any]) throws -> DocumentStore {
+        if let variation = arguments["variation"] as? String, !variation.isEmpty {
+            return try variations.find(variation).store
+        }
+        return try documents.find(arguments["document"] as? String).store
+    }
+
+    private func answerLive(_ any: Any) async -> [String: Any]? {
+        guard let message = any as? [String: Any], message["method"] as? String == "tools/call",
+              let id = message["id"], !(id is NSNull), let params = message["params"] as? [String: Any],
+              let name = params["name"] as? String, let args = params["arguments"] as? [String: Any],
+              let plan = ScenePreparation.Plan.work(name, args), invalidCall(name, args) == nil,
+              let store = try? target(args) else { return answer(any) }
+        let scope = store.scope
+        let revision = store.documentRevision
+        beginCall(name)
+        defer { endCall() }
+        var tools = AssistantToolbox(store: store, editName: Self.editName)
+        tools.preparation = await plan.prepare()
+        guard !Task.isCancelled else {
+            return Self.success(id: id, reply("Scene preparation cancelled.", isError: true))
+        }
+        guard (try? target(args)) === store, scope == store.scope else {
+            return Self.success(id: id, reply("Scene target changed during preparation. Retry with a document id.", isError: true))
+        }
+        guard name != "edit_document" || revision == store.documentRevision else {
+            return Self.success(id: id, reply("Document changed during preparation. Read its current state and retry.", isError: true))
+        }
+        var result = tools.call(name, input: args)
+        if !result.isError, name == "edit_document" { store.noteExternalAgentActivity() }
+        await result.finishShots()
+        return Self.success(id: id, reply(result.text, images: result.images, isError: result.isError))
     }
 
     private func answer(_ any: Any) -> [String: Any]? {
@@ -74,9 +133,9 @@ public final class AgentServer {
             guard let name = params["name"] as? String, Self.tools.contains(where: { $0["name"] as? String == name }) else {
                 return Self.failure(id: id, code: -32602, message: "Unknown tool \(params["name"] ?? "")")
             }
-            onActivity?(name)
+            beginCall(name)
             let result = call(name, params["arguments"] as? [String: Any] ?? [:])
-            onActivity?(nil)
+            endCall()
             return Self.success(id: id, result)
         case "resources/list":
             return Self.success(id: id, ["resources": Self.resources])
@@ -128,7 +187,7 @@ public final class AgentServer {
         Self.toolResult(text, images: images.map { ($0.base64EncodedString(), AssistantToolResult.mediaType(for: $0)) }, isError: isError)
     }
 
-    private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
+    private func invalidCall(_ name: String, _ arguments: [String: Any]) -> [String: Any]? {
         if name == "set_window", arguments["variation"] != nil {
             return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
         }
@@ -137,6 +196,11 @@ public final class AgentServer {
             let allowed = props.keys.sorted().joined(separator: ", ")
             return reply("Unknown argument \"\(key)\": \(name) takes \(allowed.isEmpty ? "no arguments" : allowed).", isError: true)
         }
+        return nil
+    }
+
+    private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
+        if let error = invalidCall(name, arguments) { return error }
         do {
             return try runTool(name, arguments)
         } catch let problem as OpenDocuments.NotFound {
@@ -234,12 +298,7 @@ public final class AgentServer {
             return reply(referenceText(for: store, topics: topics))
 
         default:
-            let store: DocumentStore
-            if let variationID = arguments["variation"] as? String, !variationID.isEmpty {
-                store = try variations.find(variationID).store
-            } else {
-                store = try documents.find(arguments["document"] as? String).store
-            }
+            let store = try target(arguments)
             let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
             if !result.isError, name == "edit_document" || name == "undo" || name == "redo" {
                 store.noteExternalAgentActivity()
@@ -814,7 +873,13 @@ public final class AgentServer {
         ),
         tool(
             "get_document",
-            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error.",
+            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error. Large scenes return an outline. Pass scene for focused inspection.",
+            [
+                "scene": ["type": "string", "description": "Inspect just this scene view by id or name, with camera diagnostics."],
+                "object": ["type": "string", "description": "Within scene, show stored inputs and drivers for one object by name or id."],
+                "offset": ["type": "integer", "description": "Start of next scene page, zero based."],
+                "full_scenes": ["type": "boolean", "description": "Expand every scene and port in the document."],
+            ],
             readOnly: true
         ),
         tool(
@@ -835,6 +900,8 @@ public final class AgentServer {
             "view_prototype",
             "See the prototype as the Viewer shows it, shader views included. Starts fresh unless `live: true` is passed (which captures the exact current frame of the designer's running Viewer). Optionally tap coordinates (`tap`) or a named view (`view`), then draw after `seconds`.",
             [
+                "scene": ["type": "string", "description": "Scene for shots."],
+                "shots": ["type": "array", "items": ["type": "object"], "description": "Scene inspection plus 1–4 fresh previews, each {yaw?, pitch?, distance?, seconds?, tap?:{x,y}}. Overrides affect only the picture."],
                 "tap": pointSchema.merging(["description": "Where to tap, in screen points."]) { $1 },
                 "view": ["type": "string", "description": "Tap the center of this view (name, id, or ref), resolved from live layout."],
                 "seconds": ["type": "number", "description": "How long to let it run before drawing. Use about 1 after a tap."],

@@ -7,6 +7,26 @@ import PaperModel
 @testable import PaperEditor
 
 @Suite struct AgentServerTests {
+    @Test func sceneShotsAndInspectionThroughMCP() throws {
+        let store = DocumentStore()
+        let server = server(("Studio", store))
+        let stage: [String: Any] = ["op":"add_view","kind":"scene","name":"Stage","lighting":"studio","frame":"Rig",
+            "objects":[["shape":"group","name":"Rig","x":4,"rotationY":35],
+                       ["shape":"roundedBox","name":"Case","parent":"Rig","x":2,"scaleX":3]] as [[String: Any]]]
+        let shots: [[String: Any]] = [[:], ["yaw":85]]
+        let preview: [String: Any] = ["scene":"Stage","shots":shots]
+        let edit = try call(server, "edit_document", ["operations":[stage],"preview":preview])
+        #expect(!edit.isError && edit.images == 2)
+        let original = store.document
+        let scene = try #require(original.screen.children.first?.scene)
+        #expect(scene.number("cameraTargetX") > 5)
+        let detail = try call(server, "get_document", ["scene":"Stage","object":"Case"])
+        #expect(detail.text.contains("pivot") && !detail.text.contains("patches"))
+        #expect(try call(server, "view_prototype", preview).images == 2)
+        #expect(try call(server, "view_prototype", ["scene":"Stage","shots":[["seconds":1e300]]]).isError)
+        #expect(store.document == original)
+    }
+
     private func ask(_ server: AgentServer, _ method: String, _ params: [String: Any] = [:], id: Any? = 1) throws -> [String: Any] {
         var message: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
         if let id { message["id"] = id }
