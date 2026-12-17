@@ -65,7 +65,7 @@ nonisolated enum SceneMeshProgram {
             SIMD3(item.v[5*i], item.v[5*i+1], item.v[5*i+2])
         }
         var normals = [SIMD3<Float>](repeating: .zero, count: count)
-        var low = point(0), high = low
+        var low = SIMD3<Float>(repeating: .infinity), high = -low
         var faces = ""
         for i in stride(from: 0, to: item.f.count, by: 3) {
             let a = item.f[i], b = item.f[i+1], c = item.f[i+2]

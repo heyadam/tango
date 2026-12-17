@@ -27,7 +27,10 @@ nonisolated struct ScenePreparation: Sendable {
                 if let script = op["mesh"] as? String { scripts.append(script) }
                 if let digest = op["geometry"] as? String { geometry.append(digest) }
                 guard let generators = op["generate"] as? [[String: Any]], generators.count <= 32 else { continue }
+                // Prepare at most one full batch of distinct maps. Later seeds
+                // still resolve on demand when their operations actually apply.
                 for generator in generators {
+                    if seeds.count >= 32 { break }
                     let kind = generator["kind"] as? String
                     if kind == "terrain", let seed = AssistantToolbox.whole(generator["seed"] ?? 1) { seeds.insert(seed) }
                     if kind == "forest" || kind == "scatter", let seed = AssistantToolbox.whole(generator["terrainSeed"]) {
@@ -72,8 +75,13 @@ nonisolated struct ScenePreparation: Sendable {
                 }
             }
             for seed in seeds {
-                if Task.isCancelled { break }
-                result.maps[seed] = Result { try AssistantToolbox.heightPNG(seed) }
+                if Task.isCancelled || budget <= 0 { break }
+                let map = Result { try AssistantToolbox.heightPNG(seed) }
+                if case .success(let data) = map {
+                    guard data.count <= budget else { break }
+                    budget -= data.count
+                }
+                result.maps[seed] = map
             }
             return result
         }
