@@ -32,6 +32,8 @@ extension SceneRendering {
 
 /// A target-centered directional depth map. Optional and independent of ray tracing.
 final class SceneShadows {
+    private(set) var drawCount = 0
+    private(set) var casterCount = 0
     private var map: MTLTexture?
     private var lastProjection: simd_float4x4?
 
@@ -46,6 +48,8 @@ final class SceneShadows {
 
     func render(_ scene: SceneUse, items: [SceneItem], uniforms: inout SceneRendering.SceneUniforms,
                 rendering: SceneRendering, buffer: MTLCommandBuffer) -> MTLTexture? {
+        drawCount = 0
+        casterCount = 0
         let span = SceneRendering.clamp(scene.number("shadowSpan"), 0, 2000)
         guard span >= 0.01, items.contains(where: { $0.uniforms.isSolid }) else { map = nil; invalidate(); return nil }
         if map == nil { map = Self.texture(device: rendering.compiler.device, size: 1536) }
@@ -81,9 +85,45 @@ final class SceneShadows {
         encoder.setDepthStencilState(rendering.depth)
         encoder.setDepthBias(1, slopeScale: 1.2, clamp: 0.002)
         encoder.setFragmentSamplerState(rendering.sampler, index: 0)
+        // Cull against the light, never the camera. Displacement and particle
+        // motion can move a caster beyond the bounds of its source mesh.
+        // Depth-only writes commute. Group rigid casters by geometry even
+        // across different materials and nonadjacent objects in the document.
+        var groups: [UInt64: Int] = [:]
+        var batches: [(geometry: SceneGeometry, models: [simd_float4x4])] = []
         for item in items where item.uniforms.isSolid {
-            encoder.setRenderPipelineState(item.particles == nil ? rendering.shadow : rendering.shadowCopies)
-            rendering.draw(item, on: encoder, shadow: true)
+            let geometry = item.part.geometry
+            let rigid = item.particles == nil && item.uniforms.detail.y == 0
+            if rigid && geometry.outside(source.viewProjection * item.uniforms.model) { continue }
+            casterCount += 1
+            if rigid && item.uniforms.detail.x == 0 {
+                let index = groups[geometry.id] ?? batches.count
+                if index == batches.count {
+                    groups[geometry.id] = index
+                    batches.append((geometry, []))
+                }
+                batches[index].models.append(item.uniforms.model)
+            } else {
+                encoder.setRenderPipelineState(item.particles == nil ? rendering.shadow : rendering.shadowCopies)
+                rendering.draw(item, on: encoder, shadow: true)
+                drawCount += 1
+            }
+        }
+        encoder.setRenderPipelineState(rendering.shadowSolid)
+        // Metal's inline argument limit is 4 KiB. Split larger batches without
+        // allocating a persistent upload buffer or waiting on previous frames.
+        let limit = 4096 / MemoryLayout<simd_float4x4>.stride
+        for (geometry, models) in batches {
+            encoder.setVertexBuffer(geometry.vertices, offset: 0, index: 0)
+            models.withUnsafeBufferPointer { matrices in
+                for start in stride(from: 0, to: matrices.count, by: limit) {
+                    let count = min(limit, matrices.count - start)
+                    encoder.setVertexBytes(matrices.baseAddress! + start, length: count * MemoryLayout<simd_float4x4>.stride, index: 2)
+                    encoder.drawIndexedPrimitives(type: .triangle, indexCount: geometry.indexCount, indexType: .uint32,
+                                                  indexBuffer: geometry.indices, indexBufferOffset: 0, instanceCount: count)
+                    drawCount += 1
+                }
+            }
         }
         encoder.endEncoding()
         lastProjection = items.contains { ($0.particles?.timing.z ?? 0) > 1.5 } ? nil : uniforms.sunlight

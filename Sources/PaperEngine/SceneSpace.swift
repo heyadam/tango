@@ -62,10 +62,24 @@ public struct SceneSpace: Sendable {
     public subscript(_ id: String) -> Placement? { placements[id] }
 
     public init(_ scene: SceneUse) {
+        self.init(scene, reusing: nil)
+    }
+
+    package var objects: [SceneObject] { scene.objects }
+
+    /// A root depends only on its own inputs. Reuse its fitted placement when
+    /// another object animates. Descendants still resolve their complete chain.
+    package init(_ scene: SceneUse, reusing previous: SceneSpace?) {
         self.scene = scene
+        placements.reserveCapacity(scene.objects.count)
         var groups: [String: SceneObject] = [:]
         for object in scene.objects where object.shape == .group { groups[object.id] = object }
-        for object in scene.objects where object.shape != .material {
+        for (index, object) in scene.objects.enumerated() where object.shape != .material {
+            if object.parentID == nil, let previous, previous.scene.objects.indices.contains(index),
+               previous.scene.objects[index] == object, let placement = previous[object.id] {
+                placements[object.id] = placement
+                continue
+            }
             var chain = [object], seen: Set<String> = [object.id]
             while let id = chain.last?.parentID, let next = groups[id], placements[id] == nil, seen.insert(id).inserted {
                 chain.append(next)

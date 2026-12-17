@@ -275,7 +275,7 @@ public final class LayerRenderer {
             return url
         }
         for item in staged {
-            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, resolveModel: resolveModel)
+            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, canSkip: behind.isEmpty, resolveModel: resolveModel)
             if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
         }
         for item in plain {
@@ -334,9 +334,9 @@ public final class LayerRenderer {
     /// Whether drawing scene and shader views waits until the GPU has finished each frame.
     /// On (the default) for everything that reads a picture back right after a frame:
     /// `ViewerSnapshot`, papertool, recordings, thumbnails and tests. A host that only shows
-    /// its frames (a live Viewer's display link, the player) turns it off, and its frames
-    /// wait only until the GPU has them scheduled, which is enough for Core Animation to
-    /// show them. Background Blur still needs completed pixels. Call `finishGPUWork`
+    /// its frames (a live Viewer's display link, the player) turns it off. Live scenes
+    /// can skip superseded poses while the GPU is busy. Background Blur still
+    /// needs completed pixels. Call `finishGPUWork`
     /// before reading pixels after a frame that did not wait.
     public var waitsForGPU = true
     public var refineSnapshots = false
@@ -361,7 +361,7 @@ public final class LayerRenderer {
     private var models: SceneModels? { SceneRendering.shared?.models }
 
     private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?,
-                      synchronous: Bool, resolveModel: (String) -> URL?) {
+                      synchronous: Bool, canSkip: Bool, resolveModel: (String) -> URL?) {
         var scene = scene.applyingMaterials()
         let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
         if automatic { scene.values["rayQuality"] = .text("Reflections") }
@@ -434,7 +434,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            refine: refineSnapshots || (!waitsForGPU && !movingPreview), temporal: temporal,
+            refine: refineSnapshots || (!waitsForGPU && !movingPreview), temporal: temporal, moving: movingPreview && canSkip,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [currentModels] object in
             files[object.id].flatMap { currentModels[$0]?.parts } ?? []

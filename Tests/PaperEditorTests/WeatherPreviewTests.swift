@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Metal
 import MetalFX
 import PaperEngine
 import PaperModel
@@ -34,6 +35,43 @@ import Testing
             let result = try #require(GPUFrameTests.render(changed, waits: true))
             #expect(result != initial, "Expected a change for \(port)")
         }
+    }
+
+    @Test func depthRejectsHistoryEvenWhenTheRevealedColorMatches() throws {
+        let rendering = try #require(SceneRendering.shared)
+        let device = rendering.compiler.device
+        guard MTLFXTemporalScalerDescriptor.supportsDevice(device) else { return }
+        let surface = SceneSurface(rendering: rendering)
+        // Both the box and the backdrop are black, so the color test alone
+        // cannot detect the change. Read one texel of the actual reactive mask.
+        var scene = SceneUse(objects: [SceneObject(shape: .box)], values: [
+            "backdrop": .bool(true), "temporal": .text("MetalFX Performance"),
+            "rayTracing": .bool(false), "exposure": .number(0),
+        ])
+        func draw() throws -> UInt8 {
+            surface.draw(scene, size: CGSize(width: 192, height: 160), scale: 1, synchronous: false, temporal: true)
+            surface.settle()
+            let mask = try #require(surface.preview?.mask)
+            let result = try #require(device.makeBuffer(length: 256, options: .storageModeShared))
+            let buffer = try #require(rendering.compiler.queue.makeCommandBuffer())
+            let blit = try #require(buffer.makeBlitCommandEncoder())
+            blit.copy(from: mask, sourceSlice: 0, sourceLevel: 0,
+                      sourceOrigin: MTLOrigin(x: mask.width / 2, y: mask.height / 2, z: 0),
+                      sourceSize: MTLSize(width: 1, height: 1, depth: 1), to: result,
+                      destinationOffset: 0, destinationBytesPerRow: 256, destinationBytesPerImage: 256)
+            blit.endEncoding()
+            buffer.commit()
+            buffer.waitUntilCompleted()
+            try #require(buffer.status == .completed)
+            return result.contents().load(as: UInt8.self)
+        }
+        _ = try draw()
+        scene.values["cameraYaw"] = .number(0.1)
+        #expect(try draw() == 0)
+        scene.objects = []
+        #expect(try draw() == 255)
+        scene.values["cameraYaw"] = .number(0.2)
+        #expect(try draw() == 0)
     }
 
     @Test func failedPreviewCreationWaitsForAConfigurationChange() throws {
