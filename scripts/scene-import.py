@@ -9,7 +9,7 @@ import tempfile
 
 def stage(paths):
     inbox = Path.home() / "Library/Application Support/Tango/Scene Imports"
-    inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+    pending = {}
     manifest = {}
     geometry = None
     remaining = 32 * 1024 * 1024
@@ -18,18 +18,27 @@ def stage(paths):
             raise ValueError(f"Unsupported file {path.name}")
         if path.name in manifest or path.stat().st_size > remaining or len(manifest) >= 32:
             raise ValueError("Use unique names, up to 32 files and 32 MiB total")
-        data = path.read_bytes()
+        with path.open("rb") as source:
+            data = source.read(remaining + 1)
+        if not data or len(data) > remaining:
+            raise ValueError("Use nonempty files up to 32 MiB total")
         remaining -= len(data)
         digest = hashlib.sha256(data).hexdigest()
-        with tempfile.NamedTemporaryFile(dir=inbox, delete=False) as f:
-            f.write(data)
-        os.replace(f.name, inbox / digest)
+        pending[digest] = data
         if path.suffix.lower() == ".json":
             if geometry or len(data) > 1024 * 1024:
                 raise ValueError("Use one geometry list up to 1 MiB")
             geometry = digest
         else:
             manifest[path.name] = digest
+    # Validate the complete selection before publishing any new digest.
+    inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=inbox) as tmp:
+        for digest, data in pending.items():
+            staged = Path(tmp) / digest
+            staged.write_bytes(data)
+            staged.chmod(0o600)
+            os.replace(staged, inbox / digest)
     result = {"imports": manifest} if manifest else {}
     if geometry:
         result["geometry"] = geometry
