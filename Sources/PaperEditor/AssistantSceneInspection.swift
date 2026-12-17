@@ -141,7 +141,15 @@ extension AssistantToolbox {
         let scope = store.scope
         let requested = query["shots"] as? [[String: Any]]
         let simple = requested?.count == 1 && requested?.first?.isEmpty == true
-        let sheet = query["review"] as? Bool ?? (simple && sceneReview?.needsSheet == true)
+        let sheet: Bool
+        if let raw = query["review"] {
+            guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                throw Problem("Use true or false for review.")
+            }
+            sheet = flag.boolValue
+        } else {
+            sheet = simple && sceneReview?.needsSheet == true
+        }
         if sheet && query["shots"] != nil && !simple { throw Problem("Use review or custom shots separately.") }
         guard sheet || (1...4).contains(requested?.count ?? 0),
               let original = edited.layer(id)?.scene,

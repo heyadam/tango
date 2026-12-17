@@ -28,6 +28,7 @@ import PaperModel
         #expect(SceneDirection.detect("Build a 3D scene with a toolbar") != nil)
         #expect(SceneDirection.detect("Build a 3-D scene") == .general)
         #expect(SceneDirection.detect("Make a 3‑D icon") == nil)
+        #expect(SceneDirection.detect("Build a 3D scene with a sneaker as the hero product and an expandable card.") == .product)
         #expect(SceneDirection.detect("Make it 3D") == .general)
         #expect(SceneDirection.detect("Render a sports car") == .automotive)
         #expect(SceneDirection.detect("A photorealistic room") == .architecture)
@@ -85,6 +86,10 @@ import PaperModel
         await edit.finishShots()
         try #require(edit.images.count == 1 && edit.text.contains("Contact sheet"), "\(edit.text)")
         #expect(!review.needsSheet)
+        for invalid in ["true", 1] as [Any] {
+            let bad = tools.call("view_prototype", input: ["scene":"Stage", "review":invalid])
+            #expect(bad.isError && bad.text.contains("true or false"))
+        }
         let again = tools.call("view_prototype", input: ["scene":"Stage", "review":true])
         #expect(again.pendingShots.isEmpty)
         #expect(again.images == edit.images)

@@ -374,7 +374,7 @@ struct WelcomePromptDock: View {
     private static let starterPrompts: [(label: String, prompt: String)] = [
         ("Breathing timer", "Build a calm meditation timer with a glowing shader breathing ring, spring start/pause button, and session length pills."),
         ("Habit streak card", "Create a tactile daily habit tracker with swipeable cards, spring checkboxes, and a progress ring."),
-        ("3D sneaker showcase", "Design a sleek 3D sneaker product showcase screen with color finish swatches, glass spec pills, and an interactive expand card."),
+        ("3D sneaker showcase", "Build a 3D scene with a sneaker as the hero product, color swatches, glass spec pills, and an expandable card."),
     ]
 
     private var canSubmit: Bool {
