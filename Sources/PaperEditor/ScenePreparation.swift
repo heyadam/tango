@@ -10,7 +10,7 @@ nonisolated struct ScenePreparation: Sendable {
     struct Plan: Sendable {
         var files = [[String: String]]()
         var geometry = [String]()
-        var seeds = Set<Int>()
+        var seeds = [Int]()
         let folder: URL
         fileprivate init(folder: URL) { self.folder = folder }
 
@@ -29,9 +29,9 @@ nonisolated struct ScenePreparation: Sendable {
                 for generator in generators {
                     if seeds.count >= 32 { break }
                     let kind = generator["kind"] as? String
-                    if kind == "terrain", let seed = AssistantToolbox.whole(generator["seed"] ?? 1) { seeds.insert(seed) }
-                    if kind == "forest" || kind == "scatter", let seed = AssistantToolbox.whole(generator["terrainSeed"]) {
-                        seeds.insert(seed)
+                    if kind == "terrain", let seed = AssistantToolbox.whole(generator["seed"] ?? 1), !seeds.contains(seed) { seeds.append(seed) }
+                    if kind == "forest" || kind == "scatter", let seed = AssistantToolbox.whole(generator["terrainSeed"]), !seeds.contains(seed) {
+                        seeds.append(seed)
                     }
                 }
             }
