@@ -71,7 +71,9 @@ float4 shader(Frame frame, Inputs in) {
 
 ### GPU timing
 
-When `LayerRenderer.onGPUTiming` is set, it samples at most four frames a second. `GPUTimingSample` listens for completion of each submitted scene and shader command buffer without waiting or requesting more frames. GPU time is the union of those execution intervals. The readout lists the three longest passes. Unavailable timestamps show as n/a. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. A cached scene submits no new pass. For the first two sampled scenes the overlay lists main color draws, triangles (including instanced copies and water), pixel dimensions and allocated target megabytes. These counts exclude extra passes, spray triangles, the output ring, geometry buffers, acceleration structures and asset memory. For the directional depth pass, `GPUTiming.Scene` separately reports `shadowCasters` (submitted mesh parts, counting a particle emitter once per part) and `shadowDraws` (indexed draw calls). Both are zero when that pass was skipped or reused.
+The [3D Renderer Debugger](renderer-debugger.md) and [papertool profile](scene-profile.md) share the Metal timing path. Bare `LayerRenderer.onGPUTiming` samples at most four frames a second by default. While attached, `PrototypeHost.showSceneDiagnostics` observes every render and samples stage counters and publishes reports at most four times per second. Attaching requests one refresh. There is no idle render timer. Frame IDs match submission metrics and debug state with asynchronous completions. Detaching invalidates outstanding callbacks.
+
+`GPUTimingSample` measures the union of submitted scene and shader command-buffer intervals. Missing timestamps and failed passes invalidate the total. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. The compact overlay shows the first scene's draw calls, triangles, internal dimensions, effective ray quality and tracked target size. These counts exclude extra passes, spray triangles, the output ring, geometry buffers, acceleration structures and asset memory. For the directional depth pass, `GPUTiming.Scene` separately reports `shadowCasters` (submitted mesh parts, counting a particle emitter once per part) and `shadowDraws` (indexed draw calls). Both are zero when that pass was skipped or reused.
 
 ### Editing and agents
 
@@ -152,7 +154,7 @@ Select a Scene view, open **Weather** and set Rain or Snow to 0.6. Cable a Time 
 - Wetness and Snow Cover also range from 0 to 1. They affect upward-facing surfaces independently of precipitation. Leave Wetness high as Rain falls to zero for reflective pavement after a shower. The wet film responds to wind and rain impacts. Snow Cover lightens and roughens surfaces. These are material effects without collision or accumulation simulation.
 - Mist Height sets the bank’s world Y coordinate. Mist Density controls extinction per unit below its wind-driven boundary. It shades scene geometry using Fog Color, alongside the existing distance fog.
 
-Under **Rendering → Temporal Preview**, Off is the default. MetalFX AA uses native resolution, MetalFX Upscale renders at two thirds of each dimension and MetalFX Performance renders at half. These modes apply to moving live previews with Backdrop enabled. At rest, the renderer releases temporal history and can run Refine Still. Synchronous captures, transparent scenes, unsupported devices, the iOS simulator and output dimensions outside 64–4096 pixels use the ordinary four-sample path.
+Under **Rendering → Temporal Preview**, Off is the default. MetalFX AA uses native resolution, MetalFX Upscale renders at two thirds of each dimension and MetalFX Performance renders at half. These modes apply to moving live previews with Backdrop enabled. At rest, the renderer releases temporal history and can run Refine Still. Synchronous captures, transparent scenes, unsupported devices and output dimensions outside 64–4096 pixels skip temporal reconstruction. The Mac and physical iOS devices use four samples per pixel. The iOS simulator cannot resolve multisampled Depth32Float, so its scene pass writes single-sample color and depth directly. For a second pass with clouds or frosted glass, it copies opaque depth and, for glass, color before loading the attachments again.
 
 Rain, snow, ocean surfaces and spray generate vertices from IDs. Only mesh pipelines declare a vertex layout, so precipitation can draw even when no mesh has bound a vertex buffer.
 
@@ -294,7 +296,7 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 ### Ray Room comparison
 
-[Install the optional studies](../scripts/scene-studies.sh). Open [Ray Room](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/RayRoom.tango) in Tango on a Mac with ray tracing support. The room starts on **Full**. Tap the image to switch rays off and tap again to restore the last selected quality. The top row selects a mode directly. Camera, lights, materials and geometry stay fixed. The label shows the requested mode. Check the scene Inspector for hardware support.
+[Install the optional studies](scene-profile.md#optional-studies). Open [Ray Room](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/RayRoom.tango) in Tango on a Mac with ray tracing support. The room starts on **Full**. Tap the image to switch rays off and tap again to restore the last selected quality. The top row selects a mode directly. Camera, lights, materials and geometry stay fixed. The label shows the requested mode. Check the scene Inspector for hardware support.
 
 - **Off** keeps environment lighting and highlights. The floor loses the reflected strips of light. The five vertical bars behind the glass stay straight.
 - **Reflections** brings back the floor reflection, the image of the cube in the chrome sphere and the distorted bars in the glass. The pedestal still receives unoccluded light.
@@ -401,7 +403,7 @@ Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure th
 
 ### The examples
 
-The original eight vignettes remain in `Examples/`. The extra studies below are [optional developer fixtures](../scripts/scene-studies.sh) under `.build/scene-studies/Examples/`. Their links point to the archived versions.
+The original eight vignettes remain in `Examples/`. The extra studies below are [optional developer fixtures](scene-profile.md#optional-studies) under `.build/scene-studies/Examples/`. Their links point to the archived versions.
 
 [Material Study](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MaterialStudy.tango) demonstrates [surface finishes](#surface-finishes) in a stack of five samples (spec 7.11). Tap to separate them and sweep the light around the resin. Tap again to close. The orange fins move with the frosted pane. The basalt uses an original color texture and a local height field from Wildwood. [Inspect the stack and four close-ups](https://github.com/heyadam/tango/blob/d661f796b353b131566c8ec5c46183394100425b/docs/assets/material-study.jpg).
 

@@ -1083,6 +1083,11 @@ struct EditorCommands: Commands {
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
             Toggle("Show GPU Timing", isOn: $showsGPUTiming)
+            Button("3D Renderer Debugger…") {
+                store?.requestRendererDebugger()
+            }
+            .keyboardShortcut("g", modifiers: [.command, .option])
+            .disabled(store == nil || store?.isRecording == true)
             Toggle("Show 3D iPhone Frame", isOn: $showsDeviceFrame)
             Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
                 .disabled(!showsDeviceFrame)

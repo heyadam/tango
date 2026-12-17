@@ -181,6 +181,7 @@ public final class PlayerView: UIView, UIKeyInput {
     }
 
     private func step(_ link: CADisplayLink) {
+        host.displayCallback()
         let dt: Double
         if let last = lastTimestamp {
             dt = min(max(link.targetTimestamp - last, 0), 1.0 / 20)

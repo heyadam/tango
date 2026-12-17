@@ -231,3 +231,32 @@ kernel void scene_motion(uint2 pixel [[thread_position_in_grid]],
     vectors.write(float4(visible ? old - here : float2(0), 0, 0), pixel);
     mask.write(float4(visible ? changed : 1.0), pixel);
 }
+
+// Inspect linear values before bloom, lens blur and grading. Temporal views
+// read the textures passed to MetalFX, never the reconstructed output.
+fragment float4 post_debug(PostVertex in [[stage_in]],
+                           texture2d<float> source [[texture(0)]],
+                           depth2d<float> depth [[texture(1)]],
+                           constant float4 &settings [[buffer(0)]]) {
+    constexpr sampler pick(filter::nearest, address::clamp_to_edge);
+    float mode = settings.x;
+    if (mode < 0.0) {
+        float band = step(0.5, fract((in.position.x + in.position.y) / 24.0));
+        return float4(mix(float3(0.16, 0.1, 0.0), float3(0.42, 0.26, 0.03), band), 1);
+    }
+    if (mode == 1.0) {
+        float d = depth.sample(pick, in.uv);
+        float distance = max(post_depth(d, settings), 0.0);
+        float focus = abs(settings.w);
+        return float4(float3(d < 1.0 ? focus / (focus + distance) : 0.0), 1);
+    }
+    float3 value = source.sample(pick, in.uv).rgb;
+    if (mode == 5.0) { value = pow(value / (1.0 + value), float3(1.0 / 2.2)); }
+    if (mode == 7.0) {
+        // Signed motion from here to the previous sample in input pixels.
+        float2 pixels = value.xy * float2(source.get_width(), source.get_height());
+        value = float3(0.5 + 0.5 * pixels / (2.0 + length(pixels)), 0.5);
+    }
+    if (mode == 8.0) { value = float3(value.r); }
+    return float4(value, 1);
+}

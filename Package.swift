@@ -56,12 +56,12 @@ let package = Package(
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.
         .target(
             name: "PaperPlayer",
-            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperHost", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .executableTarget(
             name: "papertool",
-            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperEditor", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperEditor", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // Test fixtures for engine and editor features that no longer ship in the gallery.
