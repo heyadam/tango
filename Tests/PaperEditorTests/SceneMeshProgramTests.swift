@@ -4,6 +4,23 @@ import PaperModel
 @testable import PaperEditor
 
 extension AgentSceneTests {
+    @Test func meshValidationIsLocalAndFailedEditsRestoreAssets() async throws {
+        let source = "part('Triangle');mesh([[0,0,0],[1,0,0],[0,1,0]],[[0,1,2]]);"
+        let invalid = source + "mesh([[0,0,1],[1,0,1],[0,1,1]],[[-1,1,2]]);"
+        #expect(throws: AssistantToolbox.Problem.self) { try SceneMeshProgram.build(invalid) }
+        let store = DocumentStore()
+        var tools = AssistantToolbox(store: store)
+        let operation: Fields = ["op":"add_view", "kind":"scene", "mesh":source, "frame":"Missing"]
+        #expect(tools.call("edit_document", input:["operations":[operation]]).isError)
+        #expect(store.assets.isEmpty)
+        let scripts = (0..<5).map { source + "// \($0)" }
+        let operations: [Fields] = scripts.map { ["op":"set_scene", "mesh":$0] }
+        let plan = try #require(ScenePreparation.Plan(operations))
+        tools.preparation = await plan.prepare()
+        #expect(throws: AssistantToolbox.Problem.self) { try tools.meshObjects(scripts[4], scene: SceneUse(objects: [])) }
+        #expect(store.assets.isEmpty)
+    }
+
     @Test func meshFitIgnoresVerticesOutsideRetainedFaces() throws {
         let parts = try SceneMeshProgram.build("""
         part("Triangle");

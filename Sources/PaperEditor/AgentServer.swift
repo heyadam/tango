@@ -22,6 +22,18 @@ public final class AgentServer {
     /// Called when a tool call begins (`name`) and finishes (`nil`), for live UI indicators.
     public var onActivity: ((String?) -> Void)?
 
+    // One listener can serve several connections while a scene is preparing.
+    private var activeCalls = 0
+    private func beginCall(_ name: String) {
+        activeCalls += 1
+        onActivity?(name)
+    }
+
+    private func endCall() {
+        activeCalls -= 1
+        if activeCalls == 0 { onActivity?(nil) }
+    }
+
     public init(documents: OpenDocuments = .shared, variations: AgentVariationStore? = nil) {
         self.documents = documents
         // Share one variation store for the app's live OpenDocuments so listener restarts
@@ -70,13 +82,20 @@ public final class AgentServer {
         let args = params["arguments"] as? [String: Any] ?? [:]
         guard let plan = ScenePreparation.Plan.work(name, args), invalidCall(name, args) == nil,
               let store = try? target(args) else { return answer(any) }
-        onActivity?(name)
-        defer { onActivity?(nil) }
         let scope = store.scope
+        let revision = store.documentRevision
+        beginCall(name)
+        defer { endCall() }
         var tools = AssistantToolbox(store: store, editName: Self.editName)
         tools.preparation = await plan.prepare()
-        guard !Task.isCancelled, (try? target(args)) === store, scope == store.scope else {
+        guard !Task.isCancelled else {
+            return Self.success(id: id, reply("Scene preparation cancelled.", isError: true))
+        }
+        guard (try? target(args)) === store, scope == store.scope else {
             return Self.success(id: id, reply("Scene target changed during preparation. Retry with a document id.", isError: true))
+        }
+        guard name != "edit_document" || revision == store.documentRevision else {
+            return Self.success(id: id, reply("Document changed during preparation. Read its current state and retry.", isError: true))
         }
         var result = tools.call(name, input: args)
         if !result.isError, name == "edit_document" { store.noteExternalAgentActivity() }
@@ -116,9 +135,9 @@ public final class AgentServer {
             guard let name = params["name"] as? String, Self.tools.contains(where: { $0["name"] as? String == name }) else {
                 return Self.failure(id: id, code: -32602, message: "Unknown tool \(params["name"] ?? "")")
             }
-            onActivity?(name)
+            beginCall(name)
             let result = call(name, params["arguments"] as? [String: Any] ?? [:])
-            onActivity?(nil)
+            endCall()
             return Self.success(id: id, result)
         case "resources/list":
             return Self.success(id: id, ["resources": Self.resources])
