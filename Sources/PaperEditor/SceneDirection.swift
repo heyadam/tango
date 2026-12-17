@@ -7,7 +7,9 @@ enum SceneDirection {
     case botanical, landscape, architecture, automotive, product, general
 
     private static func words(in text: String) -> Set<String> {
-        Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        let normalized = text.lowercased().replacingOccurrences(of: "3-d", with: "3d")
+            .replacingOccurrences(of: "3‑d", with: "3d")
+        return Set(normalized.split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
 
     static func detect(_ text: String, existing: Bool = false, selected: Bool = false) -> Self? {

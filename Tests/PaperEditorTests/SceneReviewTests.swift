@@ -26,6 +26,8 @@ import PaperModel
         }
         #expect(SceneDirection.detect("Orbit the camera", existing: true) != nil)
         #expect(SceneDirection.detect("Build a 3D scene with a toolbar") != nil)
+        #expect(SceneDirection.detect("Build a 3-D scene") == .general)
+        #expect(SceneDirection.detect("Make a 3‑D icon") == nil)
         #expect(SceneDirection.detect("Make it 3D") == .general)
         #expect(SceneDirection.detect("Render a sports car") == .automotive)
         #expect(SceneDirection.detect("A photorealistic room") == .architecture)
@@ -106,6 +108,18 @@ import PaperModel
         #expect(store.document == document)
         let bad = tools.call("view_prototype", input: ["scene":"Stage","shots":[["yaw":20]],"review":true])
         #expect(bad.isError)
+    }
+
+    @Test func pendingChipSurvivesModelChangesInAnUnusedChat() {
+        let chats = AssistantChats(store: DocumentStore()) { FakeTransport() }
+        defer { chats.closeAll() }
+        let draft = chats.current
+        draft.force3D = true
+        chats.setModel(draft.model == .haiku ? .sonnet : .haiku)
+        #expect(chats.current === draft)
+        #expect(draft.force3D)
+        draft.newChat()
+        #expect(!draft.force3D)
     }
 
     @Test func chipFollowsModelButIsNotConsumedByPhone() async {
