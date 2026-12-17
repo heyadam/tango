@@ -1085,10 +1085,7 @@ struct EditorCommands: Commands {
             Divider()
             Toggle("Show GPU Timing", isOn: $showsGPUTiming)
             Button("3D Renderer Debugger…") {
-                guard let store else { return }
-                store.setViewerVisible(true)
-                // Give the Viewer tab a turn to attach if it was hidden.
-                DispatchQueue.main.async { store.runningViewers.last?.openRendererDebugger() }
+                store?.requestRendererDebugger()
             }
             .keyboardShortcut("g", modifiers: [.command, .option])
             .disabled(store == nil || store?.isRecording == true)
