@@ -105,7 +105,7 @@ struct WelcomeView: View {
         case .openAI: openAIUsesAccount
         case .gemini: geminiUsesAccount
         case .openCode: !openCodeUsesKey
-        case .openRouter, .local: false
+        case .xai, .openRouter, .local: false
         }
     }
 

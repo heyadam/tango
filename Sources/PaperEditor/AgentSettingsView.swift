@@ -263,6 +263,13 @@ struct AISettingsPane: View {
                 )
             }
             Section {
+                APIKeyRow(keys: keys, account: AIKeys.xai)
+            } header: {
+                ProviderHeader("xAI", status: status(of: .xai))
+            } footer: {
+                ProviderFooter("Used by the agent.", provider: .xai)
+            }
+            Section {
                 Picker("Agent signs in with", selection: $openCodeUsesAccount) {
                     Text("OpenCode Account").tag(true)
                     Text("API Key").tag(false)

@@ -95,7 +95,7 @@ enum AssistantContextWindow {
         case .openCode:
             // What Go's catalog says of the model; on the login `opencode` reports it too.
             return GoCatalog.model(model.rawValue)?.contextLength
-        case .local:
+        case .xai, .local:
             return nil
         }
     }

@@ -47,7 +47,7 @@ enum AssistantModelIndex {
             let auth: String? = switch provider {
             case .claude, .openAI, .gemini, .openCode:
                 usesAccount(provider) ? (provider.accountProgram ?? "Account") : "API Key"
-            case .openRouter:
+            case .xai, .openRouter:
                 "API Key"
             case .local:
                 "Local"
