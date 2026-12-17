@@ -48,19 +48,19 @@ struct SceneObjectInspector: View {
             if object.takesMaterial {
                 Section("Material") {
                     material
-                    ForEach(inputs.filter { ["color", "roughness", "metalness"].contains($0.id) }) { field($0) }
+                    ForEach(inputs.filter { ["surfaceFinish", "color", "roughness", "metalness"].contains($0.id) }) { field($0) }
                 }
             }
             let rest = inputs.filter {
                 !["visible", "pickable"].contains($0.id) && SceneSections.objectGroup($0) != "Transform"
-                    && (!object.takesMaterial || !["color", "roughness", "metalness"].contains($0.id))
+                    && (!object.takesMaterial || !["surfaceFinish", "color", "roughness", "metalness"].contains($0.id))
             }
             if !rest.isEmpty {
                 Section {
                     if object.shape == .light {
                         ForEach(rest) { field($0) }
                     } else {
-                        ForEach(["Settings", "Surface", "Material", "Textures"], id: \.self) { group in
+                        ForEach(["Settings", "Surface", "Material", "Finish", "Textures"], id: \.self) { group in
                             let rows = rest.filter { SceneSections.objectGroup($0) == group }
                             if !rows.isEmpty {
                                 DisclosureGroup(group == "Material" && object.takesMaterial ? "More Material Options" : group) {
@@ -143,7 +143,7 @@ struct SceneObjectInspector: View {
                 Label(value.summary, systemImage: "lock.fill")
                     .foregroundStyle(.secondary).lineLimit(1).help("A cable drives \(input.name)")
             } else {
-                if key == "metalness" || key == "roughness" {
+                if ["metalness", "roughness", "edgeWear", "fingerprints", "scratches", "subsurface"].contains(key) {
                     Slider(value: Binding(get: { value.numberValue }, set: { set(key, .number($0), interactive: true) }), in: 0...1)
                         .frame(width: 88).accessibilityLabel(input.name)
                     NumberField(label: nil, value: value.numberValue, width: 54) { set(key, .number($0)) }

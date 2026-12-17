@@ -364,7 +364,8 @@ public final class LayerRenderer {
         var scene = scene.applyingMaterials()
         let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
         if automatic { scene.values["rayQuality"] = .text("Reflections") }
-        let scale = automatic ? min(contentsScale, 1.5) : contentsScale
+        let temporal = movingPreview && !synchronous && scene.value("backdrop").boolValue && scene.value("temporal").textValue != "Off"
+        let scale = automatic && !temporal ? min(contentsScale, 1.5) : contentsScale
         // The Poly Haven files it shows are web assets the document keeps, as fonts are.
         if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
         for object in scene.objects {
@@ -414,7 +415,7 @@ public final class LayerRenderer {
             maps.normal = local("normalMap") ?? maps.normal
             maps.arm = local("armMap") ?? maps.arm
             let emission = local("emissionMap")
-            let height = object.shape == .plane || object.shape == .particles ? local("heightMap") : nil
+            let height = [SceneObject.Shape.plane, .sphere, .model, .particles].contains(object.shape) ? local("heightMap") : nil
             let mask = object.shape == .particles ? local("scatterMask") : nil
             guard !maps.all.isEmpty || emission != nil || height != nil || mask != nil else { continue }
             materials[object.id] = (maps, emission, height, mask)
@@ -432,7 +433,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            refine: !waitsForGPU && !movingPreview,
+            refine: !waitsForGPU && !movingPreview, temporal: temporal,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [currentModels] object in
             files[object.id].flatMap { currentModels[$0]?.parts } ?? []
