@@ -900,7 +900,7 @@ public final class AgentServer {
                     "description": "Operations, each an object with an `op`.",
                 ],
                 "preview": [
-                    "description": "Optional: true for a fresh screenshot after editing, or {tap?, view?, seconds?, screen?, frames?}.",
+                    "description": "Optional: true for a fresh screenshot after editing, or {tap?, view?, seconds?, screen?, frames?}, {scene, review:true} or {scene, shots}.",
                 ] as [String: Any],
             ],
             required: ["operations"]
@@ -909,7 +909,8 @@ public final class AgentServer {
             "view_prototype",
             "See the prototype as the Viewer shows it, shader views included. Starts fresh unless `live: true` is passed (which captures the exact current frame of the designer's running Viewer). Optionally tap coordinates (`tap`) or a named view (`view`), then draw after `seconds`.",
             [
-                "scene": ["type": "string", "description": "Scene for shots."],
+                "scene": ["type": "string", "description": "Scene for shots or review."],
+                "review": ["type": "boolean", "description": "With scene, return one contact sheet showing the hero, alternate angle and detail. Omit custom shots."],
                 "shots": ["type": "array", "items": ["type": "object"], "description": "Scene inspection plus 1–4 fresh previews, each {yaw?, pitch?, distance?, seconds?, tap?:{x,y}}. Overrides affect only the picture."],
                 "tap": pointSchema.merging(["description": "Where to tap, in screen points."]) { $1 },
                 "view": ["type": "string", "description": "Tap the center of this view (name, id, or ref), resolved from live layout."],

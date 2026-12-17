@@ -299,6 +299,7 @@ final class WelcomePromptLaunch {
         /// A paired phone asked for it (`PhoneDesignRelay.openNewPrototype`): its window is
         /// the one sent to phones even while tango is not the app in front.
         var fromPhone = false
+        var force3D = false
     }
 
     static let maxAge: TimeInterval = 15
@@ -317,6 +318,7 @@ final class WelcomePromptLaunch {
         model: AssistantSession.Model,
         references: [AssistantReference] = [],
         fromPhone: Bool = false,
+        force3D: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -326,7 +328,7 @@ final class WelcomePromptLaunch {
         // The person's own prompt takes the place of one a phone still waits on: the phone
         // is told now, not left to wait for a window that will answer someone else.
         if pending?.fromPhone == true, !fromPhone { PhoneDesignRelay.newPrototypes.replaced() }
-        pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone)
+        pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone, force3D: force3D)
     }
 
     /// Called by every editor as it appears, with something that stands for it (its store).
@@ -363,6 +365,7 @@ final class WelcomePromptLaunch {
 struct WelcomePromptDock: View {
     let status: WelcomeAIStatus
     @Binding var prompt: String
+    @Binding var force3D: Bool
     @Binding var selectedModel: AssistantSession.Model
     @Binding var remixItem: GalleryItem?
     var isFocused: FocusState<Bool>.Binding
@@ -371,7 +374,7 @@ struct WelcomePromptDock: View {
     private static let starterPrompts: [(label: String, prompt: String)] = [
         ("Breathing timer", "Build a calm meditation timer with a glowing shader breathing ring, spring start/pause button, and session length pills."),
         ("Habit streak card", "Create a tactile daily habit tracker with swipeable cards, spring checkboxes, and a progress ring."),
-        ("3D sneaker showcase", "Design a sleek product showcase screen with color finish swatches, glass spec pills, and an interactive expand card."),
+        ("3D sneaker showcase", "Build a 3D scene with a sneaker as the hero product, color swatches, glass spec pills, and an expandable card."),
     ]
 
     private var canSubmit: Bool {
@@ -425,6 +428,7 @@ struct WelcomePromptDock: View {
                         if canSubmit { onSubmit() }
                     }
 
+                    ScenePromptChip(isOn: $force3D)
                     modelMenu
 
                     Button(action: onSubmit) {
