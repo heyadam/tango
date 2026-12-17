@@ -311,7 +311,7 @@ public final class ShaderCompiler {
     static let passThrough = "float4 shader(Frame frame, Inputs in) { return content(frame, frame.position); }"
 }
 
-/// Three outputs leave room for the displayed surface and two queued previews.
+/// Keep the last two presentations alive while Core Animation consumes the transaction.
 /// All presentation and queue bookkeeping runs on the main actor in submit order.
 final class SurfaceRing {
     typealias Output = (surface: IOSurface, texture: MTLTexture)
@@ -320,6 +320,7 @@ final class SurfaceRing {
     private(set) var outputs: [Output] = []
     private var turn = 0
     private var displayed: Int?
+    private var previous: Int?
     private var pending: [(buffer: MTLCommandBuffer, index: Int)] = []
     var onFailure: (() -> Void)?
 
@@ -336,18 +337,29 @@ final class SurfaceRing {
         return display.contents
     }
 
-    var isReady: Bool { outputs.count == Self.count }
+    var isReady: Bool { outputs.count >= Self.count }
     // If a draw already spans two 60 Hz refreshes, queuing another stale
     // pose would add the entire draw time to the latency on release.
     private var lastDuration: Double = 0
-    var canQueuePreview: Bool {
-        pending.isEmpty || (pending.count < Self.count - 1 && lastDuration <= 2.0 / 60)
+    func reservePreview() -> Bool {
+        if pending.isEmpty { return true }
+        guard pending.count == 1, lastDuration <= 2.0 / 60 else { return false }
+        // Only overlapping live scenes need two GPU targets in addition to the
+        // two presented surfaces. Skip this preview if the extra allocation fails.
+        if previous != nil, outputs.count == Self.count {
+            let texture = outputs[0].texture
+            guard let spare = ShaderCompiler.makeOutput(width: texture.width, height: texture.height,
+                                                        device: texture.device) else { return false }
+            outputs.append(spare)
+        }
+        return true
     }
 
     func replace(with outputs: [Output]) {
         settle()
         self.outputs = outputs
         displayed = nil
+        previous = nil
         lastDuration = 0
         turn = 0
     }
@@ -382,9 +394,13 @@ final class SurfaceRing {
     func next(overlap: Bool = false) -> Output {
         if !overlap { settle() }
         precondition(pending.count < Self.count - 1 && isReady)
-        repeat { turn = (turn + 1) % outputs.count }
-        while displayed == turn || pending.contains(where: { $0.index == turn })
-        return outputs[turn]
+        for _ in outputs.indices {
+            turn = (turn + 1) % outputs.count
+            if displayed != turn, previous != turn, !pending.contains(where: { $0.index == turn }) {
+                return outputs[turn]
+            }
+        }
+        preconditionFailure("Reserve a preview before queuing overlapping work")
     }
 
     func submit(_ buffer: MTLCommandBuffer, synchronous: Bool, overlap: Bool = false) {
@@ -403,6 +419,7 @@ final class SurfaceRing {
 
     private func show(_ index: Int) {
         guard outputs.indices.contains(index) else { return }
+        previous = displayed
         displayed = index
         CATransaction.begin()
         CATransaction.setDisableActions(true)

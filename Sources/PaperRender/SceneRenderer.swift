@@ -1035,7 +1035,7 @@ final class SceneSurface {
         let overlap = moving && !synchronous && !accumulate
         needsRefinement = false
         if overlap {
-            guard ring.canQueuePreview else { return }
+            guard ring.reservePreview() else { return }
         } else {
             ring.settle()
         }
