@@ -6,6 +6,14 @@ import Testing
 @testable import PaperEditor
 
 @Suite struct AgentSceneTests {
+    @Test func terrainPreparationBoundsSpeculativeWorkAcrossOperations() throws {
+        let operations: [[String: Any]] = (0..<40).map { seed in
+            ["op": "set_scene", "generate": [["kind": "terrain", "seed": seed]]]
+        }
+        let plan = try #require(ScenePreparation.Plan(operations))
+        #expect(plan.seeds == Set(0..<32))
+    }
+
     @Test func documentedRecipeMakesEditableMotion() throws {
         let store = DocumentStore()
         let undo = UndoManager()
