@@ -132,6 +132,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
 
     public static let finishInputs: [SceneInput] = [
         SceneInput("surfaceFinish", "Finish", .text(Finish.standard.rawValue), options: Finish.allCases.map(\.rawValue)),
+        SceneInput("surfaceGrain", "Surface Grain", .number(0)),
         SceneInput("detailScale", "Detail Scale", .number(1)),
         SceneInput("scratches", "Scratches", .number(0)),
         SceneInput("fingerprints", "Fingerprints", .number(0)),
@@ -209,6 +210,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("aimYaw", "Aim Yaw", .number(0)),
         SceneInput("aimPitch", "Aim Pitch", .number(-60)),
         SceneInput("haze", "Haze", .number(0)),
+        SceneInput("lightRadius", "Source Radius", .number(0)),
         SceneInput("castsShadow", "Cast Shadows", .bool(false)),
     ]
 

@@ -51,6 +51,28 @@ static void surface_detail(constant ObjectUniforms &object, SceneVertex in, floa
         roughness += contrast * (0.12 * (1.0 - crown) + 0.045 * fiber);
     }
 
+    if (object.scatter.w > 0.0) {
+        // Anchor the grain to the mesh, including parts without UVs. Fade
+        // frequencies as their projected period approaches one pixel.
+        float3 local = (transpose(object.normal) * float4(in.world - object.model[3].xyz, 0)).xyz;
+        float3 q = local * (12.0 * object.grain.y);
+        float footprint3 = max(length(dfdx(q)), length(dfdy(q)));
+        float fleck = 0.0;
+        for (int i = 0; i < 4; i++) {
+            float weight = 1.0 - smoothstep(0.33, 1.1, footprint3);
+            fleck += weight * (scene_noise3(q) - 0.5) / (1.0 + float(i)*0.45);
+            q = q * 2.23 + 5.7;
+            footprint3 *= 2.23;
+        }
+        float relief = object.scatter.w * fleck;
+        base *= clamp(1.0 + 1.35 * relief, 0.18, 1.9);
+        roughness -= 0.24 * relief;
+        float3 gx = dfdx(in.world), gy = dfdy(in.world);
+        float3 a = cross(gy, normal), b = cross(normal, gx);
+        float3 gradient = dfdx(relief) * a + dfdy(relief) * b;
+        normal = scene_unit(normal - sign(dot(gx,a)) * gradient * 0.65 / max(max(length(a),length(b)),1e-7), normal);
+    }
+
     if (object.wear.x > 0.0) {
         float scratch = 0.0;
         for (int i = 0; i < 3; ++i) {

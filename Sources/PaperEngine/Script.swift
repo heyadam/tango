@@ -499,17 +499,17 @@ public enum Script {
 
     /// Attaches JavaScriptCore's execution time limit to a context and records when JSC
     /// actually terminates a runaway script, avoiding wall-clock `Date()` false positives.
-    final class Watchdog {
+    package final class Watchdog {
         private let context: JSContext
         private let timedOut: UnsafeMutablePointer<Bool>
 
-        init(_ context: JSContext) {
+        package init(_ context: JSContext, seconds: Double? = nil) {
             self.context = context
             self.timedOut = .allocate(capacity: 1)
             self.timedOut.initialize(to: false)
             JSContextGroupSetExecutionTimeLimit(
                 JSContextGetGroup(context.jsGlobalContextRef),
-                Script.timeLimit,
+                seconds ?? Script.timeLimit,
                 { _, pointer in
                     pointer?.assumingMemoryBound(to: Bool.self).pointee = true
                     return true
@@ -520,7 +520,7 @@ public enum Script {
 
         /// Runs `body` and returns true if JavaScriptCore terminated execution for exceeding `timeLimit`.
         @discardableResult
-        func run(_ body: () -> Void) -> Bool {
+        package func run(_ body: () -> Void) -> Bool {
             timedOut.pointee = false
             body()
             return timedOut.pointee

@@ -143,7 +143,7 @@ struct SceneObjectInspector: View {
                 Label(value.summary, systemImage: "lock.fill")
                     .foregroundStyle(.secondary).lineLimit(1).help("A cable drives \(input.name)")
             } else {
-                if ["metalness", "roughness", "edgeWear", "fingerprints", "scratches", "subsurface"].contains(key) {
+                if ["metalness", "roughness", "edgeWear", "surfaceGrain", "fingerprints", "scratches", "subsurface"].contains(key) {
                     Slider(value: Binding(get: { value.numberValue }, set: { set(key, .number($0), interactive: true) }), in: 0...1)
                         .frame(width: 88).accessibilityLabel(input.name)
                     NumberField(label: nil, value: value.numberValue, width: 54) { set(key, .number($0)) }

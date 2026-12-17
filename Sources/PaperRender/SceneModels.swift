@@ -25,6 +25,14 @@ final class SceneModels {
     nonisolated struct Model {
         var surface: SceneSpace.Model?
         var parts: [ScenePart] = []
+        var bufferBytes: Int {
+            parts.reduce(0) { sum, part in
+                let g = part.geometry
+                let geometry = g.vertices.length + g.indices.length + g.corners.length
+                let maps = [part.picture, part.normalMap, part.armMap, part.emissionMap, part.heightMap, part.scatterMask]
+                return sum + geometry + maps.reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
+            }
+        }
         /// Why nothing of it is drawn, in words for the person, or nil.
         var problem: String?
     }
@@ -69,7 +77,13 @@ final class SceneModels {
     private func keep(_ model: Model, at url: URL) {
         models[url] = model
         order.append(url)
-        while order.count > 12 { models[order.removeFirst()] = nil }
+        // A single procedural edit can contain 32 small parts. A fixed 12-file
+        // cache evicted the next part needed on every fresh camera snapshot.
+        // Keep the old limit for large assets and bound the extra geometry.
+        var bytes = models.values.reduce(0) { $0 + $1.bufferBytes }
+        while order.count > 32 || (order.count > 12 && bytes > 64 * 1024 * 1024) {
+            bytes -= models.removeValue(forKey: order.removeFirst())?.bufferBytes ?? 0
+        }
     }
 
     nonisolated private static func load(_ url: URL, device: MTLDevice) -> Model {
