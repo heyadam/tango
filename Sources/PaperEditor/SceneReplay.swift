@@ -21,6 +21,7 @@ package struct SceneReplay {
     var maxSide: Double?
 
     var targetID: LayerID?
+    var registry: PatchRegistry?
 
     /// Measurements and metadata describe exactly one scene. A second
     /// nested scene would contribute GPU time but disappear from the report.
@@ -181,7 +182,7 @@ package struct SceneReplay {
 
     private func makeHost(_ package: DocumentPackage) throws -> PrototypeHost {
         try Task.checkCancellation()
-        let host = PrototypeHost(package: package, sendsRequests: false, reachesLocalNetwork: false)
+        let host = PrototypeHost(package: package, registry: registry, sendsRequests: false, reachesLocalNetwork: false)
         var ready = false
         defer { if !ready { host.stop() } }
         _ = try sceneIndex(in: host.runtime.resolved)
