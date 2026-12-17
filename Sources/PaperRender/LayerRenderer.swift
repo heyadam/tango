@@ -190,11 +190,27 @@ public final class LayerRenderer {
         CATransaction.commit()
     }
 
+    #if os(macOS)
+    /// Explicit, bounded readback. No additional render targets on the live path.
+    package func frozenSceneImages() -> [SceneIntermediateImage] {
+        finishGPUWork()
+        let ordered = scenes.sorted {
+            ($0.key.id.uuidString, $0.key.instance) < ($1.key.id.uuidString, $1.key.instance)
+        }
+        return SceneIntermediateImage.capture(ordered.map(\.value))
+    }
+    #endif
+
     /// Display only. Each Viewer and snapshot has a distinct renderer.
     public var sceneDebugMode: SceneDebugMode = .normal
     public var sceneDebugUnavailableReasons: [String] {
         if sceneDebugMode != .normal, scenes.isEmpty { return ["No 3D scene in this frame."] }
         return scenes.values.compactMap(\.debugUnavailableReason).sorted()
+    }
+
+    /// Call after finishGPUWork, before attaching metadata to a readback.
+    package func hasPresentedScenes(in mode: SceneDebugMode) -> Bool {
+        scenes.values.allSatisfy { $0.hasPresented(mode) }
     }
 
     public func requestDiagnosticFrame() {
@@ -251,7 +267,9 @@ public final class LayerRenderer {
         defer {
             if let timing {
                 lastMeasuredMode = sceneDebugMode
-                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0 ? timing.scenes : []
+                // A partial set of measurements cannot describe a frozen image.
+                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0
+                    && timing.cachedScenes == 0 ? timing.scenes : []
                 onFrameEncoded?(measuredFrameID, (CACurrentMediaTime() - start) * 1000)
                 timing.finishIfReady()
             }

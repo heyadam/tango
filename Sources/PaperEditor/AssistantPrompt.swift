@@ -727,6 +727,12 @@ public enum AssistantPrompt {
         """
         # Scenes
 
+        For one top-level scene, use `inspect_material` with an exact object id for effective inputs,
+        then `capture_debug_view` for the normal and diagnostic images. Use `profile_scene` and
+        `compare_render_quality` to measure a slowdown. Keep replay, frames and frame index fixed
+        when verifying fixes. Cite the object id, observed values and effective quality. These tools
+        replay a copy at 1× and leave the open scene unchanged.
+
         A `scene` view shows things in three dimensions. It is a \
         list of objects, a camera and a light, and everything about them is an input on the \
         view's patch, so a drag can turn an object and a spring can move the camera. It is \

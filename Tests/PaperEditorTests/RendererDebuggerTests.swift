@@ -81,6 +81,12 @@ import Testing
         #expect(viewer.host.sceneDebugMode == .normals)
         panel.select(.normal)
         #expect(!viewer.inspectionFrozen && panel.capture == nil)
+        // No display callback has run since the selection. A live snapshot
+        // still needs to restore the normal surface immediately.
+        viewer.host.renderer.finishGPUWork()
+        #expect(!viewer.host.renderer.hasPresentedScenes(in: .normal))
+        #expect(viewer.normalPicture(scale: 1) != nil)
+        #expect(viewer.host.renderer.hasPresentedScenes(in: .normal))
         panel.close()
         #expect(viewer.debuggerPanel == nil && viewer.host.renderer.onGPUTiming == nil)
     }

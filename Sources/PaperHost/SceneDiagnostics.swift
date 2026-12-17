@@ -93,12 +93,20 @@ final class SceneProfiler {
         }
         if result.frameID >= (latest?.frameID ?? 0) {
             latest = result
-            mode = costs?.mode ?? .normal
+            let nextMode = costs?.mode ?? .normal
+            if mode != nextMode || (result.scenes.isEmpty && result.cachedScenes == 0 && result.skippedScenes == 0) {
+                scenes = []
+                stages = nil
+            }
+            mode = nextMode
             reasons = costs?.reasons ?? []
             cpu = costs.map { ($0.tick, $0.submit) }
             if !result.scenes.isEmpty { scenes = result.scenes }
         }
-        if result.counterStatus != "off", result.frameID >= (stages?.frameID ?? 0) { stages = result }
+        if !result.scenes.isEmpty, result.counterStatus != "off", costs?.mode == mode,
+           result.frameID >= (stages?.frameID ?? 0), !scenes.isEmpty {
+            stages = result
+        }
         if now >= nextPublish {
             pending?.cancel()
             publish(now: now)

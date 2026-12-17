@@ -3,6 +3,7 @@ import Foundation
 import PaperEngine
 import PaperGallery
 import PaperModel
+import PaperRender
 
 /// The MCP server an outside coding agent (Claude Code, Codex, Cursor) talks to: JSON-RPC
 /// messages in, JSON-RPC messages out. No sockets here, so tests can drive it directly;
@@ -77,8 +78,9 @@ public final class AgentServer {
     private func answerLive(_ any: Any) async -> [String: Any]? {
         guard let message = any as? [String: Any], message["method"] as? String == "tools/call",
               let id = message["id"], !(id is NSNull), let params = message["params"] as? [String: Any],
-              let name = params["name"] as? String, let args = params["arguments"] as? [String: Any],
-              let plan = ScenePreparation.Plan.work(name, args), invalidCall(name, args) == nil,
+              let name = params["name"] as? String else { return answer(any) }
+        let args = params["arguments"] as? [String: Any] ?? [:]
+        guard let plan = ScenePreparation.Plan.work(name, args), invalidCall(name, args) == nil,
               let store = try? target(args) else { return answer(any) }
         let scope = store.scope
         let revision = store.documentRevision
@@ -845,6 +847,13 @@ public final class AgentServer {
         return copy
     }
 
+    private static let replayInputs: [String: Any] = [
+        "scene": ["type": "string", "description": "Optional name or id of the single top-level scene."],
+        "frames": ["type": "integer", "minimum": 1, "maximum": 90, "description": "Replay length, default 32."] as [String: Any],
+        "replay": ["type": "string", "enum": ["pan", "RayRoom", "Midnight", "Cloudline"],
+                   "description": "Default pan. Named scripts require the corresponding example."] as [String: Any],
+    ]
+
     static let tools: [[String: Any]] = [
         tool(
             "get_reference",
@@ -946,6 +955,20 @@ public final class AgentServer {
             ],
             required: ["steps"], readOnly: true
         ),
+        tool("profile_scene", "Profile a fresh 1× 3D replay. Returns frame and GPU timings, stage samples, effective settings, memory and rejected counts. Read-only.",
+             replayInputs, readOnly: true),
+        tool("capture_debug_view", "Return the normal PNG and diagnostic PNG for the same replay index, with legend and fallback reasons. Unavailable views omit their PNG.",
+             replayInputs.merging([
+                "view": ["type": "string", "enum": SceneDebugMode.allCases.map(\.rawValue)] as [String: Any],
+                "frame": ["type": "integer", "minimum": 0, "maximum": 89, "description": "Zero-based, less than frames. Defaults to 24 or the last frame."] as [String: Any],
+             ]) { $1 }, required: ["view"], readOnly: true),
+        tool("inspect_material", "Inspect effective material inputs, inherited values, package texture dimensions and warnings at the initial pose.",
+             ["scene": ["type": "string"], "object": ["type": "string", "description": "Exact object name or id."]],
+             required: ["object"], readOnly: true),
+        tool("compare_render_quality", "Compare original and requested ray quality on two alternating pairs. Inspect effective settings before interpreting the timing change.",
+             replayInputs.merging([
+                "quality": ["type": "string", "enum": ["Off", "Reflections", "Interactive", "Full", "Automatic"]] as [String: Any],
+             ]) { $1 }, required: ["quality"], readOnly: true),
         tool(
             "create_variation",
             "Create a live side-by-side variation cloned from the document and show it in tango's mirrored-touch Viewer Deck. Edit it by passing the returned `variation` id to edit_document/view_prototype/interact_prototype.",

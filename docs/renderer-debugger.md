@@ -2,11 +2,18 @@
 
 The debugger extends the Viewer inspection workflow in product spec §7.8 and §8 and the device player in §7.9. It is local developer tooling. Selections, counters and captures stay outside the document.
 
+## Additional tools
+
+- [Compare renderer revisions](scene-regression.md) across seven scenes with timing, memory, image differences and local reports.
+- [Run read-only agent diagnostics](scene-agent-diagnostics.md) from the assistant or MCP.
+- [Pick a frozen object](frame-inspector.md), inspect material inputs and intermediate images, and review fallback and frame-budget warnings.
+- [Visualize mesh overdraw and ray queries](scene-density.md) with the two experimental displays.
+
 ## Inspect a frame
 
 1. [Install the optional studies](scene-profile.md#optional-studies) and open `.build/scene-studies/Examples/RayRoom.tango` on the Mac. Choose **Prototype > Show GPU Timing** for the compact readout or **Prototype > 3D Renderer Debugger…** (⌥⌘G) for the panel. The panel follows the Viewer that opened it.
 2. Select Interactive in Ray Room. Choose **Shadow visibility** in the panel. Use ⌘[ and ⌘] to cycle displays while the panel has focus. ⌘0 returns to the normal picture.
-3. Choose **Freeze Frame** (⇧⌘F). Drag the divider across the image. The left side shows the normal render. The right side shows the diagnostic. Both use the same resolved pose. The normal reference may use different resolution, history or shading. Freeze stops the Viewer clock and waits for outstanding GPU work. A skipped pose may require a fresh sample. Use the scripted replay for repeatable temporal comparisons.
+3. Choose **Freeze Frame** (⇧⌘F). Drag the divider across the image. The left side shows the normal render. The right side shows the diagnostic. Both use the same resolved pose. The normal reference may use different resolution, history or shading. Freeze stops the Viewer clock and waits for outstanding GPU work. A skipped pose or partial set of scene measurements may require a fresh sample. Capture checks the presented surfaces after the GPU finishes, so a failed submission cannot pair retained scene pixels with new metadata. Use the scripted replay for repeatable temporal comparisons.
 4. **Save Images and Metadata…** writes a new folder with `normal.png`, `diagnostic.png` and `frame.json`. Set `TANGO_REVISION` at app launch for an explicit revision, otherwise the panel uses the bundle build number or a development label. Resume or change display to release the pair. Closing the panel restores normal rendering. A separately enabled HUD remains active.
 5. On iPhone, hold three fingers to open the menu. In the simulator use Device > Shake. Choose **3D Debug Views…** or **Show GPU Timing**. Return to **Normal Rendering** and hide timing to detach. The player shows a compact legend and a reason if a view is unavailable. Detailed capture and comparison live on the Mac.
 
@@ -57,4 +64,4 @@ With diagnostics disabled, three alternating before/after runs of `spatialPrevie
 - Metal validation covered material views, temporal history, shadow reuse, timing, freeze/export and recovery. Tests check bounded history and release of transient depth and temporal resources. A long-running memory soak and physical device measurements remain unverified.
 - Both apps built. The iPhone 18 Pro simulator on iOS 27.2 ran Ray Room normals, Midnight's history fallback and Cloudline's normal and unavailable depth displays with Metal validation. A UI test selected World normals through the menu. The simulator uses single-sample raster rendering. Hardware tracing, device power and frame pacing require a physical phone.
 
-**Recommendation** Keep milestones 1 and 2 available for local use. Review the captures and performance evidence before authorizing [milestones 3–5](3d-renderer-debugger-plan.md#later-milestones). No automatic quality changes or shared performance gates are enabled.
+**Decision** Milestones 1 and 2 remain available for local use. [Milestones 3–5](3d-renderer-debugger-plan.md) were subsequently approved. No automatic quality changes or shared performance gates are enabled.

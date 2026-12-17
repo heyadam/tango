@@ -11,12 +11,17 @@ public struct AssistantToolResult {
     public var text: String
     /// Images the model looks at, in order (JPEG for prototype views, PNG for comparisons).
     public var images: [Data]
+    var pendingDiagnostic: (@MainActor () async -> AssistantToolResult)?
     var pendingShots: [@MainActor () -> Data?] = []
     var previewOnly = false
 
     /// Each shot owns a snapshot. Yield between renders without holding a
     /// transaction or the chat’s temporary refs across a suspension.
     mutating func finishShots() async {
+        if let pendingDiagnostic {
+            self = await pendingDiagnostic()
+            return
+        }
         for render in pendingShots {
             await Task.yield()
             guard !Task.isCancelled, let jpeg = render() else {
@@ -71,6 +76,13 @@ public struct AssistantToolbox {
         // person's change and this one stay separate and in order.
         if ["edit_document", "undo", "redo", "mark_baseline", "get_changes"].contains(name) { store.finishInteractive() }
         switch name {
+        case let diagnostic where Self.diagnosticNames.contains(diagnostic):
+            do {
+                let id = try input["scene"].map { try layerID($0, Batch()) }
+                return try sceneDiagnostic(diagnostic, input: input, sceneID: id)
+            } catch {
+                return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not inspect scene")
+            }
         case "get_document":
             if let target = input["scene"] {
                 do {
