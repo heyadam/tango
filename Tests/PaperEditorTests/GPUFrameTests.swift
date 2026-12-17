@@ -154,9 +154,9 @@ import Testing
         let first = try send(live: true, fails: true)
         let second = try send(live: true)
         #expect(first !== good && second !== good && first !== second)
-        #expect(!ring.canQueuePreview)
+        #expect(!ring.reservePreview())
         ring.settle()
-        #expect(ring.canQueuePreview)
+        #expect(ring.reservePreview())
         #expect(failures == 1)
         #expect(display.contents as? IOSurface === good)
         _ = try send(live: false, fails: true)
@@ -190,6 +190,30 @@ import Testing
         fresh.render(tree)
         let final = try #require(Self.picture(renderer, size: size))
         #expect(final == Self.picture(fresh, size: size))
+    }
+
+    @Test func overlappingPreviewsKeepBothRecentPresentationsAlive() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        let display = CALayer()
+        let ring = SurfaceRing(showingIn: display)
+        ring.replace(with: try (0..<SurfaceRing.count).map { _ in
+            try #require(ShaderCompiler.makeOutput(width: 4, height: 4, device: compiler.device))
+        })
+        func submit(live: Bool) throws -> IOSurface {
+            if live { try #require(ring.reservePreview()) }
+            let output = ring.next(overlap: live)
+            ring.submit(try #require(compiler.queue.makeCommandBuffer()), synchronous: !live, overlap: live)
+            return output.surface
+        }
+        let first = try submit(live: false)
+        let second = try submit(live: false)
+        let third = try submit(live: true)
+        #expect(ring.outputs.count == 3)
+        let fourth = try submit(live: true)
+        #expect(fourth !== first && fourth !== second && fourth !== third)
+        #expect(!ring.reservePreview())
+        ring.settle()
+        #expect(display.contents as? IOSurface === fourth)
     }
 
     @Test func aSurfaceIsNeverDrawnIntoWhileItIsShownOrUnfinished() throws {
