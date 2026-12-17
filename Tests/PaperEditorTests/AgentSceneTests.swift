@@ -11,7 +11,7 @@ import Testing
             ["op": "set_scene", "generate": [["kind": "terrain", "seed": seed]]]
         }
         let plan = try #require(ScenePreparation.Plan(operations))
-        #expect(plan.seeds == Set(0..<32))
+        #expect(plan.seeds == Array(0..<32))
     }
 
     @Test func documentedRecipeMakesEditableMotion() throws {
@@ -239,6 +239,31 @@ extension AgentSceneTests {
 }
 
 extension AgentSceneTests {
+    @Test func aConcurrentEditInvalidatesPreparedWorkAndKeepsActivityVisible() async throws {
+        let documents = OpenDocuments()
+        let store = DocumentStore()
+        documents.open(store, name: "Scene")
+        let server = AgentServer(documents: documents)
+        let op = try JSONSerialization.jsonObject(with: Data(AssistantPrompt.sceneRecipe.utf8))
+        func request(_ operation: Any) throws -> Data {
+            let args: Fields = ["operations": [operation]]
+            let params: Fields = ["name": "edit_document", "arguments": args]
+            return try JSONSerialization.data(withJSONObject: ["id": 1, "method": "tools/call", "params": params] as Fields)
+        }
+        let second = try request(["op": "add_view", "name": "Newer", "kind": "view"])
+        var events = [String]()
+        server.onActivity = { name in
+            events.append(name ?? "idle")
+            if events.count == 1 { _ = server.handle(second) }
+        }
+        let answer = await server.handleLive(try request(op))
+        let data = try #require(answer)
+        #expect(String(decoding: data, as: UTF8.self).contains("Document changed"))
+        #expect(events == ["edit_document", "edit_document", "idle"])
+        #expect(store.document.screen.children.map(\.name) == ["Newer"])
+        #expect(store.assets.isEmpty)
+    }
+
     @Test func switchingWindowsDuringPreparationCannotRetargetTheEdit() async throws {
         let documents = OpenDocuments()
         let first = DocumentStore(), second = DocumentStore()

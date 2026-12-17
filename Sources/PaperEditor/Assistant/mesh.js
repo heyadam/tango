@@ -53,7 +53,13 @@ function tri(a,b,c) {
 function mesh(vertices, faces) {
     const base=current.v.length/5;
     for(const [x,y,z,u,v] of vertices) vertex([x,y,z],u,v);
-    for(const f of faces) for(let i=2;i<f.length;i++) tri(base+f[0],base+f[i-1],base+f[i]);
+    const count=current.v.length/5-base;
+    for(const f of faces) {
+        for(const index of f) {
+            if(!Number.isInteger(index) || index<0 || index>=count) throw Error("Index outside this mesh");
+        }
+        for(let i=2;i<f.length;i++) tri(base+f[0],base+f[i-1],base+f[i]);
+    }
 }
 // Shared vertices across periodic seams keep normals continuous.
 function grid(n,m,fn,wrap=false) {
