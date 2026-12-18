@@ -411,6 +411,7 @@ extension DesignSystemTests {
         store.designSystems = systems
         let source = try #require(systems.sources.first)
         #expect(source.remote == .official)
+        #expect(source.commit == ComponentLibrary.bundledCommit)
         #expect(source.checksAutomatically)
         systems.setAutomatic(source.id, false)
         #expect(!systems.sources[0].checksAutomatically)

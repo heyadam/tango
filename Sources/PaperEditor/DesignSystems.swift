@@ -71,7 +71,8 @@ struct LibrarySnapshot: Identifiable {
 
     init() {
         let ios = Self.builtin
-        sources = [Source(id: ios.id, name: ios.name, remote: .official)]
+        sources = [Source(id: ios.id, name: ios.name, remote: .official, commit: ComponentLibrary.bundledCommit)]
+        cachedRevisions = [ios.id: ComponentLibrary.bundledCommit]
         loaded = [ios.id: ios]
     }
 
@@ -81,18 +82,23 @@ struct LibrarySnapshot: Identifiable {
     func start() {
         guard timer == nil else { return }
         defaults = .standard
+        var cachedIOSCommit: String?
         if let data = defaults?.data(forKey: Self.key), let saved = try? JSONDecoder().decode([Source].self, from: data) {
             if let previous = saved.first(where: \.isBuiltIn) {
                 sources[0].enabled = previous.enabled
                 sources[0].automatic = previous.automatic
-                sources[0].commit = previous.commit
+                cachedIOSCommit = previous.commit
             }
             sources += saved.filter { !$0.isBuiltIn }
         }
         timer = Task { [weak self] in
             for source in self?.sources ?? [] {
+                // A missing or unreadable cache leaves both the bundled package and its
+                // revision in place, so the next check compares what is actually loaded.
+                if source.isBuiltIn && (cachedIOSCommit == nil || cachedIOSCommit == source.commit) { continue }
                 if source.remote != nil, let cached = try? await Self.read(source.cache) {
-                    guard let current = self?.sources.first(where: { $0.id == source.id && $0.commit == source.commit }) else { continue }
+                    guard var current = self?.sources.first(where: { $0.id == source.id && $0.commit == source.commit }) else { continue }
+                    if source.isBuiltIn { current.commit = cachedIOSCommit }
                     do {
                         try self?.install(cached, source: current)
                         self?.cachedRevisions[current.id] = current.commit

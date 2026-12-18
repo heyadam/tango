@@ -41,7 +41,18 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 
 ### Files
 
-[Tango iOS](https://github.com/heyadam/tango-ios) is the source for controls and templates. The [bundled snapshot](../Sources/PaperGallery/DesignSystems/iOS.tangolibrary) supplies the player, offline startup, tools and tests. Refresh the snapshot from a reviewed commit of the official package and run the library ID and template tests. The Mac editor also follows the official main branch when automatic sync is enabled. See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
+[Tango iOS](https://github.com/heyadam/tango-ios) is the source for controls and templates. The [bundled snapshot](../Sources/PaperGallery/DesignSystems/iOS.snapshot) supplies the player, offline startup, tools and tests. The Mac editor also follows the official main branch when automatic sync is enabled. See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
+
+### Refreshing the offline snapshot
+
+Edit `iOS.tangolibrary` in [heyadam/tango-ios](https://github.com/heyadam/tango-ios). After reviewing the upstream diff, run these commands in Tango with the full commit SHA.
+
+```sh
+swift run papertool snapshot-ios <40-character-commit-sha>
+swift test --filter 'LibraryIDTests|DesignSystemTests|LibraryQATests|LibraryTemplateTests'
+```
+
+The refresh command fetches that commit in a temporary checkout, validates the library ID and checks that compression preserves the document and assets. Commit both `iOS.snapshot` (a zlib-compressed Tango archive) and [iOS.json](../Sources/PaperGallery/DesignSystems/iOS.json) (the source commit and SHA-256 checksum). Review changes with the two commit IDs at `https://github.com/heyadam/tango-ios/compare/OLD...NEW`. Normal builds and offline tests use the committed files directly.
 
 ### Tokens and measures
 
@@ -61,7 +72,7 @@ The measures were taken from a phone: a screenshot of Settings on an iPhone 17 P
 
 A document stores a component's id and the ids of the ports it cables (the Component Input and Output patches).
 
-- Keep the definition and its Component Input and Output patches when editing the bundled package. Their IDs are stored in the component files. A rename preserves the existing ID.
+- Keep the definition and its Component Input and Output patches when editing the source in `tango-ios`. Their IDs are stored in the component files. A rename preserves the existing ID.
 - `Tests/Fixtures/library/ids.json` holds every id that has shipped, and `LibraryIDTests` fails if one moves. Record new ones with `TANGO_LIBRARY_IDS_OUT=1 swift test --filter LibraryIDTests`.
 - A document keeps its adopted copy until the designer applies a reviewed update.
 

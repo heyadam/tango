@@ -13,13 +13,8 @@ public enum ComponentLibrary {
         public var id: String { name }
     }
 
-    public static let bundled: DocumentPackage = {
-        guard let url = Bundle.module.url(forResource: "iOS", withExtension: DesignSystem.fileExtension, subdirectory: "DesignSystems"),
-              let package = try? DocumentPackage(libraryAt: url) else {
-            preconditionFailure("Bundled iOS design system missing or damaged.")
-        }
-        return package
-    }()
+    public static let bundled = IOSSnapshot.bundled.library
+    package static let bundledCommit = IOSSnapshot.bundled.manifest.commit
 
     public static let groups = groups(in: bundled.document)
     public static let iOS = groups.flatMap(\.components)

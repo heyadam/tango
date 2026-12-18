@@ -1,6 +1,6 @@
 # Design system libraries
 
-Tango opens an editable `.tangolibrary` package for each design system. Its components are ordinary Tango views and patches. The built-in [iOS library](../Sources/PaperGallery/DesignSystems/iOS.tangolibrary) uses the same file format as a team library. This implements the component and distribution workflows in [§7.3](../tango-product-spec.md#73-reusable-visual-and-behavioral-components) and [§7.10](../tango-product-spec.md#710-distributable-systems).
+Tango opens an editable `.tangolibrary` package for each design system. Its components are ordinary Tango views and patches. The built-in [iOS library](https://github.com/heyadam/tango-ios/tree/main/iOS.tangolibrary) uses the same file format as a team library. This implements the component and distribution workflows in [§7.3](../tango-product-spec.md#73-reusable-visual-and-behavioral-components) and [§7.10](../tango-product-spec.md#710-distributable-systems).
 
 ## Browse a library
 
@@ -71,6 +71,8 @@ Use a Broadcast in the library workspace with a literal value and a matching Rec
 The native link is `tango://install?repo=heyadam/tango-ios&branch=main&path=iOS.tangolibrary`. Omit the branch for main. Encode each query value separately. Only repo, branch and path are accepted. The [GitHub Pages installer](../Integrations/pages/install/index.html) receives these fields in the URL fragment and opens the custom scheme. Its source is the contents of `Integrations/pages/` published at the root of the `gh-pages` branch. Deploy only those files, leaving the app and credentials out of the site.
 
 ## Maintenance
+
+Follow [Refreshing the offline snapshot](ios-shelf-and-player.md#refreshing-the-offline-snapshot) to pin a new version of the official library.
 
 - [PaperModel](../Sources/PaperModel/DesignSystem.swift) owns package validation, duplication and encoding. [PaperGallery](../Sources/PaperGallery/Library/ComponentLibrary.swift) builds the shelf and templates from the saved document. Preserve the [shipped IDs](../Tests/Fixtures/library/ids.json) when editing iOS.
 - [DesignSystems](../Sources/PaperEditor/DesignSystems.swift) keeps the Mac’s registrations and snapshots. [GitHubLibrary](../Sources/PaperEditor/GitHubLibrary.swift) handles pinned reads. [LibraryUpdates](../Sources/PaperEditor/LibraryUpdates.swift) compares the imported and local fingerprints, stages dependencies and resolves asset name collisions.

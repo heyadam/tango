@@ -317,6 +317,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
     fail("""
     usage:
+      papertool snapshot-ios <tango-ios commit SHA>
       papertool examples [<directory>]   (opens and re-saves each gallery file in Sources/PaperGallery/Examples)
       papertool sample-video <out.mov>
       papertool json <document>
@@ -339,6 +340,13 @@ guard let command = arguments.first else {
 }
 
 switch command {
+case "snapshot-ios":
+    guard arguments.count == 2, arguments[1].count == 40, arguments[1].allSatisfy(\.isHexDigit) else {
+        fail("Supply a full commit SHA from https://github.com/heyadam/tango-ios.")
+    }
+    do { try refreshIOSSnapshot(commit: arguments[1].lowercased()) }
+    catch { fail("Could not refresh the iOS snapshot: \(error)") }
+
 case "examples":
     // The examples are made in Tango and saved as files. This opens each one and saves it back,
     // as the app would: upgraded to the current version and normalized. Run it after a change
