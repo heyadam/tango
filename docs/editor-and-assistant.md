@@ -350,7 +350,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 - **The model menu** is `AssistantSession.Model`: full model ids, Claude's shown by name and version ("Opus 5.5"), others as their ids.
   - Claude's and OpenAI's ids are `AIRequest`'s (Fable, which the assistant alone offers, and Gemini's are in `AssistantProvider.swift`); update them there when a new generation ships.
-  - With a ChatGPT account, opening the composer’s model menu shows cached choices immediately and refreshes them through a temporary Codex connection. Windows share one refresh at a time. It stops before `thread/start` and keeps the previous choices if the listing fails or is empty.
+  - With a ChatGPT account, opening the composer’s model menu shows cached choices immediately and refreshes them through a temporary Codex connection. Windows share one refresh at a time. The menu waits one minute after success or five seconds after failure before another open can trigger a refresh. The connection stops before `thread/start`. Failed, empty or incomplete listings (including those exceeding ten pages) leave the previous choices intact.
   - "Default" sends no model and shows the one Claude reports back (on the saved key, it asks for Opus).
   - The same menu has Thinking (`AssistantSession.Effort`, the Agent SDK's effort levels): it goes out in `start`, and a change mid-conversation is an `effort` message the sidecar applies with `applyFlagSettings`, so it needs no new chat.
   - The app's session starts on the last model chosen, or Opus (`AssistantSettings.model`).

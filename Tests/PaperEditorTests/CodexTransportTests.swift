@@ -138,20 +138,45 @@ import Testing
         await eventually(within: 10) { !setup.line.requests("model/list").isEmpty }
         #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.2-astra"])
         setup.line.answer("model/list")
-        await refresh.value
+        #expect(await refresh.value)
         #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.3-astra", "gpt-6.2-astra"])
         #expect(setup.line.requests("thread/start").isEmpty)
         #expect(setup.line.stopped)
         #expect(!FileManager.default.fileExists(atPath: setup.folder.path))
     }
 
+    @Test func menuOpensShareOneProbeAndWaitAMinuteAfterSuccess() async {
+        let menu = CodexTransport.MenuRefresh()
+        let first = Setup(), second = Setup()
+        let start = ContinuousClock.now
+        first.line.held.insert("model/list")
+        let opening = Task { await menu.run(now: { start }) { first.transport } }
+        await eventually(within: 10) { !first.line.requests("model/list").isEmpty }
+        await menu.run(now: { start }) { second.transport }
+        #expect(second.line.written.isEmpty)
+        first.line.answer("model/list")
+        await opening.value
+        await menu.run(now: { start.advanced(by: .seconds(59)) }) { second.transport }
+        #expect(second.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(60)) }) { second.transport }
+        #expect(second.line.requests("model/list").count == 1)
+    }
+
     @Test func incompleteMenuRefreshKeepsCachedModels() async {
         let setup = Setup()
         setup.defaults.set("cached", forKey: AssistantSettings.codexModelsKey)
         setup.line.answers["model/list"] = ["data": [["id": "partial"]], "nextCursor": "again"]
-        await setup.transport.refreshModels()
+        let menu = CodexTransport.MenuRefresh()
+        let start = ContinuousClock.now
+        await menu.run(now: { start }) { setup.transport }
+        #expect(setup.line.requests("model/list").count == 10)
         #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["cached"])
         #expect(setup.line.stopped)
+        let retry = Setup()
+        await menu.run(now: { start.advanced(by: .seconds(4)) }) { retry.transport }
+        #expect(retry.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(5)) }) { retry.transport }
+        #expect(retry.line.requests("model/list").count == 1)
     }
 
     @Test func theHandshakeKeepsTheModelsAndOpensAThreadWithTangosToolsOnly() async throws {
