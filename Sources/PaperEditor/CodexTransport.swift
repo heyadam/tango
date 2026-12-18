@@ -243,7 +243,32 @@ public final class CodexTransport: AssistantTransport {
 
     // MARK: Starting
 
+    private static var refreshingModels = false
+
+    /// Let a refresh finish even if the menu closes. All windows share the same cache.
+    static func refreshModelsForMenu() {
+        guard !refreshingModels, AccountProbes.replacement == nil else { return }
+        refreshingModels = true
+        Task {
+            defer { refreshingModels = false }
+            let probe = CodexTransport(line: CodexProcessLine(), defaults: .standard,
+                                       startTimeout: 20, makeFolder: ProcessTransport.chatFolder)
+            await probe.refreshModels()
+        }
+    }
+
+    /// A short-lived connection that never starts a conversation.
+    func refreshModels() async {
+        defer { stop() }
+        try? await connect()
+    }
+
     public func start(progress: @escaping (String) -> Void) async throws {
+        try await connect()
+        openThread()
+    }
+
+    private func connect() async throws {
         let folder = try makeFolder()
         self.folder = folder
         peer.write = { [weak self] in self?.line.send($0) }
@@ -285,7 +310,6 @@ public final class CodexTransport: AssistantTransport {
             throw error
         }
         ready = true
-        openThread()
     }
 
     /// What is wrong with the account `account/read` names, for OpenAI on a ChatGPT account:
@@ -317,8 +341,9 @@ public final class CodexTransport: AssistantTransport {
         for _ in 0..<10 {
             var params: [String: Any] = [:]
             if let cursor { params["cursor"] = cursor }
-            guard let answer = try? await peer.request("model/list", params) else { break }
-            for model in answer["data"] as? [[String: Any]] ?? [] {
+            guard let answer = try? await peer.request("model/list", params),
+                  let models = answer["data"] as? [[String: Any]] else { return }
+            for model in models {
                 guard let id = model["id"] as? String ?? model["model"] as? String else { continue }
                 ids.append(id)
                 efforts[id] = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
@@ -332,7 +357,7 @@ public final class CodexTransport: AssistantTransport {
             cursor = answer["nextCursor"] as? String
             if cursor == nil { break }
         }
-        if !ids.isEmpty { defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey) }
+        if cursor == nil, !ids.isEmpty { defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey) }
     }
 
     /// The service tier a model calls fast, if it has one.

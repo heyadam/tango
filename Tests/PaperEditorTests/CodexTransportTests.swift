@@ -129,6 +129,31 @@ import Testing
         }
     }
 
+    @Test func menuRefreshUpdatesAccountModelsWithoutStartingChat() async {
+        let setup = Setup()
+        setup.defaults.set("gpt-6.2-astra", forKey: AssistantSettings.codexModelsKey)
+        setup.line.answers["model/list"] = ["data": [["id": "gpt-6.3-astra"], ["id": "gpt-6.2-astra"]]]
+        setup.line.held.insert("model/list")
+        let refresh = Task { await setup.transport.refreshModels() }
+        await eventually(within: 10) { !setup.line.requests("model/list").isEmpty }
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.2-astra"])
+        setup.line.answer("model/list")
+        await refresh.value
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.3-astra", "gpt-6.2-astra"])
+        #expect(setup.line.requests("thread/start").isEmpty)
+        #expect(setup.line.stopped)
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.path))
+    }
+
+    @Test func incompleteMenuRefreshKeepsCachedModels() async {
+        let setup = Setup()
+        setup.defaults.set("cached", forKey: AssistantSettings.codexModelsKey)
+        setup.line.answers["model/list"] = ["data": [["id": "partial"]], "nextCursor": "again"]
+        await setup.transport.refreshModels()
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["cached"])
+        #expect(setup.line.stopped)
+    }
+
     @Test func theHandshakeKeepsTheModelsAndOpensAThreadWithTangosToolsOnly() async throws {
         let setup = Setup()
         try await setup.opened([
