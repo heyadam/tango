@@ -152,9 +152,9 @@ final class AIService {
     /// What waits on the key question while it is up, by provider: one question for all.
     private var asking: [AIProvider: [(Bool) -> Void]] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
-    private var players: [UUID: AVAudioPlayer] = [:]
-    private var playerEnds: [UUID: PlayerEnd] = [:]
-    private var recorders: [UUID: AVAudioRecorder] = [:]
+    private var players: [UUID: SpeechPlayback] = [:]
+    let voiceInput = VoiceInput()
+    private var recorders: [UUID: VoiceInput.Take] = [:]
 
     init(keys: AIKeys = .shared, apple: AppleIntelligence = AppleIntelligence()) {
         self.keys = keys
@@ -206,7 +206,6 @@ final class AIService {
         for (id, player) in players {
             player.stop()
             players[id] = nil
-            playerEnds[id] = nil
             deliver(id, .playing(false))
         }
         // One still waiting on a prompt is left alone: the prompt itself can hide the Viewer.
@@ -235,9 +234,8 @@ final class AIService {
         recordingModels[id] = nil
         tasks.removeValue(forKey: id)?.cancel()
         players.removeValue(forKey: id)?.stop()
-        playerEnds[id] = nil
         if let recorder = recorders.removeValue(forKey: id) {
-            recorder.stop()
+            voiceInput.finish(id)
             recorder.deleteRecording()
         }
     }
@@ -400,41 +398,18 @@ final class AIService {
 
     // MARK: Speech
 
-    /// Tells the runtime when a voice has finished.
-    private final class PlayerEnd: NSObject, AVAudioPlayerDelegate {
-        let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-            Task { @MainActor in self.done() }
-        }
-        nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: (any Error)?) {
-            Task { @MainActor in self.done() }
-        }
-    }
-
     private func play(_ data: Data, for id: UUID) {
-        guard !hidden else {
-            deliver(id, .playing(false))
-            return
-        }
-        guard let player = try? AVAudioPlayer(data: data) else {
-            deliver(id, .failed("The speech that came back could not be played."))
-            return
-        }
-        let end = PlayerEnd { [weak self] in
-            guard let self, self.players[id] != nil else { return }
-            self.players[id] = nil
-            self.playerEnds[id] = nil
-            self.deliver(id, .playing(false))
-        }
-        player.delegate = end
-        guard player.play() else {
-            deliver(id, .failed("The speech that came back could not be played."))
-            return
+        guard !hidden else { return deliver(id, .playing(false)) }
+        let player = SpeechPlayback { [weak self] update in
+            guard let self else { return }
+            switch update {
+            case .playing(false), .failed: self.players[id] = nil
+            default: break
+            }
+            self.deliver(id, update)
         }
         players[id] = player
-        playerEnds[id] = end
-        deliver(id, .playing(true))
+        player.play(data)
     }
 
     // MARK: Transcription
@@ -464,18 +439,15 @@ final class AIService {
                         self.deliver(id, .failed("tango may not use the microphone. Allow it in System Settings > Privacy & Security > Microphone."))
                         return
                     }
-                    let file = FileManager.default.temporaryDirectory.appendingPathComponent("transcribe-\(id.uuidString).m4a")
-                    let settings: [String: Any] = [
-                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
-                        AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-                    ]
-                    guard let recorder = try? AVAudioRecorder(url: file, settings: settings), recorder.record() else {
+                    do {
+                        self.recorders[id] = try self.voiceInput.record(id) { [weak service = self] reading in
+                            service?.deliver(id, .audio(reading))
+                        }
+                        self.deliver(id, .recording(true))
+                    } catch {
                         self.forgetRecording(id)
                         self.deliver(id, .failed("The microphone could not start recording."))
-                        return
                     }
-                    self.recorders[id] = recorder
-                    self.deliver(id, .recording(true))
                 }
             }
         }
@@ -500,11 +472,14 @@ final class AIService {
             }
             return
         }
-        let duration = recorder.currentTime
-        recorder.stop()
+        voiceInput.finish(id)
         deliver(id, .recording(false))
+        if recorder.failed {
+            deliver(id, .failed("The microphone recording could not be saved."))
+            return
+        }
         let file = recorder.url
-        guard duration > 0.2 else {
+        guard recorder.duration > 0.2 else {
             recorder.deleteRecording()
             deliver(id, .finished(text: "", picture: ""))
             return

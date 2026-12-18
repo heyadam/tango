@@ -164,6 +164,40 @@ import PaperFixtures
         #expect(!runtime.needsAnotherFrame)
     }
 
+    @Test func audioEnvelopeBridgesPausesAndRestsAtBothEnds() {
+        var b = SampleDocuments.Builder(screen: Layer(kind: .screen))
+        let mic = b.add("microphone", at: .zero)
+        let envelope = b.add("audioEnvelope", at: .zero, inputs: [
+            "attack": .number(0.05), "release": .number(0.1), "hold": .number(0.2),
+        ])
+        b.connect(mic, "level", to: envelope, "level")
+        let runtime = Runtime(document: b.document)
+        func output(_ port: String) -> Value { runtime.outputValue(PortRef(node: envelope, port: port))! }
+        func level(_ number: Double) { runtime.setDevice("microphone.level", .number(number)) }
+        runtime.tick(dt: 0)
+        #expect(!output("ended").pulseValue)
+        level(1)
+        runtime.tick(dt: 0.05)
+        #expect(abs(output("value").numberValue - (1 - exp(-1.0))) < 1e-6)
+        #expect(output("started").pulseValue)
+        #expect(runtime.settle(within: 1))
+        #expect(output("value") == .number(1) && !output("started").pulseValue)
+        level(0)
+        runtime.advance(seconds: 0.25)
+        #expect(output("value").numberValue < 0.15 && output("active").boolValue)
+        level(1)
+        runtime.tick(dt: 0.05)
+        #expect(!output("started").pulseValue)
+        level(0)
+        var ends = 0
+        for _ in 0..<60 {
+            runtime.tick(dt: 1 / 60)
+            if output("ended").pulseValue { ends += 1 }
+        }
+        #expect(ends == 1 && !output("active").boolValue)
+        #expect(output("value") == .number(0) && !runtime.needsAnotherFrame)
+    }
+
     @Test func deviceMotionReportsTheTiltItIsGiven() {
         var graph = Graph()
         let motion = graph.add(PatchNode(kind: "deviceMotion"))

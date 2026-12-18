@@ -1019,6 +1019,12 @@ enum StandardPatches {
     static let hapticStyles = ["Tap", "Alignment", "Level Change"]
     static let soundNames = ["Tink", "Pop", "Glass", "Ping", "Hero", "Funk", "Bottle", "Purr", "Submarine", "Shutter"]
 
+    private static let microphonePorts: [PortSpec] = {
+        var ports = AudioReading.ports
+        ports.insert(PortSpec("available", "Available", .bool), at: 1)
+        return ports
+    }()
+
     static let device: [PatchDefinition] = [
         PatchDefinition(
             kind: "camera",
@@ -1076,8 +1082,8 @@ enum StandardPatches {
             name: "Microphone",
             category: .device,
             summary: "Reports how loud it is around the device, from 0 (silence) to 1.",
-            outputs: [PortSpec("level", "Level", .number), PortSpec("available", "Available", .bool)]
-        ).device(.microphone, outputs: ["microphone.level", "microphone.available"]),
+            outputs: microphonePorts
+        ).device(.microphone, outputs: microphonePorts.map { "microphone." + $0.id }),
         PatchDefinition(
             kind: "location",
             name: "Location",
