@@ -1,0 +1,427 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "D2B68DE4-F33E-E10E-990E-22B4297D93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E9C712A4-D8B5-15C9-6C5D-0C197DDFFFA2",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "85B88DE4-F33F-E10E-E60C-22B4297C93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "6CB38DE4-F33C-E10E-330B-22B4297B93F0",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6CB38DE4-F33C-E10E-330B-22B4297B93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E9C712A4-D8B5-15C9-6C5D-0C197DDFFFA2",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "85B88DE4-F33F-E10E-E60C-22B4297C93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "1FB58DE4-F33D-E10E-8009-22B4297A93F0",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1FB58DE4-F33D-E10E-8009-22B4297A93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F2504FE2-D7B0-C878-6F2F-C29D930B8E50",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1FB58DE4-F33D-E10E-8009-22B4297A93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "B5A3B5AF-043E-017C-402A-EBD1FE8BD9E6",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1FB58DE4-F33D-E10E-8009-22B4297A93F0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "7002E0D0-62B5-92D2-1D8D-FB2850D5EBE3",
+          "port" : "fill"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "0B5C2A29-3BF5-1635-EEAA-5D2E200947AD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A1479D68-73C7-509A-2050-38A4C0E3C5A0",
+        "position" : {
+          "x" : 792,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "E9C712A4-D8B5-15C9-6C5D-0C197DDFFFA2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "EE459D68-73C6-509A-D351-38A4C0E4C5A0",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "F2504FE2-D7B0-C878-6F2F-C29D930B8E50",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3B449D68-73C5-509A-8653-38A4C0E5C5A0",
+        "position" : {
+          "x" : 504,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "B5A3B5AF-043E-017C-402A-EBD1FE8BD9E6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "88429D68-73C4-509A-3955-38A4C0E6C5A0",
+        "position" : {
+          "x" : 504,
+          "y" : 696
+        }
+      },
+      {
+        "id" : "7002E0D0-62B5-92D2-1D8D-FB2850D5EBE3",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6D4E9D68-73CB-509A-EC56-38A4C0E7C5A0",
+        "position" : {
+          "x" : 504,
+          "y" : 864
+        }
+      },
+      {
+        "id" : "D2B68DE4-F33E-E10E-990E-22B4297D93F0",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "9:41"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Time",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "85B88DE4-F33F-E10E-E60C-22B4297C93F0",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 228
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "6CB38DE4-F33C-E10E-330B-22B4297B93F0",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Time Color",
+        "position" : {
+          "x" : 276,
+          "y" : 384
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "1FB58DE4-F33D-E10E-8009-22B4297A93F0",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Symbol Color",
+        "position" : {
+          "x" : 276,
+          "y" : 528
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "58DA7F48-9DE2-E14C-490A-74D5A29E285B",
+  "name" : "Status Bar",
+  "placement" : "top",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "EE459D68-73C6-509A-D351-38A4C0E4C5A0",
+        "kind" : "text",
+        "name" : "Time",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 17
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "9:41"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Grow"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "3B449D68-73C5-509A-8653-38A4C0E5C5A0",
+        "kind" : "symbol",
+        "name" : "Signal",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 500
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 17,
+              "width" : 24
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "cellularbars"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "88429D68-73C4-509A-3955-38A4C0E6C5A0",
+        "kind" : "symbol",
+        "name" : "Wi-Fi",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 18,
+              "width" : 20
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "wifi"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "6D4E9D68-73CB-509A-EC56-38A4C0E7C5A0",
+        "kind" : "symbol",
+        "name" : "Battery",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 400
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 20,
+              "width" : 32
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "battery.100percent"
+          }
+        }
+      }
+    ],
+    "id" : "A1479D68-73C7-509A-2050-38A4C0E3C5A0",
+    "kind" : "view",
+    "name" : "Status Bar",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 33
+      },
+      "paddingLeft" : {
+        "type" : "number",
+        "value" : 55.7
+      },
+      "paddingTop" : {
+        "type" : "number",
+        "value" : 2
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 62,
+          "width" : 402
+        }
+      },
+      "spacing" : {
+        "type" : "number",
+        "value" : 3.3
+      }
+    }
+  },
+  "summary" : "The time, signal, Wi-Fi and battery along the top of the screen."
+}

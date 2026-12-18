@@ -85,6 +85,10 @@ Requires **macOS 27 or later**.
 
 </details>
 
+## Design systems
+
+Choose **Component → Manage Design Systems…** to duplicate the built-in iOS library, create a `.tangolibrary`, add one from disk or connect a GitHub repository. Tango checks for updates and lets you choose when to apply them to each prototype. See [Design system libraries](docs/design-system-components-plan.md).
+
 ## Gallery
 
 Open any of the **13 bundled `.tango` examples** from the Welcome window or **File › New from Gallery…**, or pass its ID to `papertool`.

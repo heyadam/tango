@@ -1,0 +1,324 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "592185A3-7F4C-FD49-1A81-BC03B0A228C1",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "401C85A3-7F49-FD49-677F-BC03B0A128C1",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "401C85A3-7F49-FD49-677F-BC03B0A128C1",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "252885A3-7F50-FD49-4E7A-BC03B09E28C1",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F31D85A3-7F4A-FD49-B47D-BC03B0A028C1",
+          "port" : "width"
+        },
+        "to" : {
+          "node" : "252885A3-7F50-FD49-4E7A-BC03B09E28C1",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "252885A3-7F50-FD49-4E7A-BC03B09E28C1",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "722685A3-7F4F-FD49-017C-BC03B09F28C1",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F31D85A3-7F4A-FD49-B47D-BC03B0A028C1",
+          "port" : "height"
+        },
+        "to" : {
+          "node" : "722685A3-7F4F-FD49-017C-BC03B09F28C1",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "722685A3-7F4F-FD49-017C-BC03B09F28C1",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "6B2095D4-13BD-E23F-66C4-7A1E2275F673",
+          "port" : "size"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A61F85A3-7F4B-FD49-CD82-BC03B0A328C1",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "6B2095D4-13BD-E23F-66C4-7A1E2275F673",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF2485A3-7F4E-FD49-E876-BC03B09C28C1",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0C2385A3-7F4D-FD49-9B78-BC03B09D28C1",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0C2385A3-7F4D-FD49-9B78-BC03B09D28C1",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "9BD65D8C-3D01-2DD5-1A9F-5F5E4FFD391E",
+          "port" : "fill"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "9BD65D8C-3D01-2DD5-1A9F-5F5E4FFD391E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E0F0D3A7-726A-B54C-392B-8667B31D9BBA",
+        "position" : {
+          "x" : 504,
+          "y" : 744
+        }
+      },
+      {
+        "id" : "6B2095D4-13BD-E23F-66C4-7A1E2275F673",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "93F2D3A7-726B-B54C-8629-8667B31C9BBA",
+        "position" : {
+          "x" : 960,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "592185A3-7F4C-FD49-1A81-BC03B0A228C1",
+        "inputs" : {
+          "value" : {
+            "type" : "number",
+            "value" : 0.5
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Value",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "A61F85A3-7F4B-FD49-CD82-BC03B0A328C1",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Tint",
+        "position" : {
+          "x" : 36,
+          "y" : 408
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "F31D85A3-7F4A-FD49-B47D-BC03B0A028C1",
+        "inputs" : {
+
+        },
+        "kind" : "layerSize",
+        "layerID" : "E0F0D3A7-726A-B54C-392B-8667B31D9BBA",
+        "position" : {
+          "x" : 36,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "401C85A3-7F49-FD49-677F-BC03B0A128C1",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 0
+          }
+        },
+        "kind" : "clamp",
+        "position" : {
+          "x" : 276,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "252885A3-7F50-FD49-4E7A-BC03B09E28C1",
+        "inputs" : {
+
+        },
+        "kind" : "multiply",
+        "name" : "Fill Width",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "722685A3-7F4F-FD49-017C-BC03B09F28C1",
+        "inputs" : {
+
+        },
+        "kind" : "makePoint",
+        "position" : {
+          "x" : 732,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "BF2485A3-7F4E-FD49-E876-BC03B09C28C1",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 588
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "0C2385A3-7F4D-FD49-9B78-BC03B09D28C1",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9215686274509803,
+              "green" : 0.9137254901960784,
+              "red" : 0.9137254901960784
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.23921568627450981,
+              "green" : 0.2235294117647059,
+              "red" : 0.2235294117647059
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Track Color",
+        "position" : {
+          "x" : 276,
+          "y" : 744
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "895AF0EA-B4BC-20C2-50CD-11B05182979F",
+  "name" : "Progress Bar",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "93F2D3A7-726B-B54C-8629-8667B31C9BBA",
+        "kind" : "view",
+        "name" : "Fill",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 2
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 4,
+              "width" : 140
+            }
+          }
+        }
+      }
+    ],
+    "id" : "E0F0D3A7-726A-B54C-392B-8667B31D9BBA",
+    "kind" : "view",
+    "name" : "Progress Bar",
+    "properties" : {
+      "clips" : {
+        "type" : "bool",
+        "value" : true
+      },
+      "cornerRadius" : {
+        "type" : "number",
+        "value" : 2
+      },
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.9215686274509803,
+          "green" : 0.9137254901960784,
+          "red" : 0.9137254901960784
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 4,
+          "width" : 280
+        }
+      }
+    }
+  },
+  "summary" : "A bar that fills from the left as Value goes from 0 to 1."
+}

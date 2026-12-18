@@ -1,0 +1,124 @@
+{
+  "assets" : [
+
+  ],
+  "components" : [
+    "73352973-FA64-522D-12FF-D91C3C81517F",
+    "AFCB6006-7ED8-3338-4214-E5432A45DC03",
+    "DA8847B3-0DB9-874A-8703-EA61E1A5BF48",
+    "38B74954-CC1A-9292-3FC9-26EF196D45BD",
+    "408D500D-C505-CCF6-531B-5633D95C4900",
+    "88540129-E092-836A-2DBF-8271AD84933B",
+    "A38FCF54-091A-3328-4258-000C1158A953",
+    "70F747E3-2785-878C-472F-2EEBA039D5C5",
+    "895AF0EA-B4BC-20C2-50CD-11B05182979F",
+    "43F028D9-20B7-488F-8EB0-FAE4075F7571",
+    "A5446609-8D2F-0E7A-8421-D410E1D3B0EB",
+    "58DA7F48-9DE2-E14C-490A-74D5A29E285B",
+    "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+    "C956074E-E15B-2E77-FAE1-C2716C1E31AF",
+    "4F6BE97A-2E03-5BA6-D458-45031BDB3345",
+    "3AA9D18F-3890-7677-61A9-EEF4A42BFF54",
+    "49AA5E6A-C47A-45A0-3C5D-D159DC3FE990",
+    "C79E8F1E-2B60-F25E-9E1E-D4173CCD2598",
+    "0C70FBE6-C640-B4CE-6F5A-A95ED71C20DB",
+    "6F7E5E83-A4E4-6481-B873-2756CE3A75F7",
+    "AE611254-05B2-6C9D-9B6B-A89E5158EE7C",
+    "E9B8B1A6-AD6C-350B-C00A-08B69015F9A2",
+    "52BB418E-695E-D0A4-EFAB-15E680BAFD5C"
+  ],
+  "format" : 1,
+  "system" : {
+    "id" : "F7B221C6-2498-40B4-A0F2-955A97EA26CD",
+    "name" : "iOS",
+    "sections" : [
+      {
+        "components" : [
+          "73352973-FA64-522D-12FF-D91C3C81517F",
+          "AFCB6006-7ED8-3338-4214-E5432A45DC03",
+          "DA8847B3-0DB9-874A-8703-EA61E1A5BF48",
+          "38B74954-CC1A-9292-3FC9-26EF196D45BD",
+          "408D500D-C505-CCF6-531B-5633D95C4900",
+          "88540129-E092-836A-2DBF-8271AD84933B",
+          "A38FCF54-091A-3328-4258-000C1158A953",
+          "70F747E3-2785-878C-472F-2EEBA039D5C5",
+          "895AF0EA-B4BC-20C2-50CD-11B05182979F",
+          "43F028D9-20B7-488F-8EB0-FAE4075F7571",
+          "A5446609-8D2F-0E7A-8421-D410E1D3B0EB"
+        ],
+        "name" : "Controls",
+        "templates" : [
+
+        ]
+      },
+      {
+        "components" : [
+          "58DA7F48-9DE2-E14C-490A-74D5A29E285B",
+          "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+          "C956074E-E15B-2E77-FAE1-C2716C1E31AF",
+          "4F6BE97A-2E03-5BA6-D458-45031BDB3345",
+          "3AA9D18F-3890-7677-61A9-EEF4A42BFF54",
+          "49AA5E6A-C47A-45A0-3C5D-D159DC3FE990"
+        ],
+        "name" : "Bars",
+        "templates" : [
+
+        ]
+      },
+      {
+        "components" : [
+          "C79E8F1E-2B60-F25E-9E1E-D4173CCD2598",
+          "0C70FBE6-C640-B4CE-6F5A-A95ED71C20DB"
+        ],
+        "name" : "Lists",
+        "templates" : [
+          {
+            "contentName" : "Rows",
+            "root" : "98104EA1-842D-44DB-91AA-15025E1F1DFB",
+            "summary" : "An inset grouped section, as in Settings: rows on a rounded surface, with a header over them and a footer under them that each show when Shows Header and Shows Footer are on. Put List Rows in Rows."
+          },
+          {
+            "contentName" : "Form",
+            "root" : "2D57229E-54A3-4D4F-ADDB-585C6BEE176A",
+            "summary" : "A scrolling screen of grouped sections on the gray of Settings. It is a scroll view: its patch reports Offset, which a Large Title Bar takes. Add List Sections to it."
+          }
+        ]
+      },
+      {
+        "components" : [
+          "6F7E5E83-A4E4-6481-B873-2756CE3A75F7",
+          "AE611254-05B2-6C9D-9B6B-A89E5158EE7C",
+          "E9B8B1A6-AD6C-350B-C00A-08B69015F9A2",
+          "52BB418E-695E-D0A4-EFAB-15E680BAFD5C"
+        ],
+        "name" : "Presentations",
+        "templates" : [
+          {
+            "contentName" : "Content",
+            "placement" : "fill",
+            "root" : "5F2DA1E6-735E-4B4E-972E-DAF7672D94D6",
+            "summary" : "A sheet that comes up over the screen, with a grabber: drag it down or tap outside to dismiss it. Put your views in Content. Pulse Present to bring it up."
+          },
+          {
+            "contentName" : "Photo Picker",
+            "root" : "3378E0C9-B4AB-4111-ACEB-2B694B392A27",
+            "summary" : "Choose a photo in an iOS sheet. Browse Mac Photos in the viewer and use the native Photos picker on iPhone."
+          }
+        ]
+      },
+      {
+        "components" : [
+
+        ],
+        "name" : "Materials",
+        "templates" : [
+          {
+            "contentName" : "Glass",
+            "root" : "1F2C2C71-09FD-450F-BBA6-C05C0A9CAF27",
+            "summary" : "A pane of Liquid Glass: it bends and softens what is behind it and catches light on its rim. Put anything in it. Radius, Blur, Refraction, Rim, Tint and Shine are inputs on its patch; keep Radius the same as its corner radius."
+          }
+        ]
+      }
+    ]
+  }
+}

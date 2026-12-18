@@ -7,6 +7,7 @@ import SwiftUI
 public struct EditorScene: Scene {
     public init() {
         // Only the app listens for agents; papertool and tests never get here.
+        DesignSystems.shared.start()
         AgentService.shared.startIfEnabled()
         DeviceLink.shared.makesPrototype = PhoneDesignRelay.openNewPrototype
         DeviceLink.shared.offersModels = { PhoneDesignRelay.offered() }
@@ -22,6 +23,7 @@ public struct EditorScene: Scene {
                 .id(ObjectIdentifier(file.document.store))
                 .keepsWindowOpener()
                 .opensSharedPrototypeAsCopy(file.fileURL)
+                .task { await DesignSystems.shared.refreshLocalSources() }
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
@@ -46,6 +48,11 @@ public struct EditorScene: Scene {
             GalleryView()
         }
         .defaultSize(width: 980, height: 760)
+
+        Window("Design Systems", id: DesignSystemsView.windowID) {
+            DesignSystemsView(systems: .shared)
+        }
+        .defaultSize(width: 850, height: 620)
 
         Window("Extensions", id: ExtensionManagerView.windowID) {
             ExtensionManagerView()
@@ -434,6 +441,9 @@ public struct EditorView: View {
             }
             .visibilityPriority(.high)
         }
+        .sheet(item: $store.reviewingLibrary) { library in
+            LibraryReview(store: store, library: library)
+        }
         .sheet(isPresented: Binding(
             get: { store.editingScript != nil },
             set: { if !$0 { store.editingScript = nil } }
@@ -742,17 +752,21 @@ struct AddViewMenu: View {
     }
 }
 
-/// The toolbar's component picker: the prebuilt iOS controls, the document's own
-/// components, and making a new one from the selection.
-struct ComponentMenu: View {
+/// Shared by the toolbar and the Component menu.
+struct DesignSystemMenus: View {
     let store: DocumentStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Menu("Components", systemImage: "puzzlepiece.extension") {
-            // The iOS controls, then what each extension ships.
-            // The iOS shelf in its groups, each with the templates that belong to it.
-            Section("iOS") {
-                ForEach(ComponentLibrary.groups) { group in
+        Button("Manage Design Systems…", systemImage: "square.stack.3d.up") { openWindow(id: DesignSystemsView.windowID) }
+        ForEach(store.designLibraries) { library in
+            Menu(library.name) {
+                if !library.changed(in: store).isEmpty {
+                    Button("Update Available…") { store.reviewingLibrary = library }
+                    Divider()
+                }
+                ForEach(library.groups.indices, id: \.self) { index in
+                    let group = library.groups[index]
                     Menu(group.name) {
                         ForEach(group.components) { component in
                             Button(component.name) { store.insertComponent(component) }
@@ -767,15 +781,23 @@ struct ComponentMenu: View {
                     }
                 }
             }
-            // What each extension ships.
-            ForEach(store.registry.shelves) { shelf in
-                Section(shelf.name) {
-                    ForEach(shelf.components) { component in
-                        Button(component.name) { store.insertComponent(component) }
-                            .disabled(!store.canInsert(component))
-                    }
+        }
+        ForEach(store.registry.shelves) { shelf in
+            Menu(shelf.name) {
+                ForEach(shelf.components) { component in
+                    Button(component.name) { store.insertComponent(component) }.disabled(!store.canInsert(component))
                 }
             }
+        }
+    }
+}
+
+struct ComponentMenu: View {
+    let store: DocumentStore
+
+    var body: some View {
+        Menu("Components", systemImage: "puzzlepiece.extension") {
+            DesignSystemMenus(store: store)
             let own = store.fullDocument.components.filter { $0.library == nil }
             if !own.isEmpty {
                 Section("This Document") {
@@ -880,6 +902,7 @@ struct EditorCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {
+            Button("Design Systems…") { openWindow(id: DesignSystemsView.windowID) }
             Button("Extensions…") { openWindow(id: ExtensionManagerView.windowID) }
                 .keyboardShortcut("e", modifiers: [.command, .option])
         }
@@ -1004,29 +1027,12 @@ struct EditorCommands: Commands {
                 .disabled(store?.openView == nil)
         }
         CommandMenu("Component") {
-            ForEach(ComponentLibrary.groups) { group in
-                Menu("Add iOS \(group.name)") {
-                    ForEach(group.components) { component in
-                        Button(component.name) { store?.insertComponent(component) }
-                    }
-                    if !group.templates.isEmpty {
-                        Divider()
-                        ForEach(group.templates) { template in
-                            Button(template.name) { store?.insertTemplate(template) }
-                        }
-                    }
-                }
-                .disabled(store == nil)
-            }
             if let store {
-                ForEach(store.registry.shelves) { shelf in
-                    Menu("Add \(shelf.name) Component") {
-                        ForEach(shelf.components) { component in
-                            Button(component.name) { store.insertComponent(component) }
-                        }
-                    }
-                }
+                DesignSystemMenus(store: store)
+            } else {
+                Button("Manage Design Systems…") { openWindow(id: DesignSystemsView.windowID) }
             }
+            Divider()
             Button("Create Component from Selection") { store?.createComponentFromSelection() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)

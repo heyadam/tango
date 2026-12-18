@@ -1,0 +1,1039 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "40883A47-469E-DC46-1BEA-407D66DD1F63",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F3893A47-469F-DC46-68E8-407D66DC1F63",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "382E0B3A-960A-6D72-41C4-A30D2ABE8185",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+          "port" : "enabled"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AF9F8908-6BEB-80A3-DE56-5CD5265E20B0",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "5D9FA595-C765-2BE2-E441-B8BC59083DEB",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+          "port" : "empty"
+        },
+        "to" : {
+          "node" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "499C8908-6BE9-80A3-445A-5CD5266020B0",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "94AB8908-6BF2-80A3-F94A-5CD5265720B0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F4628108-6BF9-76A3-553D-59D526D81CB0",
+          "port" : "width"
+        },
+        "to" : {
+          "node" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "93A8BE8B-D78F-CB6E-FA5C-6D764A3BA799",
+          "port" : "size"
+        }
+      },
+      {
+        "from" : {
+          "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+          "port" : "shader.tint"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+          "port" : "shader.tint"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "3DBF1CB5-B42A-54EC-D090-1AC9BBE5F78A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+        "position" : {
+          "x" : 1020,
+          "y" : 288
+        }
+      },
+      {
+        "id" : "93A8BE8B-D78F-CB6E-FA5C-6D764A3BA799",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0E6005BA-9573-D3C6-8F3A-5C9B15BD908C",
+        "position" : {
+          "x" : 504,
+          "y" : 1848
+        }
+      },
+      {
+        "id" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5B5E05BA-9572-D3C6-423C-5C9B15BE908C",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+        "position" : {
+          "x" : 504,
+          "y" : 288
+        },
+        "script" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+      },
+      {
+        "id" : "5D9FA595-C765-2BE2-E441-B8BC59083DEB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "8D6805BA-9578-D3C6-1032-5C9B15B8908C",
+        "position" : {
+          "x" : 504,
+          "y" : 1224
+        }
+      },
+      {
+        "id" : "382E0B3A-960A-6D72-41C4-A30D2ABE8185",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DA6605BA-9577-D3C6-C333-5C9B15B9908C",
+        "position" : {
+          "x" : 504,
+          "y" : 168
+        }
+      },
+      {
+        "id" : "B362E16B-BE76-33E1-7E6B-DFC814EF9421",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "276505BA-9576-D3C6-7635-5C9B15BA908C",
+        "position" : {
+          "x" : 504,
+          "y" : 852
+        }
+      },
+      {
+        "id" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+        "position" : {
+          "x" : 732,
+          "y" : 1788
+        },
+        "script" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+      },
+      {
+        "id" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "295405BA-956C-D3C6-7446-5C9B15C4908C",
+        "position" : {
+          "x" : 504,
+          "y" : 1068
+        }
+      },
+      {
+        "home" : "C25B4286-F9FE-4079-8296-EB897A459DF0",
+        "id" : "40883A47-469E-DC46-1BEA-407D66DD1F63",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "Title"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Title",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "home" : "608CFFCF-0319-4D53-8CE2-C621E94D5583",
+        "id" : "F3893A47-469F-DC46-68E8-407D66DC1F63",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "Back"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Back Title",
+        "position" : {
+          "x" : 36,
+          "y" : 204
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : true
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Shows Back",
+        "position" : {
+          "x" : 36,
+          "y" : 348
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "BDA13A47-46AD-DC46-02E5-407D66DA1F63",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Tint",
+        "position" : {
+          "x" : 36,
+          "y" : 528
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "AF9F8908-6BEB-80A3-DE56-5CD5265E20B0",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+        "position" : {
+          "x" : 36,
+          "y" : 708
+        }
+      },
+      {
+        "id" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Back",
+        "position" : {
+          "x" : 504,
+          "y" : 768
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 924
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Text Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1068
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Glyph Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1224
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : ""
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Action",
+        "position" : {
+          "x" : 36,
+          "y" : 1404
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "499C8908-6BE9-80A3-445A-5CD5266020B0",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+        "position" : {
+          "x" : 36,
+          "y" : 1548
+        }
+      },
+      {
+        "id" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+        "inputs" : {
+
+        },
+        "kind" : "textLength",
+        "position" : {
+          "x" : 276,
+          "y" : 1404
+        }
+      },
+      {
+        "id" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+        "inputs" : {
+
+        },
+        "kind" : "not",
+        "name" : "Has Action",
+        "position" : {
+          "x" : 504,
+          "y" : 1404
+        }
+      },
+      {
+        "id" : "94AB8908-6BF2-80A3-F94A-5CD5265720B0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Action",
+        "position" : {
+          "x" : 732,
+          "y" : 1704
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "F4628108-6BF9-76A3-553D-59D526D81CB0",
+        "inputs" : {
+
+        },
+        "kind" : "layerSize",
+        "layerID" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+        "position" : {
+          "x" : 36,
+          "y" : 1848
+        }
+      },
+      {
+        "id" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+        "inputs" : {
+          "y" : {
+            "type" : "number",
+            "value" : 44
+          }
+        },
+        "kind" : "makePoint",
+        "name" : "Title Row Size",
+        "position" : {
+          "x" : 276,
+          "y" : 1848
+        }
+      },
+      {
+        "id" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.275,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.655,
+              "blue" : 0.174,
+              "green" : 0.174,
+              "red" : 0.174
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Glass Tint",
+        "position" : {
+          "x" : 276,
+          "y" : 1368
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+  "name" : "Navigation Bar",
+  "placement" : "top",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "5B5E05BA-9572-D3C6-423C-5C9B15BE908C",
+            "kind" : "text",
+            "name" : "Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Title"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "0E6005BA-9573-D3C6-8F3A-5C9B15BD908C",
+        "kind" : "view",
+        "name" : "Title Row",
+        "properties" : {
+          "absolute" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "distribution" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 402
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "8D6805BA-9578-D3C6-1032-5C9B15B8908C",
+            "kind" : "symbol",
+            "name" : "Chevron",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 22,
+                  "width" : 13
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "chevron.left"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "DA6605BA-9577-D3C6-C333-5C9B15B9908C",
+            "kind" : "text",
+            "name" : "Back Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Back"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "visible" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+        "kind" : "view",
+        "name" : "Back",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 22
+          },
+          "distribution" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.08,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 3
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 10
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 44
+            }
+          }
+        },
+        "shader" : {
+          "inputs" : {
+            "radius" : {
+              "type" : "number",
+              "value" : 22
+            }
+          },
+          "source" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "276505BA-9576-D3C6-7635-5C9B15BA908C",
+        "kind" : "view",
+        "name" : "Space",
+        "properties" : {
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 10
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Grow"
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "295405BA-956C-D3C6-7446-5C9B15C4908C",
+            "kind" : "text",
+            "name" : "Action Label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : ""
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+        "kind" : "view",
+        "name" : "Action",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 22
+          },
+          "distribution" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "paddingHorizontal" : {
+            "type" : "number",
+            "value" : 15.5
+          },
+          "paddingVertical" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.08,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 3
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 10
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 44
+            }
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          }
+        },
+        "shader" : {
+          "inputs" : {
+            "radius" : {
+              "type" : "number",
+              "value" : 22
+            }
+          },
+          "source" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+        }
+      }
+    ],
+    "id" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+    "kind" : "view",
+    "name" : "Navigation Bar",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 16
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 44,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "summary" : "A title in the middle with glass buttons at its ends, as on iOS 26: Back, and a button at the other end when Action names one. Both report taps. No bar is drawn behind them; Tint and Back Title are kept for documents that set them and change nothing."
+}

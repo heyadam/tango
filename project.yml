@@ -40,6 +40,11 @@ targets:
         NSLocationWhenInUseUsageDescription: A prototype you are running uses your location.
         NSSpeechRecognitionUsageDescription: A prototype you are running turns what you say into text, on this Mac.
         CFBundleDocumentTypes:
+          - CFBundleTypeName: tango Design System
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [com.tango.library]
           - CFBundleTypeName: tango Prototype
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
@@ -60,6 +65,11 @@ targets:
             LSItemContentTypes:
               - com.tango.extension
         UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.tango.library
+            UTTypeDescription: tango Design System
+            UTTypeConformsTo: [com.apple.package]
+            UTTypeTagSpecification:
+              public.filename-extension: [tangolibrary]
           - UTTypeIdentifier: com.tango.extension
             UTTypeDescription: tango Extension
             UTTypeConformsTo:

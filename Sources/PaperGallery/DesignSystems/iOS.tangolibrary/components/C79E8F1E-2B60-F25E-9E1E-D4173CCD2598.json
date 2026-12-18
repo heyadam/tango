@@ -1,0 +1,2213 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "FF2CFCD0-9BCA-1C88-C087-24A4DACCAECB",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "85D702B3-B581-B820-68F3-0867EC421149",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4C2BFCD0-9BC9-1C88-7389-24A4DACDAECB",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "7D719E76-2C7E-6BBD-34CB-6D6318E04733",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B22EFCD0-9BCB-1C88-D98C-24A4DACFAECB",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "CB33FCD0-9BCE-1C88-249C-24A4DAD8AECB",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CB33FCD0-9BCE-1C88-249C-24A4DAD8AECB",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E06D2117-5FB4-BEB4-990D-8A37E4793F9F",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B22EFCD0-9BCB-1C88-D98C-24A4DACFAECB",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "1832FCD0-9BCD-1C88-D79D-24A4DAD9AECB",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C358721C-C478-0845-CAC7-20EA84A49E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C358721C-C478-0845-CAC7-20EA84A49E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "85D702B3-B581-B820-68F3-0867EC421149",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "765A721C-C479-0845-17C6-20EA84A39E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "765A721C-C479-0845-17C6-20EA84A39E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "7D719E76-2C7E-6BBD-34CB-6D6318E04733",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "765A721C-C479-0845-17C6-20EA84A39E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "B4BA1C77-5380-351D-5952-00AD483F0446",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "295C721C-C47A-0845-64C4-20EA84A29E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "295C721C-C47A-0845-64C4-20EA84A29E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "8AA89E82-C60C-8014-4BC0-6C629FA08BE7",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "DC5D721C-C47B-0845-B1C2-20EA84A19E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "DC5D721C-C47B-0845-B1C2-20EA84A19E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CB33FCD0-9BCE-1C88-249C-24A4DAD8AECB",
+          "port" : "start"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "8F5F721C-C47C-0845-FEC0-20EA84A09E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8F5F721C-C47C-0845-FEC0-20EA84A09E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CB33FCD0-9BCE-1C88-249C-24A4DAD8AECB",
+          "port" : "end"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4261721C-C47D-0845-4BBF-20EA849F9E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "B4BA1C77-5380-351D-5952-00AD483F0446",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4261721C-C47D-0845-4BBF-20EA849F9E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F562721C-C47E-0845-98BD-20EA849E9E3E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F562721C-C47E-0845-98BD-20EA849E9E3E",
+          "port" : "empty"
+        },
+        "to" : {
+          "node" : "A864721C-C47F-0845-E5BB-20EA849D9E3E",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A864721C-C47F-0845-E5BB-20EA849D9E3E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "B4BA1C77-5380-351D-5952-00AD483F0446",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5B66721C-C480-0845-32BA-20EA849C9E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "480139B8-49BB-4487-45DB-8904DB38036E",
+          "port" : "symbol"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5B66721C-C480-0845-32BA-20EA849C9E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "78C87A1C-C488-1245-59AE-23EA840CA23E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "78C87A1C-C488-1245-59AE-23EA840CA23E",
+          "port" : "empty"
+        },
+        "to" : {
+          "node" : "91CD7A1C-C48B-1245-40A9-23EA8409A23E",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "91CD7A1C-C48B-1245-40A9-23EA8409A23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "6A14BFA5-DBBF-DC1B-7B29-E4CD1FC07FA1",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2BCA7A1C-C489-1245-A6AC-23EA840BA23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C462A6F1-84CA-9A10-E13B-5430B815116D",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "DECB7A1C-C48A-1245-F3AA-23EA840AA23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F7D07A1C-C48D-1245-72B3-23EA840FA23E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "DECB7A1C-C48A-1245-F3AA-23EA840AA23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "44CF7A1C-C48C-1245-25B5-23EA8410A23E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "DECB7A1C-C48A-1245-F3AA-23EA840AA23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "5DD47A1C-C48F-1245-0CB0-23EA840DA23E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F7D07A1C-C48D-1245-72B3-23EA840FA23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "AAD27A1C-C48E-1245-BFB1-23EA840EA23E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6530FCD0-9BCC-1C88-268B-24A4DACEAECB",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "AAD27A1C-C48E-1245-BFB1-23EA840EA23E",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AAD27A1C-C48E-1245-BFB1-23EA840EA23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "8AA89E82-C60C-8014-4BC0-6C629FA08BE7",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "44CF7A1C-C48C-1245-25B5-23EA8410A23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "503BC9D1-AB4E-307B-3DA4-9376A59C7CDB",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5DD47A1C-C48F-1245-0CB0-23EA840DA23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "51BCD9CF-9BCB-3295-D4EE-2BE5F882F601",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A2B0771C-C403-0F45-2FC6-26EA8491A53E",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "55B2771C-C404-0F45-7CC4-26EA8490A53E",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "55B2771C-C404-0F45-7CC4-26EA8490A53E",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "3CAD771C-C401-0F45-95C9-26EA8493A53E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "93BC7A1C-C481-1245-3EBA-23EA8413A23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3CAD771C-C401-0F45-95C9-26EA8493A53E",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3CAD771C-C401-0F45-95C9-26EA8493A53E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "EFAE771C-C402-0F45-E2C7-26EA8492A53E",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EFAE771C-C402-0F45-E2C7-26EA8492A53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "D6A9771C-C4FF-0E45-63BF-26EA848DA53E",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EFAE771C-C402-0F45-E2C7-26EA8492A53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "89AB771C-C400-0F45-B0BD-26EA848CA53E",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "70A6771C-C4FD-0E45-C9C2-26EA848FA53E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "70A6771C-C4FD-0E45-C9C2-26EA848FA53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "89AB771C-C400-0F45-B0BD-26EA848CA53E",
+          "port" : "start"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E0BA7A1C-C480-1245-F1BB-23EA8414A23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "89AB771C-C400-0F45-B0BD-26EA848CA53E",
+          "port" : "end"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E0BA7A1C-C480-1245-F1BB-23EA8414A23E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "503BC9D1-AB4E-307B-3DA4-9376A59C7CDB",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D6A9771C-C4FF-0E45-63BF-26EA848DA53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CDC10C98-FC11-1168-34FC-9EAAAE9B4626",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "89AB771C-C400-0F45-B0BD-26EA848CA53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "402033A4-8EC1-E796-E1CD-E240FA772B28",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3CAD771C-C401-0F45-95C9-26EA8493A53E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "23A8771C-C4FE-0E45-16C1-26EA848EA53E",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A2B0771C-C403-0F45-2FC6-26EA8491A53E",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "3ABE771C-C40B-0F45-C7D3-26EA8499A53E",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BD23801C-C415-1945-D0FC-12EA84078E3E",
+          "port" : "width"
+        },
+        "to" : {
+          "node" : "0A22801C-C414-1945-83FE-12EA84088E3E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0A22801C-C414-1945-83FE-12EA84088E3E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "5720801C-C413-1945-3600-13EA84098E3E",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BD23801C-C415-1945-D0FC-12EA84078E3E",
+          "port" : "height"
+        },
+        "to" : {
+          "node" : "A41E801C-C412-1945-E901-13EA840A8E3E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A41E801C-C412-1945-E901-13EA840A8E3E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "F11C801C-C411-1945-9C03-13EA840B8E3E",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EDBF771C-C40C-0F45-14D2-26EA8498A53E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "DAECD93B-4520-B212-2330-0367E7A04BB7",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5720801C-C413-1945-3600-13EA84098E3E",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "DAECD93B-4520-B212-2330-0367E7A04BB7",
+          "port" : "size"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F11C801C-C411-1945-9C03-13EA840B8E3E",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "DAECD93B-4520-B212-2330-0367E7A04BB7",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3E1B801C-C410-1945-4F05-13EA840C8E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3E1B801C-C410-1945-4F05-13EA840C8E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "DAECD93B-4520-B212-2330-0367E7A04BB7",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5B66721C-C480-0845-32BA-20EA849C9E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "8B19801C-C40F-1945-0207-13EA840D8E3E",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8B19801C-C40F-1945-0207-13EA840D8E3E",
+          "port" : "empty"
+        },
+        "to" : {
+          "node" : "D817801C-C40E-1945-B508-13EA840E8E3E",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D817801C-C40E-1945-B508-13EA840E8E3E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "2516801C-C40D-1945-680A-13EA840F8E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5DD47A1C-C48F-1245-0CB0-23EA840DA23E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "7214801C-C40C-1945-1B0C-13EA84108E3E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D817801C-C40E-1945-B508-13EA840E8E3E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "B4E37D1C-C40F-1645-D93C-15EA840D913E",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2516801C-C40D-1945-680A-13EA840F8E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E06D2117-5FB4-BEB4-990D-8A37E4793F9F",
+          "port" : "paddingLeft"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7214801C-C40C-1945-1B0C-13EA84108E3E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E06D2117-5FB4-BEB4-990D-8A37E4793F9F",
+          "port" : "paddingRight"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B4E37D1C-C40F-1645-D93C-15EA840D913E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F11C801C-C411-1945-9C03-13EA840B8E3E",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B4E37D1C-C40F-1645-D93C-15EA840D913E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "67E57D1C-C410-1645-263B-15EA840C913E",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "67E57D1C-C410-1645-263B-15EA840C913E",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "0A22801C-C414-1945-83FE-12EA84088E3E",
+          "port" : "b"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "E06D2117-5FB4-BEB4-990D-8A37E4793F9F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "02090B7D-92A8-3D69-8B56-D76296EAE152",
+        "position" : {
+          "x" : 504,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "6A14BFA5-DBBF-DC1B-7B29-E4CD1FC07FA1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B50A0B7D-92A9-3D69-D854-D76296E9E152",
+        "position" : {
+          "x" : 732,
+          "y" : 2124
+        }
+      },
+      {
+        "id" : "C462A6F1-84CA-9A10-E13B-5430B815116D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9C050B7D-92A6-3D69-F159-D76296ECE152",
+        "position" : {
+          "x" : 732,
+          "y" : 2124
+        }
+      },
+      {
+        "id" : "480139B8-49BB-4487-45DB-8904DB38036E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4F070B7D-92A7-3D69-3E58-D76296EBE152",
+        "position" : {
+          "x" : 732,
+          "y" : 2004
+        }
+      },
+      {
+        "id" : "0A9722CC-1A91-217E-7F80-D9D3AD85E985",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "36020B7D-92A4-3D69-575D-D76296EEE152",
+        "position" : {
+          "x" : 732,
+          "y" : 2928
+        }
+      },
+      {
+        "id" : "85D702B3-B581-B820-68F3-0867EC421149",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E9030B7D-92A5-3D69-A45B-D76296EDE152",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "B4BA1C77-5380-351D-5952-00AD483F0446",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D0FE0A7D-92A2-3D69-BD60-D76296F0E152",
+        "position" : {
+          "x" : 504,
+          "y" : 1164
+        }
+      },
+      {
+        "id" : "7D719E76-2C7E-6BBD-34CB-6D6318E04733",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "83000B7D-92A3-3D69-0A5F-D76296EFE152",
+        "position" : {
+          "x" : 504,
+          "y" : 168
+        }
+      },
+      {
+        "id" : "8AA89E82-C60C-8014-4BC0-6C629FA08BE7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9A160B7D-92B0-3D69-F348-D76296E2E152",
+        "position" : {
+          "x" : 504,
+          "y" : 1368
+        }
+      },
+      {
+        "id" : "503BC9D1-AB4E-307B-3DA4-9376A59C7CDB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4D180B7D-92B1-3D69-4047-D76296E1E152",
+        "position" : {
+          "x" : 732,
+          "y" : 2448
+        }
+      },
+      {
+        "id" : "51BCD9CF-9BCB-3295-D4EE-2BE5F882F601",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "FFDFC279-EAA8-D1DE-3846-E5F389D234AD",
+        "position" : {
+          "x" : 732,
+          "y" : 3204
+        }
+      },
+      {
+        "id" : "402033A4-8EC1-E796-E1CD-E240FA772B28",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4CDEC279-EAA7-D1DE-EB47-E5F389D334AD",
+        "position" : {
+          "x" : 1188,
+          "y" : 2964
+        }
+      },
+      {
+        "id" : "CDC10C98-FC11-1168-34FC-9EAAAE9B4626",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "65E3C279-EAAA-D1DE-9E49-E5F389D434AD",
+        "position" : {
+          "x" : 1188,
+          "y" : 2748
+        }
+      },
+      {
+        "id" : "DAECD93B-4520-B212-2330-0367E7A04BB7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B2E1C279-EAA9-D1DE-514B-E5F389D534AD",
+        "position" : {
+          "x" : 732,
+          "y" : 3420
+        }
+      },
+      {
+        "home" : "77495A1A-43EF-457D-B65E-24BAE8A5913C",
+        "id" : "FF2CFCD0-9BCA-1C88-C087-24A4DACCAECB",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "Title"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Title",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "4C2BFCD0-9BC9-1C88-7389-24A4DACDAECB",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : ""
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Detail",
+        "position" : {
+          "x" : 36,
+          "y" : 204
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "6530FCD0-9BCC-1C88-268B-24A4DACEAECB",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : true
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Shows Chevron",
+        "position" : {
+          "x" : 36,
+          "y" : 348
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "B22EFCD0-9BCB-1C88-D98C-24A4DACFAECB",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "02090B7D-92A8-3D69-8B56-D76296EAE152",
+        "position" : {
+          "x" : 36,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "CB33FCD0-9BCE-1C88-249C-24A4DAD8AECB",
+        "inputs" : {
+          "end" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8392156862745098,
+              "green" : 0.8196078431372549,
+              "red" : 0.8196078431372549
+            }
+          },
+          "start" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "transition",
+        "name" : "Highlight",
+        "position" : {
+          "x" : 276,
+          "y" : 528
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "1832FCD0-9BCD-1C88-D79D-24A4DAD9AECB",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Tap",
+        "position" : {
+          "x" : 504,
+          "y" : 684
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "1057721C-C477-0845-7DC9-20EA84A59E3E",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 864
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "C358721C-C478-0845-CAC7-20EA84A49E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Title Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1008
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "765A721C-C479-0845-17C6-20EA84A39E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.5764705882352941,
+              "green" : 0.5568627450980392,
+              "red" : 0.5568627450980392
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.6235294117647059,
+              "green" : 0.596078431372549,
+              "red" : 0.596078431372549
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Detail Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1164
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "295C721C-C47A-0845-64C4-20EA84A29E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8,
+              "green" : 0.7803921568627451,
+              "red" : 0.7803921568627451
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.2901960784313726,
+              "green" : 0.2823529411764706,
+              "red" : 0.2823529411764706
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Chevron Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1308
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "DC5D721C-C47B-0845-B1C2-20EA84A19E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.11764705882352941,
+              "green" : 0.10980392156862745,
+              "red" : 0.10980392156862745
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Row Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1464
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "8F5F721C-C47C-0845-FEC0-20EA84A09E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8392156862745098,
+              "green" : 0.8196078431372549,
+              "red" : 0.8196078431372549
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.23529411764705882,
+              "green" : 0.22745098039215686,
+              "red" : 0.22745098039215686
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Pressed Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1608
+        },
+        "valueType" : "color"
+      },
+      {
+        "home" : "77495A1A-43EF-457D-B65E-24BAE8A5913C",
+        "id" : "4261721C-C47D-0845-4BBF-20EA849F9E3E",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : ""
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Subtitle",
+        "position" : {
+          "x" : 36,
+          "y" : 1848
+        },
+        "valueType" : "text"
+      },
+      {
+        "home" : "77495A1A-43EF-457D-B65E-24BAE8A5913C",
+        "id" : "F562721C-C47E-0845-98BD-20EA849E9E3E",
+        "inputs" : {
+
+        },
+        "kind" : "textLength",
+        "position" : {
+          "x" : 276,
+          "y" : 1848
+        }
+      },
+      {
+        "home" : "77495A1A-43EF-457D-B65E-24BAE8A5913C",
+        "id" : "A864721C-C47F-0845-E5BB-20EA849D9E3E",
+        "inputs" : {
+
+        },
+        "kind" : "not",
+        "name" : "Has Subtitle",
+        "position" : {
+          "x" : 504,
+          "y" : 1848
+        }
+      },
+      {
+        "id" : "5B66721C-C480-0845-32BA-20EA849C9E3E",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : ""
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Symbol",
+        "position" : {
+          "x" : 36,
+          "y" : 2004
+        },
+        "valueType" : "text"
+      },
+      {
+        "home" : "3CD58C2A-94D9-4FDD-AC7D-37E9AB8863E9",
+        "id" : "2BCA7A1C-C489-1245-A6AC-23EA840BA23E",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Symbol Color",
+        "position" : {
+          "x" : 36,
+          "y" : 2148
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "78C87A1C-C488-1245-59AE-23EA840CA23E",
+        "inputs" : {
+
+        },
+        "kind" : "textLength",
+        "position" : {
+          "x" : 276,
+          "y" : 2004
+        }
+      },
+      {
+        "id" : "91CD7A1C-C48B-1245-40A9-23EA8409A23E",
+        "inputs" : {
+
+        },
+        "kind" : "not",
+        "name" : "Has Symbol",
+        "position" : {
+          "x" : 504,
+          "y" : 2004
+        }
+      },
+      {
+        "id" : "DECB7A1C-C48A-1245-F3AA-23EA840AA23E",
+        "inputs" : {
+          "options" : {
+            "type" : "text",
+            "value" : "Chevron, None, Checkmark, Switch"
+          },
+          "value" : {
+            "type" : "text",
+            "value" : "Chevron"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Accessory",
+        "position" : {
+          "x" : 36,
+          "y" : 2304
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "F7D07A1C-C48D-1245-72B3-23EA840FA23E",
+        "inputs" : {
+          "search" : {
+            "type" : "text",
+            "value" : "Chevron"
+          }
+        },
+        "kind" : "textContains",
+        "name" : "Is Chevron",
+        "position" : {
+          "x" : 276,
+          "y" : 2304
+        }
+      },
+      {
+        "id" : "44CF7A1C-C48C-1245-25B5-23EA8410A23E",
+        "inputs" : {
+          "search" : {
+            "type" : "text",
+            "value" : "Checkmark"
+          }
+        },
+        "kind" : "textContains",
+        "name" : "Is Checkmark",
+        "position" : {
+          "x" : 276,
+          "y" : 2448
+        }
+      },
+      {
+        "id" : "5DD47A1C-C48F-1245-0CB0-23EA840DA23E",
+        "inputs" : {
+          "search" : {
+            "type" : "text",
+            "value" : "Switch"
+          }
+        },
+        "kind" : "textContains",
+        "name" : "Is Switch",
+        "position" : {
+          "x" : 276,
+          "y" : 2604
+        }
+      },
+      {
+        "id" : "AAD27A1C-C48E-1245-BFB1-23EA840EA23E",
+        "inputs" : {
+
+        },
+        "kind" : "and",
+        "name" : "Chevron Shows",
+        "position" : {
+          "x" : 504,
+          "y" : 2304
+        }
+      },
+      {
+        "id" : "93BC7A1C-C481-1245-3EBA-23EA8413A23E",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "On",
+        "position" : {
+          "x" : 36,
+          "y" : 2748
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "E0BA7A1C-C480-1245-F1BB-23EA8414A23E",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.34901960784313724,
+              "green" : 0.7803921568627451,
+              "red" : 0.20392156862745098
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Tint",
+        "position" : {
+          "x" : 36,
+          "y" : 2904
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "A2B0771C-C403-0F45-2FC6-26EA8491A53E",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "FFDFC279-EAA8-D1DE-3846-E5F389D234AD",
+        "position" : {
+          "x" : 36,
+          "y" : 3048
+        }
+      },
+      {
+        "id" : "55B2771C-C404-0F45-7CC4-26EA8490A53E",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "name" : "Flipped",
+        "position" : {
+          "x" : 276,
+          "y" : 3048
+        }
+      },
+      {
+        "id" : "3CAD771C-C401-0F45-95C9-26EA8493A53E",
+        "inputs" : {
+
+        },
+        "kind" : "notEqual",
+        "name" : "Is On",
+        "position" : {
+          "x" : 504,
+          "y" : 2748
+        }
+      },
+      {
+        "id" : "EFAE771C-C402-0F45-E2C7-26EA8492A53E",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.8
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.3
+          }
+        },
+        "kind" : "spring",
+        "position" : {
+          "x" : 732,
+          "y" : 2748
+        }
+      },
+      {
+        "id" : "D6A9771C-C4FF-0E45-63BF-26EA848DA53E",
+        "inputs" : {
+          "end" : {
+            "type" : "point",
+            "value" : {
+              "x" : 24,
+              "y" : 2
+            }
+          },
+          "start" : {
+            "type" : "point",
+            "value" : {
+              "x" : 2,
+              "y" : 2
+            }
+          }
+        },
+        "kind" : "transition",
+        "name" : "Knob Position",
+        "position" : {
+          "x" : 960,
+          "y" : 2748
+        },
+        "valueType" : "point"
+      },
+      {
+        "id" : "89AB771C-C400-0F45-B0BD-26EA848CA53E",
+        "inputs" : {
+
+        },
+        "kind" : "transition",
+        "name" : "Track Color",
+        "position" : {
+          "x" : 960,
+          "y" : 2904
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "70A6771C-C4FD-0E45-C9C2-26EA848FA53E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8196078431372549,
+              "green" : 0.8156862745098039,
+              "red" : 0.8156862745098039
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.23921568627450981,
+              "green" : 0.2235294117647059,
+              "red" : 0.2235294117647059
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Off Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1764
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "23A8771C-C4FE-0E45-16C1-26EA848EA53E",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "On",
+        "position" : {
+          "x" : 1188,
+          "y" : 3048
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "3ABE771C-C40B-0F45-C7D3-26EA8499A53E",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Changed",
+        "position" : {
+          "x" : 1188,
+          "y" : 3204
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "EDBF771C-C40C-0F45-14D2-26EA8498A53E",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Separator",
+        "position" : {
+          "x" : 36,
+          "y" : 3348
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "BD23801C-C415-1945-D0FC-12EA84078E3E",
+        "inputs" : {
+
+        },
+        "kind" : "layerSize",
+        "layerID" : "02090B7D-92A8-3D69-8B56-D76296EAE152",
+        "position" : {
+          "x" : 36,
+          "y" : 3504
+        }
+      },
+      {
+        "id" : "0A22801C-C414-1945-83FE-12EA84088E3E",
+        "inputs" : {
+
+        },
+        "kind" : "subtract",
+        "name" : "Line Width",
+        "position" : {
+          "x" : 276,
+          "y" : 3504
+        }
+      },
+      {
+        "id" : "5720801C-C413-1945-3600-13EA84098E3E",
+        "inputs" : {
+          "y" : {
+            "type" : "number",
+            "value" : 1
+          }
+        },
+        "kind" : "makePoint",
+        "position" : {
+          "x" : 504,
+          "y" : 3504
+        }
+      },
+      {
+        "id" : "A41E801C-C412-1945-E901-13EA840A8E3E",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 1
+          }
+        },
+        "kind" : "subtract",
+        "name" : "Line Y",
+        "position" : {
+          "x" : 276,
+          "y" : 3648
+        }
+      },
+      {
+        "id" : "F11C801C-C411-1945-9C03-13EA840B8E3E",
+        "inputs" : {
+
+        },
+        "kind" : "makePoint",
+        "position" : {
+          "x" : 504,
+          "y" : 3648
+        }
+      },
+      {
+        "id" : "3E1B801C-C410-1945-4F05-13EA840C8E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9294117647058824,
+              "green" : 0.9254901960784314,
+              "red" : 0.9254901960784314
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1803921568627451,
+              "green" : 0.17254901960784313,
+              "red" : 0.17254901960784313
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Separator Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1908
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "8B19801C-C40F-1945-0207-13EA840D8E3E",
+        "inputs" : {
+
+        },
+        "kind" : "textLength",
+        "position" : {
+          "x" : 276,
+          "y" : 3948
+        }
+      },
+      {
+        "id" : "D817801C-C40E-1945-B508-13EA840E8E3E",
+        "inputs" : {
+
+        },
+        "kind" : "not",
+        "name" : "Symbol Shows",
+        "position" : {
+          "x" : 504,
+          "y" : 3948
+        }
+      },
+      {
+        "id" : "2516801C-C40D-1945-680A-13EA840F8E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "then" : {
+            "type" : "number",
+            "value" : 14
+          }
+        },
+        "kind" : "if",
+        "name" : "Leading Inset",
+        "position" : {
+          "x" : 732,
+          "y" : 3948
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "7214801C-C40C-1945-1B0C-13EA84108E3E",
+        "inputs" : {
+          "else" : {
+            "type" : "number",
+            "value" : 16.5
+          },
+          "then" : {
+            "type" : "number",
+            "value" : 14
+          }
+        },
+        "kind" : "if",
+        "name" : "Trailing Inset",
+        "position" : {
+          "x" : 732,
+          "y" : 4104
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "B4E37D1C-C40F-1645-D93C-15EA840D913E",
+        "inputs" : {
+          "else" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "then" : {
+            "type" : "number",
+            "value" : 56
+          }
+        },
+        "kind" : "if",
+        "name" : "Line Start",
+        "position" : {
+          "x" : 732,
+          "y" : 4248
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "67E57D1C-C410-1645-263B-15EA840C913E",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 16
+          }
+        },
+        "kind" : "add",
+        "name" : "Line Insets",
+        "position" : {
+          "x" : 960,
+          "y" : 4248
+        }
+      }
+    ]
+  },
+  "id" : "C79E8F1E-2B60-F25E-9E1E-D4173CCD2598",
+  "name" : "List Row",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "4F070B7D-92A7-3D69-3E58-D76296EBE152",
+                "kind" : "symbol",
+                "name" : "Glyph",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 20,
+                      "width" : 20
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "wifi"
+                  }
+                }
+              }
+            ],
+            "id" : "9C050B7D-92A6-3D69-F159-D76296ECE152",
+            "kind" : "view",
+            "name" : "Tile",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 7
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 28,
+                  "width" : 28
+                }
+              }
+            }
+          }
+        ],
+        "id" : "B50A0B7D-92A9-3D69-D854-D76296E9E152",
+        "kind" : "view",
+        "name" : "Symbol",
+        "properties" : {
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 28,
+              "width" : 32
+            }
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "E9030B7D-92A5-3D69-A45B-D76296EDE152",
+            "kind" : "text",
+            "name" : "Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Title"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "D0FE0A7D-92A2-3D69-BD60-D76296F0E152",
+            "kind" : "text",
+            "name" : "Subtitle",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : ""
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.5764705882352941,
+                  "green" : 0.5568627450980392,
+                  "red" : 0.5568627450980392
+                }
+              },
+              "visible" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              }
+            }
+          }
+        ],
+        "id" : "36020B7D-92A4-3D69-575D-D76296EEE152",
+        "kind" : "view",
+        "name" : "Texts",
+        "properties" : {
+          "axis" : {
+            "type" : "text",
+            "value" : "Vertical"
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "spacing" : {
+            "type" : "number",
+            "value" : 2
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Grow"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "83000B7D-92A3-3D69-0A5F-D76296EFE152",
+        "kind" : "text",
+        "name" : "Detail",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 17
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 400
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "singleLine" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "text" : {
+            "type" : "text",
+            "value" : ""
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.5764705882352941,
+              "green" : 0.5568627450980392,
+              "red" : 0.5568627450980392
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "9A160B7D-92B0-3D69-F348-D76296E2E152",
+        "kind" : "symbol",
+        "name" : "Chevron",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8,
+              "green" : 0.7803921568627451,
+              "red" : 0.7803921568627451
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 700
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 17,
+              "width" : 11.5
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "chevron.right"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "4D180B7D-92B1-3D69-4047-D76296E1E152",
+        "kind" : "symbol",
+        "name" : "Checkmark",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 16,
+              "width" : 16
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "checkmark"
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "4CDEC279-EAA7-D1DE-EB47-E5F389D334AD",
+            "kind" : "view",
+            "name" : "Track",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 14
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8196078431372549,
+                  "green" : 0.8156862745098039,
+                  "red" : 0.8156862745098039
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 28,
+                  "width" : 63
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "65E3C279-EAAA-D1DE-9E49-E5F389D434AD",
+            "kind" : "view",
+            "name" : "Knob",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 2,
+                  "y" : 2
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.22,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 2
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 4
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 24,
+                  "width" : 37
+                }
+              }
+            }
+          }
+        ],
+        "id" : "FFDFC279-EAA8-D1DE-3846-E5F389D234AD",
+        "kind" : "view",
+        "name" : "Switch",
+        "properties" : {
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 28,
+              "width" : 63
+            }
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "B2E1C279-EAA9-D1DE-514B-E5F389D534AD",
+        "kind" : "view",
+        "name" : "Separator",
+        "properties" : {
+          "absolute" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9294117647058824,
+              "green" : 0.9254901960784314,
+              "red" : 0.9254901960784314
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 16,
+              "y" : 51
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 1,
+              "width" : 330
+            }
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      }
+    ],
+    "id" : "02090B7D-92A8-3D69-8B56-D76296EAE152",
+    "kind" : "view",
+    "name" : "List Row",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 1,
+          "green" : 1,
+          "red" : 1
+        }
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 16
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 52,
+          "width" : 370
+        }
+      },
+      "spacing" : {
+        "type" : "number",
+        "value" : 10
+      }
+    }
+  },
+  "summary" : "A table row: a title, with an optional symbol, subtitle and detail, and a chevron, checkmark or switch at the end. It highlights while pressed and reports taps."
+}

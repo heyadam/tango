@@ -1,0 +1,519 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "6439C86E-1133-3AB1-E78B-7D86B75AA1E8",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "7D3EC86E-1136-3AB1-9A8D-7D86B75BA1E8",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7D3EC86E-1136-3AB1-9A8D-7D86B75BA1E8",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "FE35C86E-1131-3AB1-8188-7D86B758A1E8",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "B326C86E-1128-3AB1-D075-7D86B74DA1E8",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B326C86E-1128-3AB1-D075-7D86B74DA1E8",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0025C86E-1127-3AB1-8377-7D86B74EA1E8",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "173BC86E-1134-3AB1-348A-7D86B759A1E8",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "78132E3E-9FA2-10EE-1148-4987D984ABC7",
+          "port" : "end"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0025C86E-1127-3AB1-8377-7D86B74EA1E8",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "A427B0D5-F558-6019-5905-44E8991C1F75",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "78132E3E-9FA2-10EE-1148-4987D984ABC7",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2D18F972-4DB1-3A5C-FC0E-D1F6BAD912E1",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "2B152E3E-9FA3-10EE-5E46-4987D983ABC7",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6439C86E-1133-3AB1-E78B-7D86B75AA1E8",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "DE162E3E-9FA4-10EE-AB44-4987D982ABC7",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "91182E3E-9FA5-10EE-F842-4987D981ABC7",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "441A2E3E-9FA6-10EE-DD4E-4987D988ABC7",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "441A2E3E-9FA6-10EE-DD4E-4987D988ABC7",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "78132E3E-9FA2-10EE-1148-4987D984ABC7",
+          "port" : "start"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "F71B2E3E-9FA7-10EE-2A4D-4987D987ABC7",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F71B2E3E-9FA7-10EE-2A4D-4987D987ABC7",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "78132E3E-9FA2-10EE-1148-4987D984ABC7",
+          "port" : "progress"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "7FB35DA3-C317-4AA4-E6AB-129729D40D4A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4A352405-74DF-6C37-1F9C-5177149DF7DE",
+        "position" : {
+          "x" : 1476,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "2D18F972-4DB1-3A5C-FC0E-D1F6BAD912E1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "FD362405-74E0-6C37-6C9A-5177149CF7DE",
+        "position" : {
+          "x" : 1188,
+          "y" : 732
+        }
+      },
+      {
+        "id" : "A427B0D5-F558-6019-5905-44E8991C1F75",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E4312405-74DD-6C37-859F-5177149FF7DE",
+        "position" : {
+          "x" : 1188,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "FE35C86E-1131-3AB1-8188-7D86B758A1E8",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "On",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "173BC86E-1134-3AB1-348A-7D86B759A1E8",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.34901960784313724,
+              "green" : 0.7803921568627451,
+              "red" : 0.20392156862745098
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Tint",
+        "position" : {
+          "x" : 36,
+          "y" : 504
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "6439C86E-1133-3AB1-E78B-7D86B75AA1E8",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "4A352405-74DF-6C37-1F9C-5177149DF7DE",
+        "position" : {
+          "x" : 36,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "7D3EC86E-1136-3AB1-9A8D-7D86B75BA1E8",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "name" : "Flipped",
+        "position" : {
+          "x" : 276,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "CA3CC86E-1135-3AB1-4D8F-7D86B75CA1E8",
+        "inputs" : {
+
+        },
+        "kind" : "notEqual",
+        "name" : "Is On",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "B326C86E-1128-3AB1-D075-7D86B74DA1E8",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.8
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.3
+          }
+        },
+        "kind" : "spring",
+        "position" : {
+          "x" : 732,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "0025C86E-1127-3AB1-8377-7D86B74EA1E8",
+        "inputs" : {
+          "end" : {
+            "type" : "point",
+            "value" : {
+              "x" : 24,
+              "y" : 2
+            }
+          },
+          "start" : {
+            "type" : "point",
+            "value" : {
+              "x" : 2,
+              "y" : 2
+            }
+          }
+        },
+        "kind" : "transition",
+        "name" : "Knob Position",
+        "position" : {
+          "x" : 960,
+          "y" : 48
+        },
+        "valueType" : "point"
+      },
+      {
+        "id" : "78132E3E-9FA2-10EE-1148-4987D984ABC7",
+        "inputs" : {
+          "start" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8196078431372549,
+              "green" : 0.8156862745098039,
+              "red" : 0.8156862745098039
+            }
+          }
+        },
+        "kind" : "transition",
+        "name" : "Track Color",
+        "position" : {
+          "x" : 960,
+          "y" : 348
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "2B152E3E-9FA3-10EE-5E46-4987D983ABC7",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "On",
+        "position" : {
+          "x" : 1188,
+          "y" : 504
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "DE162E3E-9FA4-10EE-AB44-4987D982ABC7",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Changed",
+        "position" : {
+          "x" : 1188,
+          "y" : 648
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "91182E3E-9FA5-10EE-F842-4987D981ABC7",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 708
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "441A2E3E-9FA6-10EE-DD4E-4987D988ABC7",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8196078431372549,
+              "green" : 0.8156862745098039,
+              "red" : 0.8156862745098039
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.23921568627450981,
+              "green" : 0.2235294117647059,
+              "red" : 0.2235294117647059
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Off Color",
+        "position" : {
+          "x" : 276,
+          "y" : 864
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "F71B2E3E-9FA7-10EE-2A4D-4987D987ABC7",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.45
+          }
+        },
+        "kind" : "spring",
+        "name" : "Track Fill",
+        "position" : {
+          "x" : 732,
+          "y" : 348
+        }
+      }
+    ]
+  },
+  "id" : "AFCB6006-7ED8-3338-4214-E5432A45DC03",
+  "name" : "Toggle",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "FD362405-74E0-6C37-6C9A-5177149CF7DE",
+        "kind" : "view",
+        "name" : "Track",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8196078431372549,
+              "green" : 0.8156862745098039,
+              "red" : 0.8156862745098039
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 28,
+              "width" : 63
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "E4312405-74DD-6C37-859F-5177149FF7DE",
+        "kind" : "view",
+        "name" : "Knob",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 12
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 2,
+              "y" : 2
+            }
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.22,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 2
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 4
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 37
+            }
+          }
+        }
+      }
+    ],
+    "id" : "4A352405-74DF-6C37-1F9C-5177149DF7DE",
+    "kind" : "view",
+    "name" : "Toggle",
+    "properties" : {
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 28,
+          "width" : 63
+        }
+      }
+    }
+  },
+  "summary" : "A switch: tap to turn it on or off. The knob slides and the track fills with the tint."
+}

@@ -42,6 +42,10 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
   - Wording follows the Mac's: section titles and buttons in title case, switches and row labels as sentences, a footer under a section for what it means, a status beside a provider's name with a checkmark as well as a color.
   - A new setting goes in the pane it belongs to, not in a new window.
 
+### Design systems
+
+[Design system libraries](design-system-components-plan.md) appear in the Component menu, toolbar and Patch Library. Built-in iOS, local and GitHub libraries share the catalog. Use qualified names such as `Market/Button` in `insert_component` and `Market/Sheet` in `insert_template` when names overlap. A designer reviews changes in the manager or the document before applying them.
+
 ### Selection, the Inspector and adding views
 
 - **One selection.** `store.selectedNodes` is it; `selectedLayers` is computed from it (the views whose patch is selected), and setting it selects those patches and scrolls a single one into view. Do not add a second stored set.

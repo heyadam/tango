@@ -165,7 +165,7 @@ extension LibraryItem {
     var tags: [String] {
         switch self {
         case let .component(_, shelf): [shelf.lowercased(), "component", "control"]
-        case .template: ["ios", "template", "container"]
+        case let .template(template): [template.libraryName.lowercased(), "template", "container"]
         default: guide?.tags ?? []
         }
     }
@@ -177,7 +177,7 @@ extension LibraryItem {
         case let .custom(view): .package(view.origin.id)
         case let .patch(definition): definition.origin.map { .package($0.id) } ?? .patches(definition.category)
         case let .component(_, shelf): .shelf(shelf)
-        case .template: .shelf("iOS")
+        case let .template(template): .shelf(template.libraryName)
         }
     }
 
@@ -188,7 +188,7 @@ extension LibraryItem {
         case let .custom(view): view.origin.name
         case let .patch(definition): definition.origin?.name ?? definition.category.rawValue
         case let .component(_, shelf): "\(shelf) Component"
-        case .template: "iOS Template"
+        case let .template(template): template.libraryName + " Template"
         }
     }
 
@@ -298,6 +298,7 @@ struct PatchLibraryView: View {
     let registry: PatchRegistry
     /// The shelves of ready-made components: the iOS controls, then each extension's.
     var shelves: [ComponentShelf] = []
+    var store: DocumentStore?
     /// The view an Interaction patch would attach to, if one is selected.
     let selectedLayerName: String?
     /// What the selected view is, for the patches that attach to one kind only.
@@ -321,7 +322,7 @@ struct PatchLibraryView: View {
 
     private var categories: [LibraryCategory] {
         var list: [LibraryCategory] = [.all, .views]
-        list += shelves.filter { !$0.components.isEmpty }.map { .shelf($0.name) }
+        list += shelves.filter { shelf in !shelf.components.isEmpty || store?.designLibraries.contains(where: { $0.name == shelf.name && !$0.templates.isEmpty }) == true }.map { .shelf($0.name) }
         list += PatchCategory.allCases.filter { category in
             registry.library.contains { $0.category == category && $0.origin == nil }
         }.map(LibraryCategory.patches)
@@ -349,10 +350,10 @@ struct PatchLibraryView: View {
     /// of each after its components; an extension's is one list.
     private func groups(of shelf: String) -> [(name: String, items: [LibraryItem])] {
         guard let found = shelves.first(where: { $0.name == shelf }) else { return [] }
-        guard found.extensionID == nil, shelf == "iOS" else {
+        guard found.extensionID == nil, let library = (store?.designLibraries ?? DesignSystems.shared.enabled).first(where: { $0.name == shelf }) else {
             return [(shelf, found.components.map { .component($0, shelf: shelf) })]
         }
-        return ComponentLibrary.groups.map { group in
+        return library.groups.map { group in
             (group.name, group.components.map { .component($0, shelf: shelf) } + group.templates.map(LibraryItem.template))
         }
     }
@@ -393,8 +394,16 @@ struct PatchLibraryView: View {
             searchField(shown)
             Divider()
             HStack(spacing: 0) {
-                sidebar
-                    .frame(width: 168)
+                VStack(spacing: 0) {
+                    sidebar
+                    Divider()
+                    Button("Design Systems…", systemImage: "square.stack.3d.up") {
+                        AppWindows.openWindow?(id: DesignSystemsView.windowID)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(10)
+                }
+                .frame(width: 174)
                 Divider()
                 itemList(shown)
                     .frame(width: 220)
@@ -532,6 +541,10 @@ struct PatchLibraryView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer()
+                    if case let .component(component, _) = item, let store,
+                       let library = store.source(of: component), !library.changed(in: store).isEmpty {
+                        Button("Update Available…") { store.reviewingLibrary = library }
+                    }
                     Button("Insert") { pick(item) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -670,12 +683,21 @@ extension CustomViewDefinition {
 final class LibraryPreview {
     static let shared = LibraryPreview()
     private var pictures: [String: NSImage] = [:]
+    func invalidate() { pictures.removeAll() }
 
     /// The item on the grouped background a screen in Settings has, as it looks at rest.
     func picture(of item: LibraryItem) -> NSImage? {
         if let known = pictures[item.id] { return known }
-        guard let document = Self.document(for: item),
-              let bitmap = ViewerSnapshot.bitmaps(of: document, steps: [.look], scale: 2).first else { return nil }
+        guard var document = Self.document(for: item) else { return nil }
+        var assets: [String: Data] = [:]
+        if case let .shelf(name) = item.category,
+           let library = DesignSystems.shared.enabled.first(where: { $0.name == name }) {
+            assets = library.package.assets
+            for definition in library.definitions { document.adopt(definition) }
+        }
+        let dimensions = document.screen.value(.size).sizeValue
+        guard dimensions.width > 0, dimensions.height > 0, dimensions.width <= 2048, dimensions.height <= 2048,
+              let bitmap = ViewerSnapshot.bitmaps(of: document, assets: assets, steps: [.look], scale: 2).first else { return nil }
         let size = document.screen.value(.size).sizeValue
         let image = NSImage(size: CGSize(width: size.width, height: size.height))
         image.addRepresentation(bitmap)

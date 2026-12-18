@@ -28,7 +28,7 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 ### Components and templates
 
 - **A component** (`ComponentDefinition`, in `ComponentLibrary.iOS`) is a control with inputs and outputs.
-- **A template** (`ViewTemplate`, in `ComponentLibrary.templates`) is a container that holds a person's own views, which a component cannot: a tree of plain views, the patches that run it (kept inside its root: `template(…)` sets their `home`), and the ports its root publishes. `store.insertTemplate` copies it in under new ids through `Clipboard.insert`, as a paste does.
+- **A template** (`ViewTemplate`, in `ComponentLibrary.templates`) is a container that holds a person's own views, which a component cannot: a tree of plain views, the patches that run it (their `home` is inside its root), and the ports its root publishes. `store.insertTemplate` copies it in under new ids through `Clipboard.insert`, as a paste does.
 - `ComponentLibrary.groups` (Controls, Bars, Lists, Presentations, Materials) is the order both are listed in.
 
 ### What is on it
@@ -41,17 +41,11 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 
 ### Files
 
-All in `Sources/PaperGallery/Library/`:
-
-- `ComponentLibrary.swift`: the list, `make`, `stabilized`, the layer helpers, the Builder's `input`/`output`/`bound`/`place`/`wire`.
-- `SystemStyle.swift`: tokens and `Look`.
-- `Controls.swift`, `Bars.swift`, `Lists.swift`, `Presentations.swift`, `Templates.swift`.
-- `Glass.swift` (the glass shader and the Glass template) and `Sliding.swift` (the sliding pill).
-- `ReferenceCases.swift` and `ReferenceMotions.swift`: our side of the SwiftUI rig (below).
+The source for all controls and templates is [iOS.tangolibrary](../Sources/PaperGallery/DesignSystems/iOS.tangolibrary). See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
 
 ### Tokens and measures
 
-`SystemStyle` has the system colors in both appearances (`Dynamic`), the text styles and the measures. A new control takes its numbers from there.
+The iOS package stores each control’s colors and measures in its views and patches. `SystemStyle` supplies reference colors in both appearances (`Dynamic`), text styles and measures for the comparison rig.
 
 The measures were taken from a phone: a screenshot of Settings on an iPhone 17 Pro with iOS 26 (402 × 874 points), read pixel by pixel beside a picture of the `kit` example at the same scale until the two agreed to about a point.
 
@@ -67,14 +61,13 @@ The measures were taken from a phone: a screenshot of Settings on an iPhone 17 P
 
 A document stores a component's id and the ids of the ports it cables (the Component Input and Output patches).
 
-- `stabilized` names a view's patch after its view and every other patch after its place among those, so a control can be given another view at any time. A patch is only ever added after the ones a shipped control has.
-- `shippedViews` is the view count of each of the first eight controls, whose ids were made when views counted.
+- Keep the definition and its Component Input and Output patches when editing the bundled package. Their IDs are stored in the component files. A rename preserves the existing ID.
 - `Tests/Fixtures/library/ids.json` holds every id that has shipped, and `LibraryIDTests` fails if one moves. Record new ones with `TANGO_LIBRARY_IDS_OUT=1 swift test --filter LibraryIDTests`.
-- A document keeps the copy of a component it adopted: a control that got better is new for documents that have not used it yet.
+- A document keeps its adopted copy until the designer applies a reviewed update.
 
 ### How the pieces behave
 
-- **Dark is an input, not the Mac's appearance.** What a person draws around a control has fixed colors, so a control that followed the Mac would turn dark alone on a light screen, and only in the Viewer. Every component has a `Dark` input (`Look`, which adds it and one `if` per color); the List Section and the Sheet publish one. Cable Device Info's Dark Mode in to follow the device.
+- **Dark is an input, not the Mac's appearance.** What a person draws around a control has fixed colors, so a control that followed the Mac would turn dark alone on a light screen, and only in the Viewer. Every component has a `Dark` input; the List Section and the Sheet publish one. Cable Device Info's Dark Mode in to follow the device.
 - **Placement** (`ComponentDefinition.Placement`, optional, and on a template):
   - `top` and `bottom` give a new use the screen's width at that edge, against the bars already there (`store.barEdge`: a navigation bar lands under the status bar).
   - `fill` covers the screen (Alert, Action Sheet, Sheet).
@@ -82,8 +75,8 @@ A document stores a component's id and the ids of the ports it cables (the Compo
   - A place that was asked for is kept.
 - **A section's captions are the text views' own words**, published as they are, so the Canvas shows what the Viewer does; whether each shows is its row's `visible`, published too. The footer's row is 4 points high with its words reaching past it: that makes the space after a section right both with a footer and without, with nothing to compute.
 - **A template's port must not be named like a view's own input** (the Sheet's is "Sheet Height"): both are on one patch and found by name. `LibraryTemplateTests` holds that.
-- **A chosen segment or tab is one pill that slides** (`Sliding`), measured against iOS 26's motion (see [Motion](#motion)). A Segmented Control's segments and a Tab Bar's tabs keep their own fill and Pill, clear now, because the loop into a segment's fill is what repeats it and the patches keep their ids.
-- **Presentations** share `Presenting`: a `Presented` input, a `Present` pulse, a Switch that remembers and a spring from 0 to 1, with the root's `visible` off while nothing of it shows, so what is behind it is touched again. Each dismisses itself and says so (`Dismissed`, `Chosen`, `Showing`).
+- **A chosen segment or tab is one pill that slides**, measured against iOS 26's motion (see [Motion](#motion)). A Segmented Control's segments and a Tab Bar's tabs keep their own fill and Pill, clear now, because the loop into a segment's fill is what repeats it and the patches keep their ids.
+- **Presentations** use a `Presented` input, a `Present` pulse, a Switch that remembers and a spring from 0 to 1, with the root's `visible` off while nothing of it shows, so what is behind it is touched again. Each dismisses itself and says so (`Dismissed`, `Chosen`, `Showing`).
 - **Bars are glass, not slabs**, as on iOS 26: the buttons of a Navigation Bar and a Toolbar are glass over the content, and only the Large Title Bar has a material (`SystemStyle.bar` with Background Blur), which comes in as its title collapses.
 - **Patches the shelf needed**, which anyone can use: Counter has Step, Minimum, Maximum and Start (limits count when Minimum is below Maximum); Switch has Starts On; Loop Option Switch has a Picked output (also for the copy already picked); Either joins two pulses; Gate lets a pulse through while a condition is on.
 
@@ -129,7 +122,7 @@ Using it:
 - Alerts and menus are opaque, and a sheet's glass is a translucent fill with Background Blur, not the shader.
 - The keyboard's keys do nothing, and a tap on it takes focus from the field as any tap elsewhere does.
 - A Menu Button's menu and a Context Menu are drawn in their place in the tree, so a later sibling can cover them.
-- A component already in a document is not updated when the shelf's is.
+- An existing component updates only through review. Templates remain editable copies.
 - No Button sizes, date or wheel pickers, or search bar with Cancel.
 
 ## Holding the shelf against real SwiftUI
@@ -228,7 +221,7 @@ How it measures (each side against itself):
 What it found, and what was changed for it (light):
 
 - The sheet (1.1%) and the alert (1.7%) already moved as the real ones do.
-- **Segmented control and tab bar**: the segmented control faded its chosen segment and the tab bar switched its pill at once; on iOS 26 one pill slides and stretches toward the new choice. Both now have one (`Sliding`, `Library/Sliding.swift`), from 10.1% and 17.8% to 4.6% and 4.1%. How `Sliding` works:
+- **Segmented control and tab bar**: the segmented control faded its chosen segment and the tab bar switched its pill at once; on iOS 26 one pill slides and stretches toward the new choice. Both now have one, from 10.1% and 17.8% to 4.6% and 4.1%. The sliding animation works as follows.
   - each edge follows a quick and a slow spring and takes the one further out, so the edge in front leads either way;
   - it reads the copies' frame outputs;
   - until the first choice its springs follow at once, so nothing slides in as the control appears;

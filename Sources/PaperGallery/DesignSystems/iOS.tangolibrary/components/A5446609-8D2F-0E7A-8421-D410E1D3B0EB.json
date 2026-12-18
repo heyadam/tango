@@ -1,0 +1,381 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "3D89749E-6351-804A-96E1-E8A9960F91DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0B7F749E-634B-804A-FCE4-E8A9961191DD",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0B7F749E-634B-804A-FCE4-E8A9961191DD",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "D785749E-634F-804A-30DE-E8A9960D91DD",
+          "port" : "count"
+        }
+      },
+      {
+        "from" : {
+          "node" : "8A87749E-6350-804A-49E3-E8A9961091DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2484749E-634E-804A-E3DF-E8A9960E91DD",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D785749E-634F-804A-30DE-E8A9960D91DD",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "7182749E-634D-804A-62E8-E8A9961391DD",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2484749E-634E-804A-E3DF-E8A9960E91DD",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "7182749E-634D-804A-62E8-E8A9961391DD",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7182749E-634D-804A-62E8-E8A9961391DD",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "BE80749E-634C-804A-15EA-E8A9961491DD",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BE80749E-634C-804A-15EA-E8A9961491DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "4C0C4647-BF63-2F0F-115C-99E9C99AD374",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "587D749E-634A-804A-AFE6-E8A9961291DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "A57B749E-6349-804A-2EEF-E8A9961791DD",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A57B749E-6349-804A-2EEF-E8A9961791DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BE80749E-634C-804A-15EA-E8A9961491DD",
+          "port" : "start"
+        }
+      },
+      {
+        "from" : {
+          "node" : "587D749E-634A-804A-AFE6-E8A9961291DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "F279749E-6348-804A-E1F0-E8A9961891DD",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F279749E-6348-804A-E1F0-E8A9961891DD",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BE80749E-634C-804A-15EA-E8A9961491DD",
+          "port" : "end"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "8D3E0BF4-8050-7957-884B-F4FB71E35118",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "AC16BBA0-9938-C568-DD23-54C66A49CD91",
+        "position" : {
+          "x" : 1248,
+          "y" : -96
+        }
+      },
+      {
+        "id" : "4C0C4647-BF63-2F0F-115C-99E9C99AD374",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5F18BBA0-9939-C568-2A22-54C66A48CD91",
+        "position" : {
+          "x" : 960,
+          "y" : 144
+        }
+      },
+      {
+        "id" : "3D89749E-6351-804A-96E1-E8A9960F91DD",
+        "inputs" : {
+          "value" : {
+            "type" : "number",
+            "value" : 3
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Pages",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "8A87749E-6350-804A-49E3-E8A9961091DD",
+        "inputs" : {
+          "value" : {
+            "type" : "number",
+            "value" : 0
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Selected",
+        "position" : {
+          "x" : 36,
+          "y" : 228
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "D785749E-634F-804A-30DE-E8A9960D91DD",
+        "inputs" : {
+
+        },
+        "kind" : "loop",
+        "position" : {
+          "x" : 276,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "2484749E-634E-804A-E3DF-E8A9960E91DD",
+        "inputs" : {
+
+        },
+        "kind" : "round",
+        "position" : {
+          "x" : 276,
+          "y" : 228
+        }
+      },
+      {
+        "id" : "7182749E-634D-804A-62E8-E8A9961391DD",
+        "inputs" : {
+
+        },
+        "kind" : "equal",
+        "name" : "Is Current",
+        "position" : {
+          "x" : 504,
+          "y" : 144
+        }
+      },
+      {
+        "id" : "BE80749E-634C-804A-15EA-E8A9961491DD",
+        "inputs" : {
+
+        },
+        "kind" : "transition",
+        "name" : "Dot Color",
+        "position" : {
+          "x" : 732,
+          "y" : 144
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "0B7F749E-634B-804A-FCE4-E8A9961191DD",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 30
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 0
+          }
+        },
+        "kind" : "clamp",
+        "name" : "Pages That Fit",
+        "position" : {
+          "x" : 276,
+          "y" : -96
+        }
+      },
+      {
+        "id" : "587D749E-634A-804A-AFE6-E8A9961291DD",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 408
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "A57B749E-6349-804A-2EEF-E8A9961791DD",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.25,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.3,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Other Pages",
+        "position" : {
+          "x" : 276,
+          "y" : 564
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "F279749E-6348-804A-E1F0-E8A9961891DD",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "This Page",
+        "position" : {
+          "x" : 276,
+          "y" : 708
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "A5446609-8D2F-0E7A-8421-D410E1D3B0EB",
+  "name" : "Page Control",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "5F18BBA0-9939-C568-2A22-54C66A48CD91",
+        "kind" : "ellipse",
+        "name" : "Dot",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.25,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 8,
+              "width" : 8
+            }
+          }
+        }
+      }
+    ],
+    "id" : "AC16BBA0-9938-C568-DD23-54C66A49CD91",
+    "kind" : "view",
+    "name" : "Page Control",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "distribution" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 26,
+          "width" : 120
+        }
+      },
+      "spacing" : {
+        "type" : "number",
+        "value" : 9.7
+      }
+    }
+  },
+  "summary" : "A row of dots, one for each page, with the current one marked."
+}

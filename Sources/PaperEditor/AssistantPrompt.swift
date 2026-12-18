@@ -339,7 +339,7 @@ public enum AssistantPrompt {
         - Design with care: the screen's size from `get_document` (the device \
         sizes people pick are \(DeviceTemplate.all.map { "\($0.name) \($0.dimensions)" }.joined(separator: ", "))), sensible \
         spacing, readable type, real-looking content, and names on views and important patches.
-        - Use the prebuilt iOS components for standard controls instead of drawing them.
+        - Prefer the requested design system for controls. For ambiguous names use Library/Component or Library/Template.
         \(asking)
         - Reply briefly and plainly: what you built and how to try it. No ids, no JSON, no long \
         lists of steps. The person is a designer, not a programmer.
@@ -434,7 +434,7 @@ public enum AssistantPrompt {
 
         # Templates
 
-        \(self.templates(ComponentLibrary.templates))
+        \(self.templates(DesignSystems.shared.enabled.flatMap(\.templates)))
         """
     }
 
@@ -1054,7 +1054,7 @@ public enum AssistantPrompt {
     static func templates(_ templates: [ViewTemplate]) -> String {
         templates.map { template in
             let size = template.root.value(.size).sizeValue
-            var line = "- \(template.name) (\(Value.format(size.width)) × \(Value.format(size.height))): \(template.summary)"
+            var line = "- \(template.name) (\(Value.format(size.width)) × \(Value.format(size.height))) [\(template.id)]: \(template.summary)"
             if let content = template.contentName { line += " Your views go in `\(content)`." }
             let inputs = template.publishedInputs.map { "\($0.name):\($0.type.rawValue)" }
             let outputs = template.publishedOutputs.map { "\($0.name):\($0.type.rawValue)" }
@@ -1065,15 +1065,17 @@ public enum AssistantPrompt {
     }
 
     static func components(_ components: [ComponentDefinition]) -> String {
-        var seen: Set<String> = []
+        var seen = Set<UUID>()
         var lines: [String] = []
-        for component in components + ComponentLibrary.iOS where seen.insert(component.name).inserted {
+        let all = components + DesignSystems.shared.enabled.flatMap(\.offered)
+        for component in all where seen.insert(component.id).inserted {
             func describe(_ port: ComponentPort) -> String {
                 let options = port.options.isEmpty ? "" : " (\(port.options.joined(separator: " | ")))"
                 return "\(port.name):\(port.type.rawValue)\(options)"
             }
             let size = component.root.value(.size).sizeValue
             var line = "- \(component.name) (\(Value.format(size.width)) × \(Value.format(size.height)))"
+            line += " [\(component.library ?? "This Document")/\(component.name)]"
             if let summary = component.summary { line += ": \(summary)" }
             if !component.inputs.isEmpty { line += " Inputs: " + component.inputs.map(describe).joined(separator: ", ") + "." }
             if !component.outputs.isEmpty { line += " Outputs: " + component.outputs.map(describe).joined(separator: ", ") + "." }

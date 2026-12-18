@@ -1,0 +1,1128 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "BADABE91-F62A-FA0A-B3C3-AA88A5A74C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "07D9BE91-F629-FA0A-66C5-AA88A5A84C6A",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "07D9BE91-F629-FA0A-66C5-AA88A5A84C6A",
+          "port" : "array"
+        },
+        "to" : {
+          "node" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+          "port" : "array"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "FABD09B7-63AF-4173-BD89-64AC054D1FF2",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "A1D5BE91-F627-FA0A-CCC8-AA88A5AA4C6A",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A1D5BE91-F627-FA0A-CCC8-AA88A5AA4C6A",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "CAF6D623-139A-77E6-45A3-F0B80A101DFE",
+          "port" : "enabled"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3BD2BE91-F625-FA0A-32CC-AA88A5AC4C6A",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "set"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6DDCBE91-F62B-FA0A-00C2-AA88A5A64C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "start"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BA7350A7-F911-F565-A9FC-273A475E014B",
+          "port" : "loop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "BA7350A7-F911-F565-A9FC-273A475E014B",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BA7350A7-F911-F565-A9FC-273A475E014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3E03EB0E-3551-AF93-B50C-D6D88B2DEB47",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "3B6B50A7-F90C-F565-5CFE-273A475F014B",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "3B6B50A7-F90C-F565-5CFE-273A475F014B",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3B6B50A7-F90C-F565-5CFE-273A475F014B",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "37CD583D-7247-0253-6C03-23545AAAF7D2",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "88D0BE91-F624-FA0A-E5CD-AA88A5AD4C6A",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "D5CEBE91-F623-FA0A-98CF-AA88A5AE4C6A",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "picked"
+        },
+        "to" : {
+          "node" : "D5CEBE91-F623-FA0A-98CF-AA88A5AE4C6A",
+          "port" : "turnOff"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D5CEBE91-F623-FA0A-98CF-AA88A5AE4C6A",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "077250A7-F910-F565-90F7-273A475B014B",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "077250A7-F910-F565-90F7-273A475B014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "6D7550A7-F912-F565-F6FA-273A475D014B",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "077250A7-F910-F565-90F7-273A475B014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "547050A7-F90F-F565-43F9-273A475C014B",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "077250A7-F910-F565-90F7-273A475B014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2D1C6C8A-1245-06B8-6AF3-4B51D47413FF",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6D7550A7-F912-F565-F6FA-273A475D014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2D1C6C8A-1245-06B8-6AF3-4B51D47413FF",
+          "port" : "scale"
+        }
+      },
+      {
+        "from" : {
+          "node" : "547050A7-F90F-F565-43F9-273A475C014B",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "2D1C6C8A-1245-06B8-6AF3-4B51D47413FF",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "54D7BE91-F628-FA0A-19C7-AA88A5A94C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3E03EB0E-3551-AF93-B50C-D6D88B2DEB47",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "54D7BE91-F628-FA0A-19C7-AA88A5A94C6A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "048EA561-DC2E-8222-2BAD-634796979680",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "886950A7-F90B-F565-0F00-283A4760014B",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+          "port" : "changed"
+        },
+        "to" : {
+          "node" : "A16E50A7-F90E-F565-C201-283A4761014B",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "D5CEBE91-F623-FA0A-98CF-AA88A5AE4C6A",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "EE6C50A7-F90D-F565-7503-283A4762014B",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F6450A7-F908-F565-2805-283A4763014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BC6250A7-F907-F565-DB06-283A4764014B",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BC6250A7-F907-F565-DB06-283A4764014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2D1C6C8A-1245-06B8-6AF3-4B51D47413FF",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F6450A7-F908-F565-2805-283A4763014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "ECFE47A7-F9FE-EA65-AB6A-303A476D0B4B",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "ECFE47A7-F9FE-EA65-AB6A-303A476D0B4B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "FABD09B7-63AF-4173-BD89-64AC054D1FF2",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F6450A7-F908-F565-2805-283A4763014B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "9F0048A7-F9FF-EA65-F868-303A476C0B4B",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9F0048A7-F9FF-EA65-F868-303A476C0B4B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "37CD583D-7247-0253-6C03-23545AAAF7D2",
+          "port" : "fill"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "E7CF9C0B-DE22-4E13-40B5-1A9125F83A7B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "596D5374-2BB0-B7E6-82A9-C09A158C366F",
+        "position" : {
+          "x" : 1704,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "377154A8-6F54-A32D-14FE-0C87E2D98EB0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A66B5374-2BAF-B7E6-35AB-C09A158D366F",
+        "position" : {
+          "x" : 1992,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "3E03EB0E-3551-AF93-B50C-D6D88B2DEB47",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F3695374-2BAE-B7E6-1CA6-C09A158A366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 324
+        }
+      },
+      {
+        "id" : "048EA561-DC2E-8222-2BAD-634796979680",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "40685374-2BAD-B7E6-CFA7-C09A158B366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 864
+        }
+      },
+      {
+        "id" : "2D1C6C8A-1245-06B8-6AF3-4B51D47413FF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "25745374-2BB4-B7E6-B6A2-C09A1588366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 588
+        }
+      },
+      {
+        "id" : "CAF6D623-139A-77E6-45A3-F0B80A101DFE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "72725374-2BB3-B7E6-69A4-C09A1589366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "37CD583D-7247-0253-6C03-23545AAAF7D2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BF705374-2BB2-B7E6-509F-C09A1586366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 444
+        }
+      },
+      {
+        "id" : "FABD09B7-63AF-4173-BD89-64AC054D1FF2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0C6F5374-2BB1-B7E6-03A1-C09A1587366F",
+        "position" : {
+          "x" : 1416,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "BADABE91-F62A-FA0A-B3C3-AA88A5A74C6A",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "One, Two, Three"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Options",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "6DDCBE91-F62B-FA0A-00C2-AA88A5A64C6A",
+        "inputs" : {
+          "value" : {
+            "type" : "number",
+            "value" : 0
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Selected",
+        "position" : {
+          "x" : 36,
+          "y" : 408
+        },
+        "valueType" : "number"
+      },
+      {
+        "home" : "CD2371D8-8B63-45B0-8285-45350A303D32",
+        "id" : "54D7BE91-F628-FA0A-19C7-AA88A5A94C6A",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 0.47843137254901963,
+              "red" : 0
+            }
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Tint",
+        "position" : {
+          "x" : 36,
+          "y" : 948
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "07D9BE91-F629-FA0A-66C5-AA88A5A84C6A",
+        "inputs" : {
+
+        },
+        "kind" : "splitText",
+        "position" : {
+          "x" : 276,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "EED3BE91-F626-FA0A-7FCA-AA88A5AB4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "loopOverArray",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "A1D5BE91-F627-FA0A-CCC8-AA88A5AA4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "greaterEqual",
+        "name" : "Every Choice",
+        "position" : {
+          "x" : 732,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "88D0BE91-F624-FA0A-E5CD-AA88A5AD4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "A66B5374-2BAF-B7E6-35AB-C09A158D366F",
+        "position" : {
+          "x" : 36,
+          "y" : 588
+        }
+      },
+      {
+        "id" : "3BD2BE91-F625-FA0A-32CC-AA88A5AC4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "72725374-2BB3-B7E6-69A4-C09A1589366F",
+        "position" : {
+          "x" : 36,
+          "y" : 228
+        }
+      },
+      {
+        "id" : "22CDBE91-F622-FA0A-4BD1-AA88A5AF4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "loopOptionSwitch",
+        "name" : "Selected Choice",
+        "position" : {
+          "x" : 504,
+          "y" : 408
+        }
+      },
+      {
+        "id" : "D5CEBE91-F623-FA0A-98CF-AA88A5AE4C6A",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "name" : "Open",
+        "position" : {
+          "x" : 732,
+          "y" : 588
+        }
+      },
+      {
+        "id" : "077250A7-F910-F565-90F7-273A475B014B",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.85
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.25
+          }
+        },
+        "kind" : "spring",
+        "position" : {
+          "x" : 960,
+          "y" : 588
+        }
+      },
+      {
+        "id" : "547050A7-F90F-F565-43F9-273A475C014B",
+        "inputs" : {
+          "b" : {
+            "type" : "number",
+            "value" : 0.01
+          }
+        },
+        "kind" : "greater",
+        "name" : "Showing",
+        "position" : {
+          "x" : 1188,
+          "y" : 744
+        }
+      },
+      {
+        "id" : "6D7550A7-F912-F565-F6FA-273A475D014B",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 0.85
+          }
+        },
+        "kind" : "transition",
+        "name" : "Menu Scale",
+        "position" : {
+          "x" : 1188,
+          "y" : 588
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "BA7350A7-F911-F565-A9FC-273A475E014B",
+        "inputs" : {
+
+        },
+        "kind" : "loopSelect",
+        "name" : "Current Choice",
+        "position" : {
+          "x" : 732,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "3B6B50A7-F90C-F565-5CFE-273A475F014B",
+        "inputs" : {
+
+        },
+        "kind" : "equal",
+        "name" : "Is Current",
+        "position" : {
+          "x" : 732,
+          "y" : 408
+        }
+      },
+      {
+        "id" : "886950A7-F90B-F565-0F00-283A4760014B",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Selected",
+        "position" : {
+          "x" : 1416,
+          "y" : 1008
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "A16E50A7-F90E-F565-C201-283A4761014B",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Changed",
+        "position" : {
+          "x" : 1416,
+          "y" : 1128
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "EE6C50A7-F90D-F565-7503-283A4762014B",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Open",
+        "position" : {
+          "x" : 1416,
+          "y" : 1248
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "6F6450A7-F908-F565-2805-283A4763014B",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 1104
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "BC6250A7-F907-F565-DB06-283A4764014B",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1803921568627451,
+              "green" : 0.17254901960784313,
+              "red" : 0.17254901960784313
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Menu Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1248
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "ECFE47A7-F9FE-EA65-AB6A-303A476D0B4B",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Choice Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1404
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "9F0048A7-F9FF-EA65-F868-303A476C0B4B",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Check Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1548
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "70F747E3-2785-878C-472F-2EEBA039D5C5",
+  "name" : "Menu Button",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "F3695374-2BAE-B7E6-1CA6-C09A158A366F",
+            "kind" : "text",
+            "name" : "Label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "One"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "40685374-2BAD-B7E6-CFA7-C09A158B366F",
+            "kind" : "symbol",
+            "name" : "Chevrons",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 15,
+                  "width" : 11
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "chevron.up.chevron.down"
+              }
+            }
+          }
+        ],
+        "id" : "A66B5374-2BAF-B7E6-35AB-C09A158D366F",
+        "kind" : "view",
+        "name" : "Face",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "paddingHorizontal" : {
+            "type" : "number",
+            "value" : 12
+          },
+          "paddingVertical" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 34,
+              "width" : 160
+            }
+          },
+          "spacing" : {
+            "type" : "number",
+            "value" : 5
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "BF705374-2BB2-B7E6-509F-C09A1586366F",
+                "kind" : "symbol",
+                "name" : "Check",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 15,
+                      "width" : 15
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "checkmark"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "0C6F5374-2BB1-B7E6-03A1-C09A1587366F",
+                "kind" : "text",
+                "name" : "Choice Label",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 17
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "One"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Grow"
+                  }
+                }
+              }
+            ],
+            "id" : "72725374-2BB3-B7E6-69A4-C09A1589366F",
+            "kind" : "view",
+            "name" : "Choice",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "paddingHorizontal" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "paddingVertical" : {
+                "type" : "number",
+                "value" : 0
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 220
+                }
+              },
+              "spacing" : {
+                "type" : "number",
+                "value" : 10
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              }
+            }
+          }
+        ],
+        "id" : "25745374-2BB4-B7E6-B6A2-C09A1588366F",
+        "kind" : "view",
+        "name" : "Menu",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Vertical"
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "paddingHorizontal" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "paddingVertical" : {
+            "type" : "number",
+            "value" : 6
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 40
+            }
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.2,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 8
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 24
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 220
+            }
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      }
+    ],
+    "id" : "596D5374-2BB0-B7E6-82A9-C09A158C366F",
+    "kind" : "view",
+    "name" : "Menu Button",
+    "properties" : {
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 34,
+          "width" : 160
+        }
+      }
+    }
+  },
+  "summary" : "A pop-up button: it shows one of a comma-separated list of choices, and a tap opens a menu to pick another."
+}

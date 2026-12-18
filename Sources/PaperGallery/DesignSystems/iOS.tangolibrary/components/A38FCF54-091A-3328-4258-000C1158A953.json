@@ -1,0 +1,639 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "B73A9581-84A3-A305-68AF-981F480878C0",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "D68A7EA4-2A16-441A-87E1-77D07F3C63BF",
+          "port" : "placeholder"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "text"
+        },
+        "to" : {
+          "node" : "6A3C9581-84A4-A305-81B4-981F480B78C0",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6A3C9581-84A4-A305-81B4-981F480B78C0",
+          "port" : "empty"
+        },
+        "to" : {
+          "node" : "EB339581-849F-A305-34B6-981F480C78C0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EB339581-849F-A305-34B6-981F480C78C0",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "38329581-849E-A305-E7B7-981F480D78C0",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "editing"
+        },
+        "to" : {
+          "node" : "38329581-849E-A305-E7B7-981F480D78C0",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "38329581-849E-A305-E7B7-981F480D78C0",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "21B1C8E3-7FF0-6424-2C11-C43C1EC75B84",
+          "port" : "visible"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1D3E9581-84A5-A305-CEB2-981F480A78C0",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "clear"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "text"
+        },
+        "to" : {
+          "node" : "51379581-84A1-A305-9AB9-981F480E78C0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "editing"
+        },
+        "to" : {
+          "node" : "9E359581-84A0-A305-4DBB-981F480F78C0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "changed"
+        },
+        "to" : {
+          "node" : "1F2D9581-849B-A305-D0A1-981F480078C0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04399581-84A2-A305-1BB1-981F480978C0",
+          "port" : "submitted"
+        },
+        "to" : {
+          "node" : "6C2B9581-849A-A305-83A3-981F480178C0",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5C339030-285B-462A-110C-75B08DF0A8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "0F359030-285C-462A-5E0A-75B08DEFA8A4",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0F359030-285C-462A-5E0A-75B08DEFA8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "430570A9-C806-02E6-8A1B-92BFA01D7260",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5C339030-285B-462A-110C-75B08DF0A8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C2369030-285D-462A-AB08-75B08DEEA8A4",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C2369030-285D-462A-AB08-75B08DEEA8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "D68A7EA4-2A16-441A-87E1-77D07F3C63BF",
+          "port" : "textColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5C339030-285B-462A-110C-75B08DF0A8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "75389030-285E-462A-F806-75B08DEDA8A4",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "75389030-285E-462A-F806-75B08DEDA8A4",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "434BCA56-2111-7D12-F6D7-9B5CB1623C30",
+          "port" : "fill"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "430570A9-C806-02E6-8A1B-92BFA01D7260",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7E0A1595-6D2C-5074-1F60-7DA0C808F5BB",
+        "position" : {
+          "x" : 504,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "434BCA56-2111-7D12-F6D7-9B5CB1623C30",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "310C1595-6D2D-5074-6C5E-7DA0C807F5BB",
+        "position" : {
+          "x" : 504,
+          "y" : 1404
+        }
+      },
+      {
+        "id" : "D68A7EA4-2A16-441A-87E1-77D07F3C63BF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "18071595-6D2A-5074-8563-7DA0C80AF5BB",
+        "position" : {
+          "x" : 960,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "21B1C8E3-7FF0-6424-2C11-C43C1EC75B84",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CB081595-6D2B-5074-D261-7DA0C809F5BB",
+        "position" : {
+          "x" : 960,
+          "y" : 888
+        }
+      },
+      {
+        "id" : "B73A9581-84A3-A305-68AF-981F480878C0",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "Search"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Placeholder",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "04399581-84A2-A305-1BB1-981F480978C0",
+        "inputs" : {
+
+        },
+        "kind" : "textInput",
+        "layerID" : "18071595-6D2A-5074-8563-7DA0C80AF5BB",
+        "position" : {
+          "x" : 36,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "1D3E9581-84A5-A305-CEB2-981F480A78C0",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "CB081595-6D2B-5074-D261-7DA0C809F5BB",
+        "position" : {
+          "x" : 36,
+          "y" : 504
+        }
+      },
+      {
+        "id" : "6A3C9581-84A4-A305-81B4-981F480B78C0",
+        "inputs" : {
+
+        },
+        "kind" : "textLength",
+        "position" : {
+          "x" : 276,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "EB339581-849F-A305-34B6-981F480C78C0",
+        "inputs" : {
+
+        },
+        "kind" : "not",
+        "name" : "Has Text",
+        "position" : {
+          "x" : 504,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "38329581-849E-A305-E7B7-981F480D78C0",
+        "inputs" : {
+
+        },
+        "kind" : "and",
+        "name" : "Shows Clear",
+        "position" : {
+          "x" : 732,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "51379581-84A1-A305-9AB9-981F480E78C0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Text",
+        "position" : {
+          "x" : 960,
+          "y" : 348
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "9E359581-84A0-A305-4DBB-981F480F78C0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Editing",
+        "position" : {
+          "x" : 960,
+          "y" : 504
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "1F2D9581-849B-A305-D0A1-981F480078C0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Changed",
+        "position" : {
+          "x" : 960,
+          "y" : 648
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "6C2B9581-849A-A305-83A3-981F480178C0",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Submitted",
+        "position" : {
+          "x" : 960,
+          "y" : 804
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "5C339030-285B-462A-110C-75B08DF0A8A4",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 948
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "0F359030-285C-462A-5E0A-75B08DEFA8A4",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9098039215686274,
+              "green" : 0.8901960784313725,
+              "red" : 0.8901960784313725
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1803921568627451,
+              "green" : 0.17254901960784313,
+              "red" : 0.17254901960784313
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Field Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1104
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "C2369030-285D-462A-AB08-75B08DEEA8A4",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Text Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1248
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "75389030-285E-462A-F806-75B08DEDA8A4",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Glyph Color",
+        "position" : {
+          "x" : 276,
+          "y" : 1404
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "A38FCF54-091A-3328-4258-000C1158A953",
+  "name" : "Search Field",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "310C1595-6D2D-5074-6C5E-7DA0C807F5BB",
+        "kind" : "symbol",
+        "name" : "Glyph",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 500
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 20,
+              "width" : 20
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "magnifyingglass"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "18071595-6D2A-5074-8563-7DA0C80AF5BB",
+        "kind" : "textField",
+        "name" : "Field",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Grow"
+          },
+          "padding" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "placeholder" : {
+            "type" : "text",
+            "value" : "Search"
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Grow"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "CB081595-6D2B-5074-D261-7DA0C809F5BB",
+        "kind" : "symbol",
+        "name" : "Clear",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.5764705882352941,
+              "green" : 0.5568627450980392,
+              "red" : 0.5568627450980392
+            }
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 500
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 17,
+              "width" : 17
+            }
+          },
+          "symbol" : {
+            "type" : "text",
+            "value" : "xmark.circle.fill"
+          },
+          "visible" : {
+            "type" : "bool",
+            "value" : false
+          }
+        }
+      }
+    ],
+    "id" : "7E0A1595-6D2C-5074-1F60-7DA0C808F5BB",
+    "kind" : "view",
+    "name" : "Search Field",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "cornerRadius" : {
+        "type" : "number",
+        "value" : 22
+      },
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.9098039215686274,
+          "green" : 0.8901960784313725,
+          "red" : 0.8901960784313725
+        }
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 12
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 44,
+          "width" : 300
+        }
+      },
+      "spacing" : {
+        "type" : "number",
+        "value" : 7
+      },
+      "strokeColor" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.8392156862745098,
+          "green" : 0.8392156862745098,
+          "red" : 0.8392156862745098
+        }
+      },
+      "strokeWidth" : {
+        "type" : "number",
+        "value" : 0
+      }
+    }
+  },
+  "summary" : "A search box with a magnifying glass. Cable Text into a Filter Array to search a list."
+}

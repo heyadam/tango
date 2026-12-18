@@ -1,0 +1,176 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "99EE1870-0E94-FD0D-5EB2-DB25062E1F1F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "E6EC1870-0E93-FD0D-11B4-DB25062F1F1F",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6EC1870-0E93-FD0D-11B4-DB25062F1F1F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "134564D8-4B1C-DB40-CE89-D74DEBB00B86",
+          "port" : "fill"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "5B6B7A38-3EBD-AAD7-F23E-6FA19291DFFF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "20F0B608-6CCA-EA92-D58C-E3E2F6E0401B",
+        "position" : {
+          "x" : 792,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "134564D8-4B1C-DB40-CE89-D74DEBB00B86",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D3F1B608-6CCB-EA92-228B-E3E2F6DF401B",
+        "position" : {
+          "x" : 504,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "99EE1870-0E94-FD0D-5EB2-DB25062E1F1F",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "E6EC1870-0E93-FD0D-11B4-DB25062F1F1F",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Bar Color",
+        "position" : {
+          "x" : 276,
+          "y" : 204
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "49AA5E6A-C47A-45A0-3C5D-D159DC3FE990",
+  "name" : "Home Indicator",
+  "placement" : "bottomOverlay",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "D3F1B608-6CCB-EA92-228B-E3E2F6DF401B",
+        "kind" : "view",
+        "name" : "Bar",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 2.5
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 5,
+              "width" : 144
+            }
+          }
+        }
+      }
+    ],
+    "id" : "20F0B608-6CCA-EA92-D58C-E3E2F6E0401B",
+    "kind" : "view",
+    "name" : "Home Indicator",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "End"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "distribution" : {
+        "type" : "text",
+        "value" : "Center"
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingBottom" : {
+        "type" : "number",
+        "value" : 8
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 34,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "summary" : "The bar at the bottom of the screen that a swipe up starts from. It lies over whatever is there, a tab bar included."
+}

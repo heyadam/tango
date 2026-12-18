@@ -1,0 +1,537 @@
+{
+  "graph" : {
+    "connections" : [
+      {
+        "from" : {
+          "node" : "F08969A2-1F4B-6B95-41A4-E68616255893",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "A38B69A2-1F4C-6B95-8EA2-E68616245893",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A38B69A2-1F4C-6B95-8EA2-E68616245893",
+          "port" : "array"
+        },
+        "to" : {
+          "node" : "568D69A2-1F4D-6B95-DBA0-E68616235893",
+          "port" : "array"
+        }
+      },
+      {
+        "from" : {
+          "node" : "568D69A2-1F4D-6B95-DBA0-E68616235893",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3F281505-15DD-F69B-4064-6C0383A6FA37",
+          "port" : "symbol"
+        }
+      },
+      {
+        "from" : {
+          "node" : "568D69A2-1F4D-6B95-DBA0-E68616235893",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "098F69A2-1F4E-6B95-289F-E68616225893",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "098F69A2-1F4E-6B95-289F-E68616225893",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "8550596A-2EF5-83DE-2A02-AA460ADB6E90",
+          "port" : "enabled"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BC9069A2-1F4F-6B95-0DAB-E68616295893",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "6F9269A2-1F50-6B95-5AA9-E68616285893",
+          "port" : "set"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BC9069A2-1F4F-6B95-0DAB-E68616295893",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "229469A2-1F51-6B95-A7A7-E68616275893",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "229469A2-1F51-6B95-A7A7-E68616275893",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3F281505-15DD-F69B-4064-6C0383A6FA37",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F9269A2-1F50-6B95-5AA9-E68616285893",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "D59569A2-1F52-6B95-F4A5-E68616265893",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6F9269A2-1F50-6B95-5AA9-E68616285893",
+          "port" : "picked"
+        },
+        "to" : {
+          "node" : "889769A2-1F53-6B95-A996-E686161D5893",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3B9969A2-1F54-6B95-F694-E686161C5893",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C92A58F9-C0EC-DD4E-DA88-E63947106845",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C92A58F9-C0EC-DD4E-DA88-E63947106845",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "3F281505-15DD-F69B-4064-6C0383A6FA37",
+          "port" : "fill"
+        }
+      },
+      {
+        "from" : {
+          "node" : "3B9969A2-1F54-6B95-F694-E686161C5893",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "162958F9-C0EB-DD4E-8D8A-E63947116845",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "162958F9-C0EB-DD4E-8D8A-E63947116845",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "8550596A-2EF5-83DE-2A02-AA460ADB6E90",
+          "port" : "shader.tint"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "F1BDA6DB-9801-2728-8260-6CC79B9AAB47",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B7022D36-1F52-332B-D80B-6D9749AA1B57",
+        "position" : {
+          "x" : 1248,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "8550596A-2EF5-83DE-2A02-AA460ADB6E90",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "04012D36-1F51-332B-8B0D-6D9749AB1B57",
+        "position" : {
+          "x" : 960,
+          "y" : 648
+        },
+        "script" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+      },
+      {
+        "id" : "3F281505-15DD-F69B-4064-6C0383A6FA37",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1D062D36-1F54-332B-3E0F-6D9749AC1B57",
+        "position" : {
+          "x" : 960,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "F08969A2-1F4B-6B95-41A4-E68616255893",
+        "inputs" : {
+          "value" : {
+            "type" : "text",
+            "value" : "square.and.arrow.up, heart, trash"
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Symbols",
+        "position" : {
+          "x" : 36,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "A38B69A2-1F4C-6B95-8EA2-E68616245893",
+        "inputs" : {
+
+        },
+        "kind" : "splitText",
+        "position" : {
+          "x" : 276,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "568D69A2-1F4D-6B95-DBA0-E68616235893",
+        "inputs" : {
+
+        },
+        "kind" : "loopOverArray",
+        "position" : {
+          "x" : 504,
+          "y" : 48
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "098F69A2-1F4E-6B95-289F-E68616225893",
+        "inputs" : {
+
+        },
+        "kind" : "greaterEqual",
+        "name" : "Every Item",
+        "position" : {
+          "x" : 732,
+          "y" : 204
+        }
+      },
+      {
+        "id" : "BC9069A2-1F4F-6B95-0DAB-E68616295893",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "04012D36-1F51-332B-8B0D-6D9749AB1B57",
+        "position" : {
+          "x" : 36,
+          "y" : 228
+        }
+      },
+      {
+        "id" : "6F9269A2-1F50-6B95-5AA9-E68616285893",
+        "inputs" : {
+          "start" : {
+            "type" : "number",
+            "value" : -1
+          }
+        },
+        "kind" : "loopOptionSwitch",
+        "name" : "Tapped Item",
+        "position" : {
+          "x" : 504,
+          "y" : 408
+        }
+      },
+      {
+        "id" : "229469A2-1F51-6B95-A7A7-E68616275893",
+        "inputs" : {
+          "end" : {
+            "type" : "number",
+            "value" : 0.4
+          },
+          "start" : {
+            "type" : "number",
+            "value" : 1
+          }
+        },
+        "kind" : "transition",
+        "name" : "Dim",
+        "position" : {
+          "x" : 504,
+          "y" : 588
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "D59569A2-1F52-6B95-F4A5-E68616265893",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Tapped",
+        "position" : {
+          "x" : 960,
+          "y" : 408
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "889769A2-1F53-6B95-A996-E686161D5893",
+        "inputs" : {
+
+        },
+        "kind" : "component.output",
+        "name" : "Tap",
+        "position" : {
+          "x" : 960,
+          "y" : 564
+        },
+        "valueType" : "pulse"
+      },
+      {
+        "id" : "3B9969A2-1F54-6B95-F694-E686161C5893",
+        "inputs" : {
+          "value" : {
+            "type" : "bool",
+            "value" : false
+          }
+        },
+        "kind" : "component.input",
+        "name" : "Dark",
+        "position" : {
+          "x" : 36,
+          "y" : 768
+        },
+        "valueType" : "bool"
+      },
+      {
+        "id" : "C92A58F9-C0EC-DD4E-DA88-E63947106845",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Glyph Color",
+        "position" : {
+          "x" : 276,
+          "y" : 924
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "162958F9-C0EB-DD4E-8D8A-E63947116845",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.275,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.655,
+              "blue" : 0.174,
+              "green" : 0.174,
+              "red" : 0.174
+            }
+          }
+        },
+        "kind" : "if",
+        "name" : "Glass Tint",
+        "position" : {
+          "x" : 276,
+          "y" : 1068
+        },
+        "valueType" : "color"
+      }
+    ]
+  },
+  "id" : "3AA9D18F-3890-7677-61A9-EEF4A42BFF54",
+  "name" : "Toolbar",
+  "placement" : "bottom",
+  "root" : {
+    "children" : [
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "1D062D36-1F54-332B-3E0F-6D9749AC1B57",
+            "kind" : "symbol",
+            "name" : "Glyph",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 28,
+                  "width" : 28
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "square.and.arrow.up"
+              }
+            }
+          }
+        ],
+        "id" : "04012D36-1F51-332B-8B0D-6D9749AB1B57",
+        "kind" : "view",
+        "name" : "Item",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 24
+          },
+          "distribution" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.08,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 3
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 10
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 48,
+              "width" : 48
+            }
+          }
+        },
+        "shader" : {
+          "inputs" : {
+            "radius" : {
+              "type" : "number",
+              "value" : 24
+            }
+          },
+          "source" : "// Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n// little of it still sharp and more vivid than it was, and at the rim a lens that bends\n// it. Light catches the edge. The views inside are drawn over it.\n// Its numbers were fitted to iOS 26's own glass in the simulator (Reference/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n// How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n// Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 / 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    // The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d / max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    // Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    // of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) / 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb / sum.a : tint;\n    // A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    // The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    // Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+        }
+      }
+    ],
+    "id" : "B7022D36-1F52-332B-D80B-6D9749AA1B57",
+    "kind" : "view",
+    "name" : "Toolbar",
+    "properties" : {
+      "alignment" : {
+        "type" : "text",
+        "value" : "Start"
+      },
+      "axis" : {
+        "type" : "text",
+        "value" : "Horizontal"
+      },
+      "distribution" : {
+        "type" : "text",
+        "value" : "Space Between"
+      },
+      "layout" : {
+        "type" : "text",
+        "value" : "Stack"
+      },
+      "paddingHorizontal" : {
+        "type" : "number",
+        "value" : 28
+      },
+      "paddingVertical" : {
+        "type" : "number",
+        "value" : 0
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 76,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "summary" : "Round glass buttons with a symbol each along the bottom of the screen, as on iOS 26. Give it comma-separated symbol names; it says which one was tapped."
+}
