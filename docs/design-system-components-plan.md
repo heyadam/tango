@@ -48,13 +48,13 @@ A refreshed library supplies new components. Tango keeps each definition already
 
 If a new component or template depends on a definition with a pending update, Tango opens review before inserting it. Choose **Later** to leave the prototype untouched, or apply the update and insert again. You can still insert an existing component at the version already in the prototype.
 
-Review lists the changed definitions and their uses. Applying the update changes that prototype in one undo step. Instance IDs, placements, overrides and cables stay in place. A changed shared Button reaches every use, including uses inside Cart Row. Other open prototypes can stay on the older Button. A prototype shared as a `.tangoz` plays without a checkout or a GitHub connection.
+Review lists the changed definitions and their uses. Private dependencies copied from a team library receive updates through that library, even when only the dependency changed. They stay hidden in the picker. Applying the update changes that prototype in one undo step. Instance IDs, placements, overrides and cables stay in place. A changed shared Button reaches every use, including uses inside Cart Row. Other open prototypes can stay on the older Button. A prototype shared as a `.tangoz` plays without a checkout or a GitHub connection.
 
 Tango blocks a batch when a definition has local edits, a component disappears or a published port becomes incompatible. Keep the existing copy or resolve the conflict in the source or document and review again. Older prototypes lack a baseline, so review warns that replacement could overwrite local edits. Template insertion copies editable views, including any nested component uses. Updating a library leaves those ordinary views alone.
 
 ## Package layout
 
-The 256 MB limit includes the encoded JSON and all assets. Tango checks this before saving and when loading a library. Images, videos and sounds supplied by a Component Input default wired to the corresponding media port travel with the component. A file name collision keeps the prototype’s original file and renames the imported asset and its references.
+The 256 MB limit includes the encoded JSON and all assets. Tango checks this before saving and when loading a library. Images, videos and sounds supplied by a Component Input default wired to the corresponding media port travel with the component. Tango also follows those inputs through nested instances and copies files supplied by overrides. Ordinary text that matches a filename stays unchanged. A file name collision keeps the prototype’s original file and renames the imported asset and its references.
 
 | File | Purpose |
 | --- | --- |

@@ -11,6 +11,7 @@ struct LibrarySnapshot: Identifiable {
     let package: DocumentPackage
     let groups: [ComponentLibrary.Group]
     let definitions: [ComponentDefinition]
+    let assetPorts: LibraryAssetPorts
     let revisions: [UUID: String]
     var offered: [ComponentDefinition] { groups.flatMap(\.components) }
     var templates: [ViewTemplate] { groups.flatMap(\.templates) }
@@ -27,8 +28,9 @@ struct LibrarySnapshot: Identifiable {
         let items = groups.flatMap(\.components)
         let owned = Set(items.map(\.id))
         definitions = items + package.document.components.filter { !owned.contains($0.id) }
+        assetPorts = LibraryAssetPorts(definitions)
         var fingerprints: [UUID: String] = [:]
-        for item in items { fingerprints[item.id] = try item.fingerprint(assets: package.assets) }
+        for item in definitions { fingerprints[item.id] = try item.fingerprint(assets: package.assets, ports: assetPorts) }
         revisions = fingerprints
     }
 }

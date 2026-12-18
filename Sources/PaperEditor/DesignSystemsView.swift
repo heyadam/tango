@@ -402,7 +402,10 @@ struct LibraryReview: View {
 
     var body: some View {
         let changes = library.changed(in: store)
-        let conflicts = changes.compactMap { library.conflict($0, store: store) }
+        let localPorts = LibraryAssetPorts(store.assets.isEmpty ? [] : store.fullDocument.components)
+        let conflicts = changes.reduce(into: [ComponentID: String]()) { result, component in
+            result[component.id] = library.conflict(component, store: store, localPorts: localPorts)
+        }
         let prototype = OpenDocuments.shared.all.first { $0.store === store }?.entry.name ?? "this prototype"
         let count = changes.count
         VStack(alignment: .leading, spacing: 14) {
@@ -420,9 +423,9 @@ struct LibraryReview: View {
                 VStack(alignment: .leading) {
                     let uses = store.useCount(of: component.id)
                     LabeledContent(component.name, value: uses == 1 ? "1 use" : "\(uses) uses").fontWeight(.medium)
-                    if let conflict = library.conflict(component, store: store) {
+                    if let conflict = conflicts[component.id] {
                         Text(conflict).foregroundStyle(.orange)
-                    } else if let new = library.offered.first(where: { $0.id == component.id }) {
+                    } else if let new = library.definitions.first(where: { $0.id == component.id }) {
                         if component.origin == nil {
                             Text("This older copy may contain local edits. Updating replaces its definition.").foregroundStyle(.orange)
                         }

@@ -249,6 +249,66 @@ extension DesignSystemTests {
         #expect(throws: DesignSystem.Problem.self) { try package.libraryWrapper() }
     }
 
+    @Test func nestedImageOverrideTracksBytesWithoutRenamingText() throws {
+        var source = PaperModel.Document.blank()
+        source.designSystem = DesignSystem(name: "Photos")
+        let image = Layer.new(.image, name: "Photo")
+        let view = PatchNode.view(of: image.id)
+        let photo = PatchNode(kind: PatchKind.componentInput, name: "Photo", valueType: .text)
+        let label = PatchNode(kind: PatchKind.componentInput, name: "Label", valueType: .text)
+        var graph = Graph(nodes: [view, photo, label])
+        graph.connect(from: PortRef(node: photo.id, port: "value"), to: PortRef(node: view.id, port: "image"))
+        let avatar = ComponentDefinition(name: "Avatar", root: Layer(name: "Avatar", kind: .view, children: [image]), graph: graph)
+        let use = avatar.instance(inputs: [photo.id.uuidString: .text("avatar.png"), label.id.uuidString: .text("avatar.png")])
+        let row = ComponentDefinition(name: "Row", root: Layer(name: "Row", kind: .view, children: [use]))
+        source.components = [row, avatar]
+        source.normalize()
+        let store = DocumentStore()
+        store.designSystems = DesignSystems()
+        store.assets["avatar.png"] = Data([0])
+        var package = DocumentPackage(document: source, assets: ["avatar.png": Data([1])])
+        let library = try install(package, in: store)
+        _ = try #require(store.insertComponent(library.offered[0]))
+        func override(_ node: PatchNode) -> Value? {
+            store.fullDocument.component(row.id)?.root.find(use.id)?.component?.inputs[node.id.uuidString]
+        }
+        #expect(override(photo) == .text("avatar 2.png"))
+        #expect(override(label) == .text("avatar.png"))
+        #expect(store.assets["avatar 2.png"] == Data([1]))
+        package.assets["avatar.png"] = Data([2])
+        let next = try install(package, in: store)
+        #expect(next.changed(in: store).map(\.id) == [row.id])
+        try next.apply(to: store)
+        #expect(override(photo) == .text("avatar 3.png"))
+        #expect(override(label) == .text("avatar.png"))
+        #expect(store.assets["avatar 3.png"] == Data([2]))
+        #expect(store.assets["avatar.png"] == Data([0]))
+        #expect(next.changed(in: store).isEmpty)
+    }
+
+    @Test func privateDependencyUpdatesThroughItsWrappingLibrary() throws {
+        var source = PaperModel.Document.blank()
+        source.designSystem = DesignSystem(name: "Team")
+        var inner = ComponentDefinition(name: "Pill", root: Layer.new(.view, name: "Pill"))
+        inner.library = "Base"
+        inner.origin = LibraryOrigin(libraryID: UUID(), revision: "original", localRevision: "original")
+        let row = ComponentDefinition(name: "Row", root: Layer(name: "Row", kind: .view, children: [inner.instance()]))
+        source.components = [row, inner]
+        source.normalize()
+        let store = DocumentStore()
+        store.designSystems = DesignSystems()
+        let library = try install(DocumentPackage(document: source), in: store)
+        #expect(library.offered.map(\.id) == [row.id])
+        _ = try #require(store.insertComponent(library.offered[0]))
+        source.components[1].root.set(.cornerRadius, .number(27))
+        let next = try install(DocumentPackage(document: source), in: store)
+        #expect(next.changed(in: store).map(\.id) == [inner.id])
+        #expect(store.fullDocument.component(inner.id)?.root.value(.cornerRadius) != .number(27))
+        try next.apply(to: store)
+        #expect(store.fullDocument.component(inner.id)?.root.value(.cornerRadius) == .number(27))
+        #expect(next.changed(in: store).isEmpty)
+    }
+
     @Test func imageDefaultsAreCopiedRenamedAndTracked() throws {
         var source = PaperModel.Document.blank()
         source.designSystem = DesignSystem(name: "Photos")

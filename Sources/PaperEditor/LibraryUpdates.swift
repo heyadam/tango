@@ -3,17 +3,41 @@ import Foundation
 import PaperModel
 import PaperGallery
 
+/// A published input can forward to another component before reaching a media view.
+struct LibraryAssetPorts {
+    private var inputs: [ComponentID: Set<String>] = [:]
+
+    init(_ definitions: [ComponentDefinition]) {
+        var changed = true
+        while changed {
+            changed = false
+            for definition in definitions {
+                let slots = definition.assetSlots(in: self)
+                for node in definition.graph.nodes where node.kind == PatchKind.componentInput && slots[node.id] != nil {
+                    if inputs[definition.id, default: []].insert(node.id.uuidString).inserted { changed = true }
+                }
+            }
+        }
+    }
+
+    func contains(_ use: ComponentUse?, _ port: String) -> Bool {
+        guard let use else { return false }
+        return inputs[use.id]?.contains(port) == true
+    }
+}
+
 extension ComponentDefinition {
     /// Only treat text as a file reference when its destination consumes an asset.
     /// Discovery, revision hashing and collision renaming use the same slots.
-    private var assetSlots: [NodeID: String] {
+    fileprivate func assetSlots(in ports: LibraryAssetPorts) -> [NodeID: String] {
         var slots: [NodeID: String] = [:]
         for node in graph.nodes where node.kind == "playSound" { slots[node.id] = "sound" }
         for cable in graph.connections {
             let to = graph.resolved(cable.to, output: false)
             guard let target = graph.node(to.node) else { continue }
             let media = target.kind == PatchKind.view && (to.port == "image" || to.port == "video")
-            guard media || (target.kind == "playSound" && to.port == "sound") else { continue }
+            let forwarded = target.layerID.map { ports.contains(root.find($0)?.component, to.port) } ?? false
+            guard media || forwarded || (target.kind == "playSound" && to.port == "sound") else { continue }
             let from = graph.resolved(cable.from, output: true)
             guard from.port == "value", let source = graph.node(from.node) else { continue }
             switch source.kind {
@@ -25,10 +49,16 @@ extension ComponentDefinition {
         return slots
     }
 
-    func files(among assets: [String: Data]) -> Set<String> {
+    func files(among assets: [String: Data], ports: LibraryAssetPorts) -> Set<String> {
         guard !assets.isEmpty else { return [] }
         var names = DocumentFragment.assetNames(in: [root], among: Set(assets.keys))
-        let slots = assetSlots
+        let slots = assetSlots(in: ports)
+        for layer in root.flattened {
+            guard let use = layer.component else { continue }
+            for (port, value) in use.inputs where ports.contains(use, port) {
+                if case let .text(name) = value, assets[name] != nil { names.insert(name) }
+            }
+        }
         for node in graph.nodes {
             if let key = slots[node.id], case let .text(name)? = node.inputs[key], assets[name] != nil {
                 names.insert(name)
@@ -37,9 +67,20 @@ extension ComponentDefinition {
         return names
     }
 
-    mutating func renameAssets(_ renamed: [String: String]) {
+    mutating func renameAssets(_ renamed: [String: String], ports: LibraryAssetPorts) {
+        func renameOverrides(_ layer: inout Layer) {
+            if let use = layer.component {
+                for (port, value) in use.inputs where ports.contains(use, port) {
+                    if case let .text(name) = value, let local = renamed[name] {
+                        layer.component?.inputs[port] = .text(local)
+                    }
+                }
+            }
+            for index in layer.children.indices { renameOverrides(&layer.children[index]) }
+        }
+        renameOverrides(&root)
         root = DocumentFragment.renaming(root, renamed)
-        let slots = assetSlots
+        let slots = assetSlots(in: ports)
         for (index, node) in graph.nodes.enumerated() {
             if let key = slots[node.id], case let .text(name)? = node.inputs[key], let local = renamed[name] {
                 graph.nodes[index].inputs[key] = .text(local)
@@ -47,14 +88,14 @@ extension ComponentDefinition {
         }
     }
 
-    func fingerprint(assets: [String: Data]) throws -> String {
+    func fingerprint(assets: [String: Data], ports: LibraryAssetPorts) throws -> String {
         var definition = self
         definition.origin = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var hash = SHA256()
         hash.update(data: try encoder.encode(definition))
-        for file in files(among: assets).sorted() {
+        for file in files(among: assets, ports: ports).sorted() {
             if let data = assets[file] { hash.update(data: Data(SHA256.hash(data: data))) }
         }
         return Data(hash.finalize()).base64EncodedString()
@@ -66,13 +107,13 @@ extension LibrarySnapshot {
     func adopting(_ item: ComponentDefinition, assets: inout [String: Data]) -> ComponentDefinition {
         var copy = item
         var renamed: [String: String] = [:]
-        for file in item.files(among: package.assets).sorted() {
+        for file in item.files(among: package.assets, ports: assetPorts).sorted() {
             guard let data = package.assets[file] else { continue }
             let local = DocumentStore.addAsset(data, named: file, into: &assets)
             if local != file { renamed[file] = local }
         }
-        if !renamed.isEmpty { copy.renameAssets(renamed) }
-        if let revision = revisions[item.id], let local = try? copy.fingerprint(assets: assets) {
+        if !renamed.isEmpty { copy.renameAssets(renamed, ports: assetPorts) }
+        if let revision = revisions[item.id], let local = try? copy.fingerprint(assets: assets, ports: assetPorts) {
             copy.origin = LibraryOrigin(libraryID: id, revision: revision, localRevision: local)
         }
         return copy
@@ -80,7 +121,7 @@ extension LibrarySnapshot {
 
     func owns(_ item: ComponentDefinition) -> Bool {
         if let origin = item.origin { return origin.libraryID == id }
-        return item.library == name && revisions[item.id] != nil
+        return item.library == name && offered.contains { $0.id == item.id }
     }
 
     func changed(in store: DocumentStore) -> [ComponentDefinition] {
@@ -104,7 +145,7 @@ extension LibrarySnapshot {
         }
         if old.root != new.root { changes.append("Views changed") }
         if old.graph != new.graph { changes.append("Patches changed") }
-        if new.files(among: package.assets).contains(where: { package.assets[$0] != store.assets[$0] }) {
+        if new.files(among: package.assets, ports: assetPorts).contains(where: { package.assets[$0] != store.assets[$0] }) {
             changes.append("Assets changed")
         }
         if changes.isEmpty { changes.append("Library details changed") }
@@ -112,11 +153,11 @@ extension LibrarySnapshot {
     }
 
     /// Validate before settling. Settling a broken published port could otherwise discard wiring.
-    func conflict(_ current: ComponentDefinition, store: DocumentStore) -> String? {
-        guard let incoming = offered.first(where: { $0.id == current.id }) else {
+    func conflict(_ current: ComponentDefinition, store: DocumentStore, localPorts: LibraryAssetPorts) -> String? {
+        guard let incoming = definitions.first(where: { $0.id == current.id }) else {
             return "\(current.name) was removed from the library."
         }
-        if let origin = current.origin, (try? current.fingerprint(assets: store.assets)) != origin.localRevision {
+        if let origin = current.origin, (try? current.fingerprint(assets: store.assets, ports: localPorts)) != origin.localRevision {
             return "\(current.name) has local edits. Preserve or revert those edits before updating."
         }
         for (old, new) in [(current.inputs, incoming.inputs), (current.outputs, incoming.outputs)] {
@@ -143,10 +184,11 @@ extension LibrarySnapshot {
         guard !changes.isEmpty else { return }
         var document = store.fullDocument
         var assets = store.assets
+        let localPorts = LibraryAssetPorts(assets.isEmpty ? [] : document.components)
         for current in changes {
-            if let problem = conflict(current, store: store) { throw DesignSystem.Problem.invalid(problem) }
+            if let problem = conflict(current, store: store, localPorts: localPorts) { throw DesignSystem.Problem.invalid(problem) }
             guard let index = document.components.firstIndex(where: { $0.id == current.id }),
-                  let definition = offered.first(where: { $0.id == current.id }) else { continue }
+                  let definition = definitions.first(where: { $0.id == current.id }) else { continue }
             for dependency in package.document.componentsUsed(by: definition) where document.component(dependency) == nil {
                 guard let inner = definitions.first(where: { $0.id == dependency }) else {
                     throw DesignSystem.Problem.invalid("Missing dependency for \(current.name).")
