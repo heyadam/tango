@@ -418,7 +418,7 @@ struct IdeationHarnessTests {
         let sysCache = systemBlocks.first?["cache_control"] as? [String: Any]
         #expect(sysCache?["type"] as? String == "ephemeral")
         let tools = try #require(body["tools"] as? [[String: Any]])
-        #expect(tools.count == 6)
+        #expect(tools.count == 11)
         let lastToolCache = tools.last?["cache_control"] as? [String: Any]
         #expect(lastToolCache?["type"] as? String == "ephemeral")
         let outputConfig = body["output_config"] as? [String: Any]

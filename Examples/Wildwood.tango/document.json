@@ -1,0 +1,1343 @@
+{
+  "version": 5,
+  "components": [],
+  "screen": {
+    "id": "15D5C7C8-5501-556F-8E35-5662623B82AE",
+    "name": "Screen",
+    "kind": "screen",
+    "properties": {
+      "size": {
+        "type": "size",
+        "value": {
+          "width": 800,
+          "height": 500
+        }
+      },
+      "fill": {
+        "type": "color",
+        "value": {
+          "red": 1.0,
+          "green": 0.8745098039215686,
+          "blue": 0.6627450980392157,
+          "alpha": 1
+        }
+      }
+    },
+    "children": [
+      {
+        "id": "CC0D3F05-6366-5B3E-B9E8-C5709C81EB52",
+        "kind": "view",
+        "name": "Wildwood",
+        "children": [],
+        "properties": {
+          "size": {
+            "type": "size",
+            "value": {
+              "width": 800,
+              "height": 500
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        "scene": {
+          "objects": [
+            {
+              "id": "Ridge0",
+              "name": "Ridge 0",
+              "shape": "plane",
+              "values": {
+                "heightMap": {
+                  "type": "text",
+                  "value": "Ridge0.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 40
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Crag0.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 172
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 41
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1
+                },
+                "z": {
+                  "type": "number",
+                  "value": -72
+                }
+              }
+            },
+            {
+              "id": "Ridge1",
+              "name": "Ridge 1",
+              "shape": "plane",
+              "values": {
+                "heightMap": {
+                  "type": "text",
+                  "value": "Ridge1.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 22
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Crag1.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 115
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 25
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1
+                },
+                "z": {
+                  "type": "number",
+                  "value": -41
+                }
+              }
+            },
+            {
+              "id": "Trail",
+              "name": "Trail",
+              "shape": "plane",
+              "values": {
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Moss.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Loam.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.96
+                },
+                "textureScale": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.65
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Firs",
+              "name": "Firs",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Plane"
+                },
+                "placement": {
+                  "type": "text",
+                  "value": "Billboard"
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Fir.png"
+                },
+                "alphaCutoff": {
+                  "type": "number",
+                  "value": 0.32
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "size": {
+                  "type": "number",
+                  "value": 4.35
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 2.82
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "count": {
+                  "type": "number",
+                  "value": 221
+                },
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "scatterMask": {
+                  "type": "text",
+                  "value": "Woods.png"
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 146
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 0.27
+                },
+                "emissionMap": {
+                  "type": "text",
+                  "value": "Fir.png"
+                },
+                "emissionColor": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8588235294117647,
+                    "blue": 0.5333333333333333,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.68
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Spruces",
+              "name": "Spruces",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Plane"
+                },
+                "placement": {
+                  "type": "text",
+                  "value": "Billboard"
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Spruce.png"
+                },
+                "alphaCutoff": {
+                  "type": "number",
+                  "value": 0.32
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "size": {
+                  "type": "number",
+                  "value": 3.64
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 2.64
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "count": {
+                  "type": "number",
+                  "value": 271
+                },
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "scatterMask": {
+                  "type": "text",
+                  "value": "Woods.png"
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 87
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 0.25
+                },
+                "emissionMap": {
+                  "type": "text",
+                  "value": "Spruce.png"
+                },
+                "emissionColor": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8588235294117647,
+                    "blue": 0.5333333333333333,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.68
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Grass",
+              "name": "Grass",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Plane"
+                },
+                "placement": {
+                  "type": "text",
+                  "value": "Billboard"
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Grass.png"
+                },
+                "alphaCutoff": {
+                  "type": "number",
+                  "value": 0.32
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.82
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 0.45
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "count": {
+                  "type": "number",
+                  "value": 19000
+                },
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "scatterMask": {
+                  "type": "text",
+                  "value": "Margin.png"
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.085
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 102
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "emissionMap": {
+                  "type": "text",
+                  "value": "Grass.png"
+                },
+                "emissionColor": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8588235294117647,
+                    "blue": 0.5333333333333333,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.68
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Wildflowers",
+              "name": "Wildflowers",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Plane"
+                },
+                "placement": {
+                  "type": "text",
+                  "value": "Billboard"
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Bloom.png"
+                },
+                "alphaCutoff": {
+                  "type": "number",
+                  "value": 0.32
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.88
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "count": {
+                  "type": "number",
+                  "value": 4600
+                },
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "scatterMask": {
+                  "type": "text",
+                  "value": "Flowers.png"
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.075
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 69
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 0.58
+                },
+                "emissionMap": {
+                  "type": "text",
+                  "value": "Bloom.png"
+                },
+                "emissionColor": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8588235294117647,
+                    "blue": 0.5333333333333333,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.68
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Talus",
+              "name": "Talus",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Sphere"
+                },
+                "placement": {
+                  "type": "text",
+                  "value": "Surface"
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 44
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 48
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.61
+                },
+                "stretch": {
+                  "type": "number",
+                  "value": 0.54
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.83
+                },
+                "count": {
+                  "type": "number",
+                  "value": 275
+                },
+                "heightMap": {
+                  "type": "text",
+                  "value": "Hills.png"
+                },
+                "relief": {
+                  "type": "number",
+                  "value": 10
+                },
+                "scatterMask": {
+                  "type": "text",
+                  "value": "Margin.png"
+                },
+                "seed": {
+                  "type": "number",
+                  "value": 34
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Crag1.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Loam.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.95
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.69
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13
+                }
+              }
+            },
+            {
+              "id": "Pollen",
+              "name": "Pollen",
+              "shape": "particles",
+              "values": {
+                "particle": {
+                  "type": "text",
+                  "value": "Box"
+                },
+                "count": {
+                  "type": "number",
+                  "value": 390
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 10
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 10
+                },
+                "spreadY": {
+                  "type": "number",
+                  "value": 4
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.005
+                },
+                "sizeRange": {
+                  "type": "number",
+                  "value": 0.77
+                },
+                "velocityY": {
+                  "type": "number",
+                  "value": 0.09
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.49
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 3.6
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.9372549019607843,
+                    "blue": 0.6823529411764706,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1
+                }
+              }
+            },
+            {
+              "id": "Sunshaft",
+              "name": "Sunshaft",
+              "shape": "light",
+              "values": {
+                "intensity": {
+                  "type": "number",
+                  "value": 108
+                },
+                "range": {
+                  "type": "number",
+                  "value": 18
+                },
+                "haze": {
+                  "type": "number",
+                  "value": 0.019
+                },
+                "beamAngle": {
+                  "type": "number",
+                  "value": 25
+                },
+                "aimYaw": {
+                  "type": "number",
+                  "value": -54
+                },
+                "aimPitch": {
+                  "type": "number",
+                  "value": -48
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8196078431372549,
+                    "blue": 0.5058823529411764,
+                    "alpha": 1
+                  }
+                },
+                "x": {
+                  "type": "number",
+                  "value": 5.7
+                },
+                "y": {
+                  "type": "number",
+                  "value": 8
+                },
+                "z": {
+                  "type": "number",
+                  "value": -3.8
+                }
+              }
+            },
+            {
+              "id": "Skylight",
+              "name": "Skylight",
+              "shape": "light",
+              "values": {
+                "intensity": {
+                  "type": "number",
+                  "value": 26
+                },
+                "range": {
+                  "type": "number",
+                  "value": 12
+                },
+                "haze": {
+                  "type": "number",
+                  "value": 0.1
+                },
+                "beamAngle": {
+                  "type": "number",
+                  "value": 360
+                },
+                "aimYaw": {
+                  "type": "number",
+                  "value": 0
+                },
+                "aimPitch": {
+                  "type": "number",
+                  "value": -60
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.6078431372549019,
+                    "blue": 0.2627450980392157,
+                    "alpha": 1
+                  }
+                },
+                "x": {
+                  "type": "number",
+                  "value": 4
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4
+                },
+                "z": {
+                  "type": "number",
+                  "value": -10
+                }
+              }
+            }
+          ],
+          "values": {
+            "cameraDistance": {
+              "type": "number",
+              "value": 6
+            },
+            "cameraTargetY": {
+              "type": "number",
+              "value": 2.66
+            },
+            "cameraYaw": {
+              "type": "number",
+              "value": 0
+            },
+            "cameraPitch": {
+              "type": "number",
+              "value": -3.1
+            },
+            "cameraTargetX": {
+              "type": "number",
+              "value": 0.05
+            },
+            "fieldOfView": {
+              "type": "number",
+              "value": 47
+            },
+            "lightYaw": {
+              "type": "number",
+              "value": 167.5
+            },
+            "lightPitch": {
+              "type": "number",
+              "value": 14
+            },
+            "lightColor": {
+              "type": "color",
+              "value": {
+                "red": 1.0,
+                "green": 0.8392156862745098,
+                "blue": 0.5490196078431373,
+                "alpha": 1
+              }
+            },
+            "lightIntensity": {
+              "type": "number",
+              "value": 6.1
+            },
+            "shadowSpan": {
+              "type": "number",
+              "value": 33
+            },
+            "sunShafts": {
+              "type": "number",
+              "value": 0.36
+            },
+            "environment": {
+              "type": "text",
+              "value": "Dawn.hdr"
+            },
+            "environmentIntensity": {
+              "type": "number",
+              "value": 0.38
+            },
+            "backdrop": {
+              "type": "bool",
+              "value": true
+            },
+            "bloom": {
+              "type": "number",
+              "value": 0.19
+            },
+            "fogDensity": {
+              "type": "number",
+              "value": 0.017
+            },
+            "fogStart": {
+              "type": "number",
+              "value": 3
+            },
+            "fogColor": {
+              "type": "color",
+              "value": {
+                "red": 0.5372549019607843,
+                "green": 0.6235294117647059,
+                "blue": 0.6784313725490196,
+                "alpha": 1
+              }
+            },
+            "rayTracing": {
+              "type": "bool",
+              "value": false
+            }
+          }
+        }
+      }
+    ]
+  },
+  "graph": {
+    "nodes": [
+      {
+        "kind": "interaction",
+        "id": "C39FF25E-4FC2-5F53-8067-22EC57F5BEA0",
+        "position": {
+          "x": 24,
+          "y": 168
+        },
+        "inputs": {},
+        "layerID": "CC0D3F05-6366-5B3E-B9E8-C5709C81EB52"
+      },
+      {
+        "kind": "switch",
+        "id": "B9473912-F785-516F-B243-B4D57C7D64B1",
+        "position": {
+          "x": 312,
+          "y": 168
+        },
+        "inputs": {},
+        "name": "Second shot"
+      },
+      {
+        "kind": "easing",
+        "id": "632E9F4C-F7B9-5807-BC50-5AFD0713EEFE",
+        "position": {
+          "x": 600,
+          "y": 168
+        },
+        "inputs": {
+          "duration": {
+            "type": "number",
+            "value": 3.4
+          }
+        },
+        "name": "Camera move"
+      },
+      {
+        "kind": "transition",
+        "id": "544BB9D4-D567-567A-99D2-D99F27781259",
+        "position": {
+          "x": 888,
+          "y": 312
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 6
+          },
+          "end": {
+            "type": "number",
+            "value": 2.9
+          }
+        },
+        "name": "Walk",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "C277F72E-8701-5359-B544-453C547C9E6E",
+        "position": {
+          "x": 888,
+          "y": 24
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 0
+          },
+          "end": {
+            "type": "number",
+            "value": -9
+          }
+        },
+        "name": "Turn",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "5BBC521A-FE80-512B-B9ED-BBECB5F33F8F",
+        "position": {
+          "x": 888,
+          "y": 168
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": -3.1
+          },
+          "end": {
+            "type": "number",
+            "value": -8
+          }
+        },
+        "name": "Tilt",
+        "valueType": "number"
+      },
+      {
+        "kind": "time",
+        "id": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+        "position": {
+          "x": 888,
+          "y": 768
+        },
+        "inputs": {},
+        "name": "Clock"
+      },
+      {
+        "kind": "control.slider",
+        "id": "541DA692-3C19-51C3-AB28-5B9A63A9963E",
+        "position": {
+          "x": 888,
+          "y": 876
+        },
+        "inputs": {
+          "value": {
+            "type": "number",
+            "value": 0.24
+          },
+          "min": {
+            "type": "number",
+            "value": 0
+          },
+          "max": {
+            "type": "number",
+            "value": 0.9
+          }
+        },
+        "name": "Wind"
+      },
+      {
+        "kind": "control.slider",
+        "id": "937EBA64-7225-5F39-A4E7-3AC1E0D79E3F",
+        "position": {
+          "x": 888,
+          "y": 456
+        },
+        "inputs": {
+          "value": {
+            "type": "number",
+            "value": 0.36
+          },
+          "min": {
+            "type": "number",
+            "value": 0
+          },
+          "max": {
+            "type": "number",
+            "value": 1.6
+          }
+        },
+        "name": "Sunbeams"
+      },
+      {
+        "kind": "control.slider",
+        "id": "8E7A2E3D-082C-55BB-B4EC-82ED206C0EED",
+        "position": {
+          "x": 888,
+          "y": 612
+        },
+        "inputs": {
+          "value": {
+            "type": "number",
+            "value": 0.017
+          },
+          "min": {
+            "type": "number",
+            "value": 0
+          },
+          "max": {
+            "type": "number",
+            "value": 0.075
+          }
+        },
+        "name": "Mist"
+      },
+      {
+        "kind": "control.slider",
+        "id": "D8E73B68-DDEB-5C4F-A279-3D9967E56D9F",
+        "position": {
+          "x": 888,
+          "y": 1032
+        },
+        "inputs": {
+          "value": {
+            "type": "number",
+            "value": 4600
+          },
+          "min": {
+            "type": "number",
+            "value": 0
+          },
+          "max": {
+            "type": "number",
+            "value": 13000
+          }
+        },
+        "name": "Wildflowers"
+      },
+      {
+        "kind": "view",
+        "id": "3AFB080E-581D-58CA-B623-F9D973434D88",
+        "position": {
+          "x": 1284,
+          "y": 336
+        },
+        "inputs": {},
+        "layerID": "CC0D3F05-6366-5B3E-B9E8-C5709C81EB52"
+      }
+    ],
+    "connections": [
+      {
+        "from": {
+          "node": "C39FF25E-4FC2-5F53-8067-22EC57F5BEA0",
+          "port": "tap"
+        },
+        "to": {
+          "node": "B9473912-F785-516F-B243-B4D57C7D64B1",
+          "port": "flip"
+        }
+      },
+      {
+        "from": {
+          "node": "B9473912-F785-516F-B243-B4D57C7D64B1",
+          "port": "on"
+        },
+        "to": {
+          "node": "632E9F4C-F7B9-5807-BC50-5AFD0713EEFE",
+          "port": "target"
+        }
+      },
+      {
+        "from": {
+          "node": "632E9F4C-F7B9-5807-BC50-5AFD0713EEFE",
+          "port": "value"
+        },
+        "to": {
+          "node": "544BB9D4-D567-567A-99D2-D99F27781259",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "544BB9D4-D567-567A-99D2-D99F27781259",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.cameraDistance"
+        }
+      },
+      {
+        "from": {
+          "node": "632E9F4C-F7B9-5807-BC50-5AFD0713EEFE",
+          "port": "value"
+        },
+        "to": {
+          "node": "C277F72E-8701-5359-B544-453C547C9E6E",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "C277F72E-8701-5359-B544-453C547C9E6E",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.cameraYaw"
+        }
+      },
+      {
+        "from": {
+          "node": "632E9F4C-F7B9-5807-BC50-5AFD0713EEFE",
+          "port": "value"
+        },
+        "to": {
+          "node": "5BBC521A-FE80-512B-B9ED-BBECB5F33F8F",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "5BBC521A-FE80-512B-B9ED-BBECB5F33F8F",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.cameraPitch"
+        }
+      },
+      {
+        "from": {
+          "node": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+          "port": "time"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Firs.time"
+        }
+      },
+      {
+        "from": {
+          "node": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+          "port": "time"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Spruces.time"
+        }
+      },
+      {
+        "from": {
+          "node": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+          "port": "time"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Grass.time"
+        }
+      },
+      {
+        "from": {
+          "node": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+          "port": "time"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Wildflowers.time"
+        }
+      },
+      {
+        "from": {
+          "node": "7EFB7565-1A2A-52CE-AA9F-6E0462D6DE11",
+          "port": "time"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Pollen.time"
+        }
+      },
+      {
+        "from": {
+          "node": "541DA692-3C19-51C3-AB28-5B9A63A9963E",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Firs.sway"
+        }
+      },
+      {
+        "from": {
+          "node": "541DA692-3C19-51C3-AB28-5B9A63A9963E",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Spruces.sway"
+        }
+      },
+      {
+        "from": {
+          "node": "937EBA64-7225-5F39-A4E7-3AC1E0D79E3F",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.sunShafts"
+        }
+      },
+      {
+        "from": {
+          "node": "8E7A2E3D-082C-55BB-B4EC-82ED206C0EED",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.fogDensity"
+        }
+      },
+      {
+        "from": {
+          "node": "D8E73B68-DDEB-5C4F-A279-3D9967E56D9F",
+          "port": "value"
+        },
+        "to": {
+          "node": "3AFB080E-581D-58CA-B623-F9D973434D88",
+          "port": "scene.Wildflowers.count"
+        }
+      }
+    ],
+    "comments": [],
+    "tools": [
+      {
+        "id": "2D3173C6-4351-58F7-B501-0CE8F8441EB8",
+        "name": "Wildwood studio",
+        "controls": [
+          "541DA692-3C19-51C3-AB28-5B9A63A9963E",
+          "937EBA64-7225-5F39-A4E7-3AC1E0D79E3F",
+          "8E7A2E3D-082C-55BB-B4EC-82ED206C0EED",
+          "D8E73B68-DDEB-5C4F-A279-3D9967E56D9F"
+        ],
+        "originals": {
+          "541DA692-3C19-51C3-AB28-5B9A63A9963E": {
+            "value": {
+              "type": "number",
+              "value": 0.24
+            }
+          },
+          "937EBA64-7225-5F39-A4E7-3AC1E0D79E3F": {
+            "value": {
+              "type": "number",
+              "value": 0.36
+            }
+          },
+          "8E7A2E3D-082C-55BB-B4EC-82ED206C0EED": {
+            "value": {
+              "type": "number",
+              "value": 0.017
+            }
+          },
+          "D8E73B68-DDEB-5C4F-A279-3D9967E56D9F": {
+            "value": {
+              "type": "number",
+              "value": 4600
+            }
+          }
+        }
+      }
+    ]
+  }
+}

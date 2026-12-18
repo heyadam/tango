@@ -124,7 +124,7 @@ public final class PhoneDesignRelay {
                     ? .init(id: id, kind: .changes, text: "Changes undone", symbol: "arrow.uturn.backward")
                     : .init(id: id, kind: .changes, text: entry.text)
             case .agents: return .init(id: id, kind: .notice, text: entry.text, symbol: entry.symbol)
-            case .question: return .init(id: id, kind: .question, text: entry.text)
+            case .question: return .init(id: id, kind: .question, text: entry.text, questionID: entry.question?.id.uuidString)
             }
         }
         let question = session.openQuestion.map { question in
@@ -195,7 +195,7 @@ public final class PhoneDesignRelay {
             guard session.openQuestion != nil || session.queued.count < Self.mostQueued + (session.isWorking ? 0 : 1) else {
                 return "Too many messages are waiting. Wait for an answer, or stop it."
             }
-            if session.enqueue(text, references: references) { Task { await session.sendNext() } }
+            if session.enqueue(text, references: references, fromPhone: true) { Task { await session.sendNext() } }
             return nil
         case .stop:
             session.stop()

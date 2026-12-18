@@ -11,6 +11,7 @@ import SwiftUI
 public struct DevLaunch: Equatable, Sendable {
     public enum Surface: String, Equatable, Sendable, CaseIterable {
         case editor
+        case sceneEditor = "scene-editor"
         case welcome
         case gallery
         case settingsGeneral = "settings-general"
@@ -110,6 +111,7 @@ public struct DevLaunch: Equatable, Sendable {
     public var resolvedSize: CGSize {
         let defaults: CGSize = switch surface {
         case .editor: CGSize(width: 1440, height: 900)
+        case .sceneEditor: CGSize(width: 1140, height: 700)
         case .welcome: CGSize(width: 1000, height: 700)
         case .gallery: CGSize(width: 980, height: 760)
         case .settingsGeneral, .settingsAI, .settingsAgents: CGSize(width: 600, height: 700)
@@ -565,9 +567,13 @@ public struct DevSurfaceHost: View {
     public var body: some View {
         Group {
             switch launch.surface {
-            case .editor:
+            case .editor, .sceneEditor:
                 if let store {
-                    EditorView(store: store, assistant: chats, restoresWindowState: false)
+                    if launch.surface == .sceneEditor {
+                        SceneEditorPreview(store: store)
+                    } else {
+                        EditorView(store: store, assistant: chats, restoresWindowState: false)
+                    }
                 } else if let loadError {
                     ContentUnavailableView("Dev Launch Failed", systemImage: "exclamationmark.triangle", description: Text(loadError))
                 } else {
@@ -594,7 +600,7 @@ public struct DevSurfaceHost: View {
             if let appearance = launch.appearance {
                 NSApp?.appearance = appearance.nsAppearance
             }
-            guard launch.surface == .editor, store == nil else { return }
+            guard launch.surface == .editor || launch.surface == .sceneEditor, store == nil else { return }
             do {
                 let prepared = try await launch.prepareEditor()
                 store = prepared.store

@@ -106,6 +106,10 @@ Three things it found, which took the sum over the gallery from 19.1 ms to 2.7 o
 
 What is left is layout asking a view's wanted size again for each stack it is in, and building the resolved tree anew each frame.
 
+### Ocean Sample
+
+The Math patch `oceanSample` follows a point on an [Ocean](rendering.md#ocean) in its local coordinates. Connect the same time, wave height, wavelength, wind direction, choppiness, seed and vertical scale to both. For Ocean Sample’s Scale Y, use the Ocean’s Scale Y if set, otherwise its uniform Scale. For example, an Ocean with Scale 4 and no Scale Y needs Scale Y 4 on the patch. The input X and Z are the point at rest. All three output coordinates move. Add the Ocean’s position for a translated surface and apply its rotation first if tilted. The patch evaluates `OceanWaves` directly without a GPU or a previous frame. A constant time holds still.
+
 ## Network Request
 
 Spec 7.6.
@@ -225,7 +229,7 @@ Building `chat` found four gaps in the engine, each now fixed and held by `Engin
 
 ### Input is fed by the runtime, not by patches
 
-The host sends `InputEvent`s (`runtime.send`); `processEvents` hands touches to the gesture arena and keeps focus, keys and hover, once per tick. Patches attached to a view (`interaction`, `tap`, `longPress`, `pan`, `swipe`, `pinch`, `rotation`, `hover`, `textInput`, `layerSize`, `videoTime`, and the retired `scroll`) only have port definitions and get a `Role` in `compile`.
+The host sends `InputEvent`s (`runtime.send`); `processEvents` hands touches to the gesture arena and keeps focus, keys and hover, once per tick. Patches attached to a view (`interaction`, `scenePick`, `tap`, `longPress`, `pan`, `swipe`, `pinch`, `rotation`, `hover`, `textInput`, `layerSize`, `videoTime`, and the retired `scroll`) only have port definitions and get a `Role` in `compile`.
 
 A new one needs:
 
@@ -234,6 +238,22 @@ A new one needs:
 - an entry in `PatchGuide`;
 - its kind in `DocumentStore.touchPatchKinds` (which is what the editor, the patch library and the assistant go by) and in the outline's two Touch menus (`LayerListView`);
 - for a gesture, a `GestureArena.Kind` and a line in `touchTargets()`.
+
+### Scene Pick
+
+Attach `scenePick` to a Scene view using Touch or the Inspector. It shares the Interaction touch recognizer. Each repeated view gets its own output row. The runtime transforms the screen position through the last resolved layout into view coordinates before testing [the camera ray](rendering.md#groups-materials-and-picking). The nearest solid must match Target (an object or ancestor group by ID or name, empty for any). A miss clears the hit data. Down tracks the current match, Tap pulses on a matching tap release, and Object, ID, World X/Y/Z and Distance keep the last reading after release.
+
+World Position, Local Position and World Normal are XYZ arrays. Hover follows a matching pointer without a press, even when only the view, camera or objects move. Regular Hover and Scene Pick find their targets separately. All filters on one view share the same hit at a given pointer position each tick.
+
+### Spatial patches
+
+Spec 6.1–6.5, 7.2 and 8 supply the patch, motion, interaction and view model. The spatial operations extend those sections. `SpatialPatches` passes XYZ as one Array so a loop row can carry an entire vector. Coordinates are in scene units, positive Y up, positive Z toward the default camera. Angles use degrees.
+
+- Edit an uncabled three-number array in the Inspector’s X, Y and Z fields. Pack coordinates with 3D Vector, unpack with Split 3D Vector. Distance 3D gives length and direction. 3D Transform applies scale, rotations Z then X then Y, then translation. Look At returns object rotation and orbit angles. Path 3D evaluates a cubic Bézier and its tangent. 3D Spring retains velocity when a target moves.
+- Scene Object reads the world pivot, local rotation, local scale and visibility. Project to Screen converts a world or object-local point to view points measured from the top left. Screen to World intersects the camera ray with a plane. Surface Sample takes X and Z across a plane or ocean in scaled local units and returns a world position and normal. For height maps the host reads the red channel of a local image up to 4096 pixels per side. Missing fields return Valid off. Sampling uses linear interpolation with clamped edges.
+- Scene readers see the last resolved pose, like frame outputs. A changed result requests another tick. Use Valid and Inside to hide a disconnected or clipped label. 3D Drag captures a picked object or group and reports parent-local coordinates until release. Cable these back to X, Y and Z. If the pressed model or a model in the target group is still loading, the patch retries the original press point when the geometry arrives and the finger is still down. After release the patch keeps the last drag position. Editing a stored coordinate updates that axis while the drag is idle. Orbit Camera accepts Pan and Pinch readings, coasts and stops. Camera Follow chases a target with an offset. Model Animation plays, seeks, loops or blends two positions on a model’s [timeline](rendering.md#model-files).
+- `SpatialDynamics` runs without an external physics world. Chain up to 64 Collider patches to describe planes, spheres, upright capsules and axis-aligned boxes. Collision tests a sphere without moving it. Rigid Body advances a sphere in steps of 1/120 s, carrying fractional time and accepting up to 0.25 s per tick. Gravity, mass, continuous force, impulse, restitution and friction drive motion. Hit pulses on entry, Touching is continuous, and bodies at rest can sleep. A change to a collider or force keeps the body awake until it has taken a step with the new inputs. Angular velocity is author-controlled. High speeds can tunnel through thin shapes. Bodies do not exchange momentum automatically.
+- Force / Impulse supplies a continuous vector and a pulsed kick. Constraint provides fixed, hinge, tether and spring operations. Attractor and Noise 3D are deterministic. See the [offline studies](rendering.md#the-examples) and `SpatialDynamicsTests`, `SpatialPatchTests` and `SceneAuthoringTests`.
 
 ### Touches have identities
 
@@ -315,8 +335,15 @@ The rules:
 - A child is Fixed, Grow or Auto in each direction, and `absolute` opts it out.
 - Layout overwrites the position of arranged children, so their x and y are shown dimmed (`store.isPlacedByParent`).
 
+## Photo Library
+
+In a running prototype, connect a Tap or Button pulse to the Photo Library patch’s Choose input. The default Mac Presentation is System. The iOS shelf’s Photo Picker sets it to iOS Sheet to preview photos inside the Mac Viewer. The iPhone player presents the system picker in both cases. Connect Photo to an Image view’s Image input. Enable Select Multiple to choose a batch. Photos returns an ordered array of picture names, Photo returns the first, and Selected pulses once for the whole batch. Cancel keeps both outputs. Cable Photos to a second picker’s Preview Photos input to populate the Prototype album in its Mac sheet. The Photos tab browses the Mac Photos library, and Collections shows its accessible albums. The chosen picture belongs to that running prototype; opening the same document on another device uses that device’s library.
+
 ## Copying patches
 
+- A copied scene carries the stored local HDRI, models, color, normal, ARM and emission maps, height maps and scatter masks. `DocumentFragment.sceneFiles` lists object file inputs for collection and renaming when the receiving document already uses a name. Applying a chat or MCP variation uses the same renaming rules for scenes in views and components.
+
+- Copying a shader view carries its stored texture assets and remaps their names on paste.
 - Copying a Play Sound patch carries the audio file referenced by its Sound input, including inside copied components. Pasting resolves file name collisions and updates the copied references.
 
 - A copied view takes along the patches kept in it (`home`), not only the ones attached to it (`DocumentStore.fragment(ofLayers:)`): they are what a container publishes from, and a copy without them has lost its ports and what it does.
@@ -355,10 +382,16 @@ The rules:
 
 ### The Showcase section
 
-`chat` (`OnDeviceChat.tango`), `recipe` (`Recipe.tango`), `player` (`NowPlaying.tango`), `holo` (`HoloCard.tango`), `forecast` (`WeatherScene.tango`).
+`tahoe` (`TahoeDrive.tango`), `muir` (`MuirWoods.tango`), `flight` (`FlightTracker.tango`), `chat` (`OnDeviceChat.tango`), `recipe` (`Recipe.tango`), `player` (`NowPlaying.tango`), `holo` (`HoloCard.tango`), `forecast` (`WeatherScene.tango`).
 
+- Tahoe Drive (spec 7.6, 7.8, 7.11, 8) uses a Metal shader to trace the road terrain and a separate granite range, project trees and draw the route. Slope and elevation control snow cover. The shader samples cloud density along the view ray and toward the sun. Weather controls the thickness of the clouds and the mist drifting across the lower slopes. Preview drive moves the camera, car and trip readout together over 14 seconds. The Night drive script follows the trip fraction through dusk. Tap the moon or sun to override the light until reset. This lighting is illustrative, independent of the observation hour. Open the Coupe scene to edit the body, glass, wheels and lamps. Chase camera projects the same 64 road segments as West shore, turns the camera along the tangent and dims the key light at dusk. Keep both sets of road coordinates in sync when changing the route. The separate live copy still draws the car in its shader. The flag lifts clear as the car parks. Device Motion feeds two damped springs for lateral and forward camera travel relative to the starting pose. The water reflects secondary rays off a rippled surface into the coast and distant ranges. A second easing patch blends the light and reflections as cloud cover changes. Tap the weather row to compare [NOAA airport observations](https://aviationweather.gov/data/api/) from KTVL on December 11, 2026 at 12:53 and 20:53 UTC. The gallery stays offline. Open `Examples/TahoeLive.tango` separately to request the latest KTVL report by tapping the same row. The timestamp identifies the observation retained if a refresh fails. The route, travel time and directions are simulated.
+- Tahoe’s road has a highlighted lane with chevrons ahead and broken white markings behind. The panels and controls use a 48-sample variation of the shelf’s Liquid Glass shader. Both files open with a snow preview. Tap the snowflake to toggle it independently of the dated observation. The live copy sets snowfall from the next successful report. The flakes have their own shader, driven by a Time patch that stops when snow is switched off.
+- Muir Woods (spec 6.4–6.5, 7.1–7.2, 7.7, 7.11, 8) adapts [Wildwood](../Examples/Wildwood.tango) to a portrait weather app. Tap anywhere to flip Afternoon. Sample forecast supplies illustrative readings for 8 AM and 2 PM. Clearing eases the camera, fog, light, sun shafts and tree sway together. The clock moves the foliage and pollen. Drag or tilt to look around and pinch to zoom. In Tools, Camera adjusts pan, tilt and zoom for both forecasts. Wildflowers controls the scatter count. The landscape is stylized and the forecast works offline.
+- The standalone `Examples/TahoeSnowLive.tango` compares snowfall at Palisades Tahoe, Heavenly and Northstar. It requests all three from [Open-Meteo](https://open-meteo.com/en/docs) on open and on refresh. It sums hourly snowfall on either side of the last whole hour, using UTC seconds to handle changes in daylight saving time. A missing or partial response leaves the last complete set and its timestamp on screen, marked as archived until the first successful refresh.
+- Flight Tracker (spec 7.2, 7.7, 7.8, 7.11, 8) is an offline replay of San Francisco → Lisbon → Geneva. Drag to orbit, pinch to zoom, tilt the phone or tap Follow. Tap the scene in either mode to hide the instruments, then tap again to restore them. The Reframe spring shifts the optical center and fades the panels while replay and gestures continue. The Replay clock script maps a 20-second first leg, a 3-second connection and a 7-second final leg to the globe, telemetry and scrubber. The times, flight details, lighting and weather are illustrative. On the first Play of a replay, the Replay clock sends a Chase pulse to Following. Choosing Globe overrides it across pauses. The Orbital camera script combines the Dolly spring with climb and descent on each leg. It interpolates magnification logarithmically, reduces the pan offset as the globe grows and computes pitch from the desired horizon height. At each stop it pulls back to the airport map. Device Motion measures tilt from the initial grip. Roll turns the globe or orbits the jet in Follow, pitch changes the viewing elevation and a twist adds a smaller turn. The camera filters hand tremor and scales the globe offset with zoom. The jet stays locked to the route.
+- Aircraft pose projects the Airliner scene onto the same great-circle arcs as the Earth shader. The scene camera orbits from overhead to chase position as the group banks. Change Livery once to recolor the engines, fin, wing tips and stripes. The scene fades at the gates and behind the globe. One drifting weather field covers Earth and casts shadows. The orbital view samples its coverage. As the camera approaches, the shader integrates density and self-shadowing along the same ray through the spherical cloud layer, with the detail fixed to Earth. In Follow, the cloud tops stay below the jet even when pinching in. The sun follows the horizon as the light shifts from twilight to sunrise to daylight. Its local texture demonstrates mipmapped shader inputs. `Geography.png` packs a 4096 × 2048 equirectangular land mask, a population-weighted falloff around cities and a coastal fringe into red, green and blue. Made with Natural Earth [1:50m land and lakes](https://www.naturalearthdata.com/downloads/50m-physical-vectors/) and [populated places](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/).
 - This is where shaders, glass, 3D, AI and motion work together as in a finished app; each shader there takes its look from a few inputs that one spring or script drives.
-- `ShowcaseTests` holds what their hints promise (`OnDeviceChatTests.swift` and `RecipeExampleTests.swift` extend it), plus `WeatherSceneExampleTests`.
+- `ShowcaseTests` holds what their hints promise (`OnDeviceChatTests.swift` and `RecipeExampleTests.swift` extend it), plus `WeatherSceneExampleTests`, `TahoeDriveExampleTests`, `FlightTrackerExampleTests` and `MuirWoodsExampleTests`.
 
 ## Gotchas
 

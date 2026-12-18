@@ -52,6 +52,12 @@ public struct GalleryItem: Identifiable, Sendable {
 
 public enum Gallery {
     public static let items: [GalleryItem] = [
+        GalleryItem(id: "tahoe", title: "Tahoe Drive", summary: "Follow a 3D coupe along Lake Tahoe, tilt to look around or tap the moon for night driving.",
+                    section: .showcase, fileName: "TahoeDrive"),
+        GalleryItem(id: "muir", title: "Muir Woods", summary: "Tap to switch between fog and sun. Drag or tilt to look around, and pinch to zoom.",
+                    section: .showcase, fileName: "MuirWoods"),
+        GalleryItem(id: "flight", title: "Flight Tracker", summary: "Tap Follow to orbit a 3D jet, then scrub the route from San Francisco to Geneva via Lisbon.",
+                    section: .showcase, fileName: "FlightTracker"),
         GalleryItem(id: "chat", title: "On-Device Chat", summary: "A chat answered by Apple's model on this device: answers stream in, the chat is kept, and the composer glows while it thinks.",
                     section: .showcase, fileName: "OnDeviceChat"),
         GalleryItem(id: "recipe", title: "Recipe from What You Have", summary: "Type ingredients or tap a chip: Apple's on-device model streams a structured recipe card with cook time, ingredients and steps.",
@@ -74,6 +80,8 @@ public enum Gallery {
                     section: .patterns, fileName: "PinchZoom"),
         GalleryItem(id: "video", title: "Video Scrubbing", summary: "A clip that plays on its own and follows a finger along a bar.",
                     section: .patterns, fileName: "VideoScrubbing"),
+        GalleryItem(id: "photos", title: "Photo Wall", summary: "Choose photos and see them appear in a scrollable grid in selection order.",
+                    section: .patterns, fileName: "PhotoWall"),
         GalleryItem(id: "product", title: "Product in 3D", summary: "A statue in three dimensions: drag to circle it, pick a finish, or tune the studio lighting with its tool.",
                     section: .patterns, fileName: "ProductScene"),
     ]

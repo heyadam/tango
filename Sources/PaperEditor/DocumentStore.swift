@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import PaperHost
 import PaperEngine
 import PaperModel
 
@@ -411,6 +412,7 @@ public final class DocumentStore {
     public var showsViewer = true {
         didSet {
             guard showsViewer != oldValue else { return }
+            if !showsViewer { wantsRendererDebugger = false }
             defer { endPickingIfViewerHidden() }
             guard viewMode == .agent, agentViewerPlacement == .docked else { return }
             if showsViewer {
@@ -555,7 +557,26 @@ public final class DocumentStore {
     /// when it closes, the one before takes over, so a second Viewer never leaves the first
     /// cut off. Every one hears of new patch definitions.
     @ObservationIgnored private var viewers: [(id: ObjectIdentifier, view: WeakViewer)] = []
+    @ObservationIgnored var sendPhotoSelection: ((UUID, [String], PrototypeHost) -> Void)?
+    @ObservationIgnored var sendPhotoSheet: ((PhotoSheetEvent) -> Void)?
     struct WeakViewer { weak var view: ViewerView? }
+
+    @ObservationIgnored private var wantsRendererDebugger = false
+
+    func requestRendererDebugger() {
+        guard !isRecording else { return }
+        wantsRendererDebugger = true
+        setViewerVisible(true)
+        if let viewer = runningViewers.last(where: { $0.window != nil }) {
+            openPendingDebugger(in: viewer)
+        }
+    }
+
+    func openPendingDebugger(in viewer: ViewerView) {
+        guard wantsRendererDebugger, showsViewer else { return }
+        wantsRendererDebugger = false
+        if !isRecording { viewer.openRendererDebugger() }
+    }
 
     /// A Viewer started running this document.
     func attach(_ viewer: ViewerView) {

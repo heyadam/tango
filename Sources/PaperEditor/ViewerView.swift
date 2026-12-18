@@ -4,6 +4,7 @@ import PaperHost
 import PaperModel
 import PaperRender
 import QuartzCore
+import SwiftUI
 
 /// The second finger the Viewer adds while Option is held: the mirror image of the mouse
 /// through a pivot, as in the iOS Simulator. Points are view points.
@@ -33,8 +34,118 @@ public final class ViewerView: NSView {
     private var origin: CGPoint { host.origin }
     private var restartToken: Int
     private var lastDocumentRevision: Int
+    private var photoSheet: NSHostingView<ViewerPhotoPicker>? {
+        didSet {
+            if (oldValue == nil) != (photoSheet == nil) { onPhotoSheetChanged?() }
+        }
+    }
+    var hasPhotoSheet: Bool { photoSheet != nil }
+    var onPhotoSheetChanged: (() -> Void)?
+    private var photoSheetRequest: UUID?
+    private var photoSheetKeyMonitor: Any?
+    var macPickerSource = MacPickerSource.shared
+    private var importedPreviewPhotos: [PreviewPhoto] = []
+    private var handlingMirroredInput = false
     /// The glow and sweep over the screen while an agent changes this prototype.
     private let workingOverlay = ViewerWorkingOverlay()
+
+    private var timingBadge: CALayer?
+    private var timingLabel: CATextLayer?
+    private(set) var debuggerPanel: RendererDebugger?
+    private(set) var inspectionFrozen = false
+
+    /// Live assistant snapshots always show the prototype at its current pose.
+    func normalPicture(scale: CGFloat) -> CGImage? {
+        let mode = host.sceneDebugMode
+        host.renderer.finishGPUWork()
+        // The user may have closed the debugger before the next display
+        // callback. The selected mode can already be normal while the layer
+        // still holds a diagnostic image.
+        if !host.renderer.hasPresentedScenes(in: .normal) {
+            host.renderer.sceneDebugMode = .normal
+            host.renderCurrent()
+        }
+        defer {
+            if mode != .normal {
+                host.renderer.sceneDebugMode = mode
+                host.renderCurrent(waits: false)
+            }
+        }
+        guard host.renderer.hasPresentedScenes(in: .normal) else { return nil }
+        return host.picture(scale: scale)
+    }
+
+    func openRendererDebugger() {
+        guard !isRecording else { return }
+        if debuggerPanel == nil {
+            debuggerPanel = RendererDebugger(viewer: self)
+            updateDiagnostics()
+        }
+        debuggerPanel?.show()
+    }
+
+    func freezeInspection(_ freeze: Bool) {
+        inspectionFrozen = freeze
+        if freeze { link?.isPaused = true }
+        else { lastTimestamp = nil; wake() }
+    }
+
+    func endInspection() {
+        debuggerPanel = nil
+        freezeInspection(false)
+        host.sceneDebugMode = .normal
+        updateDiagnostics()
+    }
+
+    private func updateDiagnostics() {
+        guard showsGPUTiming || debuggerPanel != nil else { host.showSceneDiagnostics(nil); return }
+        host.showSceneDiagnostics { [weak self] report in
+            self?.debuggerPanel?.receive(report)
+            self?.updateBadge(report.compactText)
+        }
+    }
+
+    var showsGPUTiming = false {
+        didSet {
+            guard oldValue != showsGPUTiming else { return }
+            timingBadge?.removeFromSuperlayer()
+            timingBadge = nil
+            timingLabel = nil
+            defer { updateDiagnostics() }
+            guard showsGPUTiming else { return }
+            let badge = CALayer()
+            let label = CATextLayer()
+            badge.addSublayer(label)
+            badge.zPosition = 12
+            label.contentsScale = window?.backingScaleFactor ?? 2
+            badge.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
+            badge.cornerRadius = 7
+            layer?.addSublayer(badge)
+            timingBadge = badge
+            timingLabel = label
+        }
+    }
+
+    private func updateBadge(_ text: String) {
+        guard let label = timingLabel, let badge = timingBadge else { return }
+        let title = NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor.white,
+        ])
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        label.string = title
+        label.frame = CGRect(x: 7, y: 5, width: ceil(title.size().width), height: ceil(title.size().height) + 2)
+        badge.bounds = label.frame.insetBy(dx: -7, dy: -5)
+        self.placeTimingBadge()
+        CATransaction.commit()
+    }
+
+    private func placeTimingBadge() {
+        guard let badge = timingBadge else { return }
+        badge.position = CGPoint(x: bounds.midX, y: bounds.height - 46 - badge.bounds.height / 2)
+    }
+
     /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
     let ai: AIService
 
@@ -54,7 +165,7 @@ public final class ViewerView: NSView {
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
             registry: store.runtimeRegistry, sendsRequests: sendsRequests,
-            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false
+            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false, loadsModelsInBackground: true
         )
         ai = AIService(apple: host.apple)
         restartToken = store.restartToken
@@ -87,6 +198,28 @@ public final class ViewerView: NSView {
         host.renderer.onDrawnWebAssets = { [weak store] in store?.setDrawnWebAssets($0, by: renderer) }
         host.usesWebAsset = { [weak store] name in store?.usesWebAsset(name) ?? false }
         host.onWake = { [weak self] in self?.wake() }
+        host.runtime.previewPhotoSheet = { [weak self, weak host] request, dark in
+            guard let self, self.canPresentPicker, !self.host.photoPicker.isChoosing else {
+                host?.runtime.finishPickingPhoto(request, name: nil)
+                return
+            }
+            self.showPhotoSheet(request: request, dark: dark)
+        }
+        host.runtime.onPhotoSelection = { [weak store, weak host] request, names in
+            if let host { store?.sendPhotoSelection?(request, names, host) }
+        }
+        host.runtime.onPhotoSheet = { [weak store] event in store?.sendPhotoSheet?(event) }
+        host.runtime.dismissPhotoSheet = { [weak self] request in
+            guard let self, photoSheetRequest == request else { return }
+            dismissPhotoSheet()
+        }
+        host.runtime.pickPhoto = { [weak self, weak host] request in
+            guard let self, self.canPresentPicker else {
+                host?.runtime.finishPickingPhoto(request, name: nil)
+                return
+            }
+            self.host.choosePhoto(from: self, request: request)
+        }
         host.onEffect = { [weak self] effect in
             guard let self, self.usesDevice else { return }
             if case .sound = effect, !self.isVisibleOnScreen { return }
@@ -260,6 +393,9 @@ public final class ViewerView: NSView {
         guard isActive != active else { return }
         isActive = active
         if !active {
+            debuggerPanel?.close()
+            closePhotoSheet()
+            host.photoPicker.cancel()
             releasePressedKeys()
             cancelTouches()
             services?.stop()
@@ -281,6 +417,8 @@ public final class ViewerView: NSView {
     /// requests in flight, display link, active recording, event monitors and observers.
     /// The store's live values and replays pass to the Viewer opened before it, if any.
     public func stop() {
+        debuggerPanel?.close()
+        closePhotoSheet()
         mirror?.leave(self)
         isActive = false
         releasePressedKeys()
@@ -349,6 +487,9 @@ public final class ViewerView: NSView {
     // MARK: Document updates
 
     public func update(document: PaperModel.Document, restartToken: Int) {
+        if inspectionFrozen && (self.restartToken != restartToken || lastDocumentRevision != store.documentRevision) {
+            debuggerPanel?.resume()
+        }
         if restartToken != self.restartToken {
             self.restartToken = restartToken
             // Starting over is the person's call: what the assistant was showing ends, and
@@ -360,6 +501,7 @@ public final class ViewerView: NSView {
         // On a new token the host starts over, on the screen the person asked to preview
         // from or the first, and cancels the requests still in flight.
         host.update(document: document, restartToken: restartToken, startScreen: store.previewScreen)
+        if let request = photoSheetRequest, !runtime.isPickingPhoto(request) { removePhotoSheet() }
         let revision = store.documentRevision
         if revision != lastDocumentRevision {
             lastDocumentRevision = revision
@@ -370,16 +512,137 @@ public final class ViewerView: NSView {
         wake()
     }
 
+    private var canPresentPicker: Bool {
+        usesDevice && isVisibleOnScreen && (!handlingMirroredInput || runtime.applyingPhotoSheet) && !isReplaying && photoSheetRequest == nil
+    }
+
+    private func showPhotoSheet(request: UUID, dark: Bool) {
+        macPickerSource.checkPermission()
+        photoSheetRequest = request
+        let options = runtime.optionsForPhotoRequest(request)
+        let supplied = options.previewImages
+        var seen = Set<String>()
+        let photos = importedPreviewPhotos + supplied.map { previewPhoto(named: $0, album: "Prototype") }
+        let picker = ViewerPhotoPicker(
+            photos: photos.filter { seen.insert($0.id).inserted }, screenWidth: max(1, host.screenSize.width), dark: dark, multiple: options.multiple,
+            close: { [weak self] in self?.dismissPhotoSheet() },
+            choose: { [weak self] selected, progress in
+                guard let self, photoSheetRequest == request else { return }
+                var names: [String] = []
+                var uncommitted: [String] = []
+                defer { host.photoPicker.discardLibraryImages(uncommitted) }
+                for photo in selected {
+                    try Task.checkCancellation()
+                    switch photo.source {
+                    case let .reference(name, _): names.append(name)
+                    case let .library(asset):
+                        guard let image = await MacPickerImage.preview(asset) else { throw CocoaError(.fileReadUnknown) }
+                        try Task.checkCancellation()
+                        let name = try await host.photoPicker.keepLibraryImage(image)
+                        uncommitted.append(name)
+                        names.append(name)
+                    }
+                    progress(names.count)
+                }
+                guard !Task.isCancelled, photoSheetRequest == request else { return }
+                uncommitted.removeAll()
+                dismissPhotoSheet(names: names)
+            },
+            source: macPickerSource,
+            importPhotos: { [weak self] multiple, append in
+                guard let self, photoSheetRequest == request else { return }
+                host.photoPicker.choose(from: self, multiple: multiple) { [weak self] names in
+                    guard let self, photoSheetRequest == request else { return }
+                    let items = names.enumerated().map { index, name in
+                        previewPhoto(named: name, album: "Mac Photos", title: "Photo " + String(importedPreviewPhotos.count + index + 1))
+                    }
+                    importedPreviewPhotos.insert(contentsOf: items, at: 0)
+                    append(items)
+                }
+            }
+        )
+        let view = NSHostingView(rootView: picker)
+        view.sizingOptions = []
+        view.wantsLayer = true
+        view.layer?.masksToBounds = true
+        photoSheet = view
+        layoutWorkingOverlay()
+        addSubview(view)
+        // Mount the sheet below the phone before animating it into its resting position.
+        view.layoutSubtreeIfNeeded()
+        picker.presentation.present()
+        runtime.photoSheetDidPresent(request, dark: dark)
+        window?.makeFirstResponder(view)
+        // The embedded Viewer shares the editor window's key equivalents. Route Escape
+        // to its modal sheet even when AppKit leaves focus in the patch editor.
+        photoSheetKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.keyCode == 53, event.window === self.window,
+                  let window = self.window, window.isKeyWindow, window.attachedSheet == nil,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return event }
+            self.dismissPhotoSheet()
+            return nil
+        }
+    }
+
+    private func previewPhoto(named name: String, album: String, title: String? = nil) -> PreviewPhoto {
+        PreviewPhoto(title: title ?? name, album: album, source: .reference(name, { [weak host] pixels in
+            if let thumbnail = host?.photoPicker.image(named: name, maxPixels: pixels) { return thumbnail }
+            return host?.renderer.imageProvider?(name)
+        }))
+    }
+
+    private func removePhotoSheet() {
+        if let photoSheetKeyMonitor { NSEvent.removeMonitor(photoSheetKeyMonitor); self.photoSheetKeyMonitor = nil }
+        if let request = photoSheetRequest { runtime.photoSheetDidDismiss(request) }
+        photoSheetRequest = nil
+        photoSheet?.removeFromSuperview()
+        photoSheet = nil
+        window?.makeFirstResponder(self)
+    }
+
+    private func dismissPhotoSheet(names: [String] = []) {
+        guard let request = photoSheetRequest else { return }
+        runtime.photoSheetDidDismiss(request)
+        photoSheet?.rootView.presentation.dismiss { [weak self] in
+            guard let self, photoSheetRequest == request else { return }
+            closePhotoSheet(names: names)
+        }
+    }
+
+    private func closePhotoSheet(names: [String] = []) {
+        guard let request = photoSheetRequest else { return }
+        removePhotoSheet()
+        runtime.finishPickingPhotos(request, names: names)
+    }
+
     // MARK: Layout
+
+    /// Set while the docked screen's handles are dragged: like a window's live resize, the
+    /// pixel density stays put until the drag ends.
+    var holdsDensity = false {
+        didSet { if holdsDensity != oldValue, !holdsDensity { needsLayout = true } }
+    }
+
+    /// Resolves an edit now, with no time passing, so the next layout has the new screen's
+    /// size instead of the last frame's (a drag of the docked screen's handles). Two frames: a
+    /// view's frame outputs report the frame before, so a view cabled from the screen's size
+    /// (`frameWidth` into `width`) takes the new size only in the second. Not during a replay,
+    /// whose frames are counted.
+    func resolveNow() {
+        guard !isReplaying else { return }
+        host.tick(frames: 2, of: 0)
+    }
 
     public override func layout() {
         super.layout()
         // While the window is being dragged to a new size the pixel density stays put until
         // the drag ends and the picture is only scaled.
         host.layout(
-            in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2, keepsDensity: inLiveResize
+            in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2,
+            keepsDensity: inLiveResize || holdsDensity
         )
         layoutWorkingOverlay()
+        placeTimingBadge()
         placeAgentBadge()
     }
 
@@ -394,6 +657,8 @@ public final class ViewerView: NSView {
         } else {
             screenRect = bounds
         }
+        photoSheet?.frame = screenRect
+        photoSheet?.layer?.cornerRadius = screenCornerRadius
         workingOverlay.layout(in: screenRect, cornerRadius: screenCornerRadius, backingScale: window?.backingScaleFactor ?? 2)
     }
 
@@ -411,6 +676,7 @@ public final class ViewerView: NSView {
             self.occlusionObserver = nil
         }
         if let window {
+            store.openPendingDebugger(in: self)
             occlusionObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
             ) { [weak self] _ in
@@ -522,7 +788,7 @@ public final class ViewerView: NSView {
     }
 
     private func wake() {
-        guard isActive, window != nil else { return }
+        guard !inspectionFrozen, isActive, window != nil else { return }
         if link == nil {
             let created = displayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.step(_:)))
             created.add(to: .main, forMode: .common)
@@ -533,6 +799,8 @@ public final class ViewerView: NSView {
     }
 
     private func step(_ link: CADisplayLink) {
+        guard !inspectionFrozen else { link.isPaused = true; return }
+        host.displayCallback()
         let dt: Double
         if let last = lastTimestamp {
             dt = min(max(link.targetTimestamp - last, 0), 1.0 / 20.0)
@@ -544,7 +812,7 @@ public final class ViewerView: NSView {
         // the GPU to finish it, unless it is being recorded, which reads it back at once.
         advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart, waits: recorder != nil)
         // A touch that just lifted is still fading out of the recording.
-        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
+        if !host.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
             link.isPaused = true
         }
     }
@@ -561,6 +829,7 @@ public final class ViewerView: NSView {
         } else {
             host.step(dt: dt, waits: waits)
         }
+        handlingMirroredInput = false
         // What a `tap(at:)` has still to send, seen on the next frame.
         if !queuedTouches.isEmpty { sendInput(queuedTouches.removeFirst()) }
         fadeGhosts(dt)
@@ -584,6 +853,7 @@ public final class ViewerView: NSView {
             secondFinger.isHidden = true
             // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
             highlightLayer.isHidden = true
+            timingBadge?.isHidden = true
             workingOverlay.setHiddenForCapture(true)
             // Mirrored fingers are touches too: a movie without touches shows none of them.
             if !recordsTouches {
@@ -606,6 +876,7 @@ public final class ViewerView: NSView {
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
             highlightLayer.isHidden = false
+            timingBadge?.isHidden = false
             workingOverlay.setHiddenForCapture(false)
             CATransaction.commit()
             if !recordsTouches { drawGhosts() }
@@ -764,6 +1035,7 @@ public final class ViewerView: NSView {
     /// Something the person did to this prototype: it is told, and so are the others
     /// shown beside it.
     private func sendInput(_ event: InputEvent) {
+        handlingMirroredInput = false
         runtime.send(event)
         mirror?.broadcast(event, from: self)
     }
@@ -881,6 +1153,7 @@ public final class ViewerView: NSView {
         }
         // What the assistant was showing here ends, as it does where the person touches.
         cancelReplay()
+        handlingMirroredInput = true
         runtime.send(mapped)
         drawGhosts()
         wake()
@@ -907,6 +1180,7 @@ public final class ViewerView: NSView {
             return receiveMirrored(event, onScreenOf: screen)
         }
         cancelReplay()
+        handlingMirroredInput = true
         runtime.send(event)
         wake()
     }
@@ -1066,6 +1340,7 @@ public final class ViewerView: NSView {
     /// hidden copy (`ViewerSnapshot`), not that run itself. A replay asked for while one is
     /// playing waits for it.
     public func replay(_ steps: [ViewerSnapshot.Step], from start: LayerID? = nil) {
+        debuggerPanel?.close()
         // The prototype is the person's first: not while they are touching it, and not in
         // a Viewer that is out of sight, where it would sit waiting to play later.
         guard !isTouching, !secondFingerDown, !isMagnifying, !isRotating else { return }
@@ -1256,6 +1531,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = 0
         layer.masksToBounds = false
         highlightLayer.isHidden = true
+        timingBadge?.isHidden = true
         workingOverlay.setHiddenForCapture(true)
         CATransaction.commit()
         recorder.append(layer, at: seconds)
@@ -1264,6 +1540,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = savedCornerRadius
         layer.masksToBounds = savedMasksToBounds
         highlightLayer.isHidden = false
+        timingBadge?.isHidden = false
         workingOverlay.setHiddenForCapture(false)
         CATransaction.commit()
     }
@@ -1272,6 +1549,11 @@ public final class ViewerView: NSView {
     /// where fingers touch; left out, the app's setting decides.
     public func startRecording(to url: URL, wallClock: Bool = true, touches: Bool? = nil) throws {
         guard recorder == nil, let layer else { return }
+        if debuggerPanel != nil {
+            debuggerPanel?.close()
+            // The first frame is appended before the next display callback.
+            host.renderCurrent()
+        }
         recordsTouches = touches ?? Self.recordsTouchesByDefault
         lifted = nil
         let created = try PrototypeRecorder(size: bounds.size, url: url)
