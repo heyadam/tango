@@ -4,7 +4,40 @@ import PaperModel
 /// Icons, fonts and photos from outside the app: what each is, and what is shipped or
 /// fetched, is said where each is drawn (`IconSet`, `FontBook`, `Unsplash`).
 extension StandardPatches {
-    static let media: [PatchDefinition] = [icon, font, unsplashPhoto] + polyHaven
+    static let media: [PatchDefinition] = [icon, font, unsplashPhoto, audioEnvelope] + polyHaven
+
+    /// Follows a normalized meter at the prototype's frame rate. Brief dips below
+    /// Threshold can still move the view without splitting a phrase in two.
+    static let audioEnvelope = PatchDefinition(
+        kind: "audioEnvelope", name: "Audio Envelope", category: .media,
+        summary: "Smooths a sound level and pulses when the sound starts and ends.",
+        inputs: [
+            PortSpec("level", "Level", .number),
+            PortSpec("attack", "Attack", .number, .number(0.03)),
+            PortSpec("release", "Release", .number, .number(0.15)),
+            PortSpec("threshold", "Threshold", .number, .number(0.15)),
+            PortSpec("hold", "Hold", .number, .number(0.25)),
+        ],
+        outputs: [
+            PortSpec("value", "Value", .number), PortSpec("active", "Active", .bool),
+            PortSpec("started", "Started", .pulse), PortSpec("ended", "Ended", .pulse),
+        ]
+    ) { ctx in
+        let target = ctx.number(0).clampedFinite(0...1)
+        let previous = ctx.outputs[0].numberValue
+        let seconds = ctx.number(target > previous ? 1 : 2).clampedFinite(0...60)
+        let dt = max(0, ctx.dt.clampedFinite)
+        let next = seconds == 0 ? target : target + (previous - target) * exp(-dt / seconds)
+        let value = abs(next - target) < 0.0001 ? target : next
+        let wasActive = ctx.outputs[1].boolValue
+        let loud = value > ctx.number(3).clampedFinite(0...1)
+        var quiet = ctx.state(as: Double.self) ?? 0
+        quiet = wasActive && !loud ? quiet + dt : 0
+        let active = loud || (wasActive && quiet < ctx.number(4).clampedFinite(0...60))
+        ctx.state = quiet
+        ctx.outputs = [.number(value), .bool(active), .pulse(active && !wasActive), .pulse(!active && wasActive)]
+        ctx.wantsNextFrame = value != target || (active && !loud)
+    }
 
     /// Names an icon of any set for a Symbol view's Symbol input.
     static let icon = PatchDefinition(

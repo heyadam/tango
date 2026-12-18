@@ -243,7 +243,54 @@ public final class CodexTransport: AssistantTransport {
 
     // MARK: Starting
 
+    final class MenuRefresh {
+        private var running = false
+        private var nextAttempt: ContinuousClock.Instant?
+
+        func run(now: () -> ContinuousClock.Instant = { .now }, makeProbe: () -> CodexTransport) async {
+            guard !running else { return }
+            if let nextAttempt, now() < nextAttempt { return }
+            running = true
+            defer { running = false }
+            // Only a connected account with a transient listing failure retries
+            // quickly. Missing programs and sign-in failures need time to resolve.
+            let delay: Duration
+            do {
+                let refreshed = try await makeProbe().refreshModels()
+                delay = .seconds(refreshed ? 60 : 5)
+            } catch {
+                delay = .seconds(60)
+            }
+            nextAttempt = now().advanced(by: delay)
+        }
+    }
+
+    private static let menuRefresh = MenuRefresh()
+
+    /// Let a refresh finish even if the menu closes. All windows share the same cache.
+    static func refreshModelsForMenu() {
+        guard AccountProbes.replacement == nil else { return }
+        Task {
+            await menuRefresh.run {
+                CodexTransport(line: CodexProcessLine(), defaults: .standard,
+                               startTimeout: 20, makeFolder: ProcessTransport.chatFolder)
+            }
+        }
+    }
+
+    /// A short-lived connection that never starts a conversation.
+    func refreshModels() async throws -> Bool {
+        defer { stop() }
+        return try await connect()
+    }
+
     public func start(progress: @escaping (String) -> Void) async throws {
+        _ = try await connect()
+        openThread()
+    }
+
+    /// A chat can still start when Codex could not refresh the account model list.
+    private func connect() async throws -> Bool {
         let folder = try makeFolder()
         self.folder = folder
         peer.write = { [weak self] in self?.line.send($0) }
@@ -274,18 +321,18 @@ public final class CodexTransport: AssistantTransport {
             if let problem = Self.accountProblem(try await peer.request("account/read", [:])) {
                 throw AssistantSetupError(message: problem)
             }
-            await listModels()
+            let refreshed = await listModels()
             guard !stoppedOnPurpose else { throw CancellationError() }
             // The list's own failure is let go, but not the line given up on meanwhile.
             if gaveUp { throw JSONRPCError(code: 0, message: silence) }
+            ready = true
+            return refreshed
         } catch {
             // Stopped while starting: nobody is waiting for what went wrong.
             if stoppedOnPurpose { throw CancellationError() }
             stop()
             throw error
         }
-        ready = true
-        openThread()
     }
 
     /// What is wrong with the account `account/read` names, for OpenAI on a ChatGPT account:
@@ -311,14 +358,17 @@ public final class CodexTransport: AssistantTransport {
     private static let otherProvider = "Codex on this Mac is set to answer through another provider, not a ChatGPT account. Set it back to OpenAI in your Codex settings, or choose API Key for OpenAI in Settings (Command-comma)."
 
     /// Keeps the models the account can use, for the menu, and what each takes.
-    private func listModels() async {
+    private func listModels() async -> Bool {
         var ids: [String] = []
         var cursor: String?
+        // Bound work even if a server repeats its cursor. Beyond ten pages, keep
+        // the previous menu intact rather than hiding models on the missing pages.
         for _ in 0..<10 {
             var params: [String: Any] = [:]
             if let cursor { params["cursor"] = cursor }
-            guard let answer = try? await peer.request("model/list", params) else { break }
-            for model in answer["data"] as? [[String: Any]] ?? [] {
+            guard let answer = try? await peer.request("model/list", params),
+                  let models = answer["data"] as? [[String: Any]] else { return false }
+            for model in models {
                 guard let id = model["id"] as? String ?? model["model"] as? String else { continue }
                 ids.append(id)
                 efforts[id] = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
@@ -332,7 +382,9 @@ public final class CodexTransport: AssistantTransport {
             cursor = answer["nextCursor"] as? String
             if cursor == nil { break }
         }
-        if !ids.isEmpty { defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey) }
+        guard cursor == nil, !ids.isEmpty else { return false }
+        defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey)
+        return true
     }
 
     /// The service tier a model calls fast, if it has one.

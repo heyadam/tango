@@ -184,7 +184,7 @@ public final class ViewerView: NSView {
         firstFinger.borderWidth = 1
         firstFinger.zPosition = 10
         layer?.addSublayer(firstFinger)
-        let services = DeviceServices(runtime: host.runtime)
+        let services = DeviceServices(runtime: host.runtime, voiceInput: ai.voiceInput)
         self.services = services
         // The document's assets change as the person adds pictures: read them from the store.
         host.assetSource = { [weak store] in store?.assets ?? [:] }

@@ -27,7 +27,7 @@ public final class AppleIntelligence {
     /// What runs for each request, with a token of its own: a request sent again under the
     /// same id replaces the run, and the run it replaced must not clear the new one when it ends.
     private var tasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
-    private var voices: [UUID: Voice] = [:]
+    private var voices: [UUID: SpeechPlayback] = [:]
     #if os(iOS)
     /// Whether speech made the audio session active, so only speech hands it back.
     private var activatedAudio = false
@@ -37,7 +37,7 @@ public final class AppleIntelligence {
 
     isolated deinit {
         for run in tasks.values { run.task.cancel() }
-        for voice in voices.values { voice.synthesizer.stopSpeaking(at: .immediate) }
+        for voice in voices.values { voice.stop() }
         voices = [:]
         releaseAudio()
     }
@@ -78,7 +78,7 @@ public final class AppleIntelligence {
     public func cancel(_ id: UUID) {
         tasks.removeValue(forKey: id)?.task.cancel()
         if let voice = voices.removeValue(forKey: id) {
-            voice.synthesizer.stopSpeaking(at: .immediate)
+            voice.stop()
             voicesChanged()
         }
     }
@@ -92,7 +92,7 @@ public final class AppleIntelligence {
     public func quiet() {
         hidden = true
         for id in Array(voices.keys) {
-            voices.removeValue(forKey: id)?.synthesizer.stopSpeaking(at: .immediate)
+            voices.removeValue(forKey: id)?.stop()
             deliver(id, .playing(false))
         }
         voicesChanged()
@@ -389,25 +389,6 @@ public final class AppleIntelligence {
 
     // MARK: Speech
 
-    /// One utterance and the synthesizer saying it.
-    private final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
-        let synthesizer = AVSpeechSynthesizer()
-        let done: () -> Void
-        init(_ done: @escaping () -> Void) {
-            self.done = done
-            super.init()
-            synthesizer.delegate = self
-        }
-        nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-            Task { @MainActor in self.done() }
-        }
-        /// Stopped by the system rather than by `cancel` (which forgets the voice first, so
-        /// `done` then does nothing): the speech is over all the same.
-        nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-            Task { @MainActor in self.done() }
-        }
-    }
-
     /// Hands the audio session back once nothing speaks, so music the person was playing
     /// comes back up instead of staying ducked.
     private func voicesChanged() {
@@ -435,15 +416,19 @@ public final class AppleIntelligence {
         let utterance = AVSpeechUtterance(string: request.prompt)
         utterance.voice = Self.voice(named: request.voice)
         // The same id speaking again replaces what it was saying.
-        if let earlier = voices.removeValue(forKey: id) { earlier.synthesizer.stopSpeaking(at: .immediate) }
-        let voice = Voice { [weak self] in
-            guard let self, self.voices.removeValue(forKey: id) != nil else { return }
-            self.deliver(id, .playing(false))
-            self.voicesChanged()
+        voices.removeValue(forKey: id)?.stop()
+        let voice = SpeechPlayback { [weak self] update in
+            guard let self else { return }
+            switch update {
+            case .playing(false), .failed:
+                self.voices[id] = nil
+                self.voicesChanged()
+            default: break
+            }
+            self.deliver(id, update)
         }
         voices[id] = voice
-        voice.synthesizer.speak(utterance)
-        deliver(id, .playing(true))
+        voice.speak(utterance)
     }
 
     /// A system voice by name (Samantha) or identifier, else the device's own for its language.
