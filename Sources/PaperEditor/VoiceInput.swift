@@ -7,7 +7,13 @@ import Synchronization
 /// A single input tap per Viewer. A continuous Microphone patch and held
 /// Transcribe patches share samples but only an authorized take writes a file.
 final class VoiceInput {
-    private var engine: AVAudioEngine?
+    private let source: Source
+    private var rate: Double?
+    var onInterrupted: ((UUID) -> Void)?
+    var onMonitorInterrupted: (() -> Void)?
+
+    init(source: Source = Microphone()) { self.source = source }
+
     private var monitor: ((AudioReading) -> Void)?
     private var listeners: [UUID: (AudioReading) -> Void] = [:]
     private let sink = Sink()
@@ -23,9 +29,9 @@ final class VoiceInput {
     }
 
     func record(_ id: UUID, report: @escaping (AudioReading) -> Void) throws -> Take {
-        let format = try start()
+        let rate = try start()
         do {
-            let take = try Take(rate: format.sampleRate)
+            let take = try Take(rate: rate)
             listeners[id] = report
             sink.add(id, take)
             return take
@@ -41,31 +47,85 @@ final class VoiceInput {
         stopIfIdle()
     }
 
-    private func start() throws -> AVAudioFormat {
-        if let engine { return engine.inputNode.outputFormat(forBus: 0) }
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0, format.commonFormat == .pcmFormatFloat32 else {
-            throw CocoaError(.featureUnsupported)
+    private func start() throws -> Double {
+        if let rate {
+            if source.isRunning { return rate }
+            interrupted()
         }
-        let analyzer = AudioAnalyzer()
-        try input.installAudioTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak engine, sink] buffer, time in
-            let ids = sink.accept(buffer, time: time)
-            let reading = analyzer.analyze(buffer)
-            Task { @MainActor in
-                guard let self, let engine, self.engine === engine else { return }
-                self.monitor?(reading)
-                for id in ids { self.listeners[id]?(reading) }
+        let rate = try source.start(sink: sink, report: { [weak self] reading, ids in
+            guard let self else { return }
+            self.monitor?(reading)
+            for id in ids { self.listeners[id]?(reading) }
+        }, interrupted: { [weak self] in self?.interrupted() })
+        self.rate = rate
+        return rate
+    }
+
+    private func interrupted() {
+        let monitoring = monitor != nil
+        monitor = nil
+        let ids = Array(listeners.keys)
+        listeners.removeAll()
+        stop()
+        for id in ids {
+            sink.finish(id)
+            onInterrupted?(id)
+        }
+        if monitoring { onMonitorInterrupted?() }
+    }
+
+    protocol Source: AnyObject {
+        var isRunning: Bool { get }
+        func start(sink: Sink, report: @escaping @MainActor (AudioReading, [UUID]) -> Void,
+                   interrupted: @escaping @MainActor () -> Void) throws -> Double
+        func stop()
+    }
+
+    private final class Microphone: Source {
+        private var engine: AVAudioEngine?
+        private var observation: (any NSObjectProtocol)?
+        var isRunning: Bool { engine?.isRunning == true }
+
+        func start(sink: Sink, report: @escaping @MainActor (AudioReading, [UUID]) -> Void,
+                   interrupted: @escaping @MainActor () -> Void) throws -> Double {
+            let engine = AVAudioEngine()
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0, format.commonFormat == .pcmFormatFloat32 else {
+                throw CocoaError(.featureUnsupported)
             }
+            let analyzer = AudioAnalyzer()
+            try input.installAudioTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak engine] buffer, time in
+                let ids = sink.accept(buffer, time: time)
+                let reading = analyzer.analyze(buffer)
+                Task { @MainActor in
+                    guard let self, let engine, self.engine === engine else { return }
+                    report(reading, ids)
+                }
+            }
+            self.engine = engine
+            observation = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                                                  object: engine, queue: nil) { [weak self, weak engine] _ in
+                Task { @MainActor in
+                    guard let self, let engine, self.engine === engine else { return }
+                    interrupted()
+                }
+            }
+            do { try engine.start() }
+            catch {
+                stop()
+                throw error
+            }
+            return format.sampleRate
         }
-        do { try engine.start() }
-        catch {
-            input.removeTap(onBus: 0)
-            throw error
+
+        func stop() {
+            if let observation { NotificationCenter.default.removeObserver(observation) }
+            observation = nil
+            engine?.inputNode.removeTap(onBus: 0)
+            engine?.stop()
+            engine = nil
         }
-        self.engine = engine
-        return format
     }
 
     private func stopIfIdle() {
@@ -74,9 +134,8 @@ final class VoiceInput {
     }
 
     private func stop() {
-        engine?.inputNode.removeTap(onBus: 0)
-        engine?.stop()
-        engine = nil
+        rate = nil
+        source.stop()
     }
 
     isolated deinit { stop() }

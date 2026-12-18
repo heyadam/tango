@@ -159,6 +159,12 @@ final class AIService {
     init(keys: AIKeys = .shared, apple: AppleIntelligence = AppleIntelligence()) {
         self.keys = keys
         self.apple = apple
+        voiceInput.onInterrupted = { [weak self] id in
+            guard let self, let take = self.recorders.removeValue(forKey: id) else { return }
+            self.forgetRecording(id)
+            take.deleteRecording()
+            self.deliver(id, .failed("The microphone changed. Try recording again."))
+        }
     }
 
     func handle(_ request: AIRequest) {

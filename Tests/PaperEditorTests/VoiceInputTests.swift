@@ -6,6 +6,51 @@ import PaperHost
 @testable import PaperEditor
 
 @Suite struct VoiceInputTests {
+    private final class Input: VoiceInput.Source {
+        var isRunning = false
+        var starts = 0
+        var interrupted: (@MainActor () -> Void)?
+        func start(sink: VoiceInput.Sink, report: @escaping @MainActor (AudioReading, [UUID]) -> Void,
+                   interrupted: @escaping @MainActor () -> Void) throws -> Double {
+            self.interrupted = interrupted
+            starts += 1
+            isRunning = true
+            return 48_000
+        }
+        func stop() {
+            interrupted = nil
+            isRunning = false
+        }
+    }
+
+    @Test func routeChangeEndsEveryTakeAndTheNextRecordingStartsFresh() throws {
+        let source = Input()
+        let input = VoiceInput(source: source)
+        var cancelled = Set<UUID>()
+        var monitorStopped = false
+        input.onInterrupted = { cancelled.insert($0) }
+        input.onMonitorInterrupted = { monitorStopped = true }
+        try input.monitor { _ in }
+        let a = UUID(), b = UUID()
+        let first = try input.record(a) { _ in }
+        let second = try input.record(b) { _ in }
+        #expect(source.starts == 1)
+        source.interrupted?()
+        #expect(monitorStopped && !source.isRunning)
+        #expect(cancelled == [a, b])
+        #expect(first.duration == 0 && second.duration == 0)
+
+        let c = UUID()
+        let third = try input.record(c) { _ in }
+        #expect(source.starts == 2)
+        source.isRunning = false
+        try input.monitor { _ in }
+        #expect(source.starts == 3 && cancelled.contains(c))
+        #expect(!third.failed)
+        input.stopMonitoring()
+        #expect(!source.isRunning)
+    }
+
     /// Feed a synthetic stereo microphone. No device permission, system sound or model required.
     @Test func overlappingTakesOnlyWriteWhileHeld() throws {
         let sink = VoiceInput.Sink()

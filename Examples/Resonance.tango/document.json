@@ -252,6 +252,36 @@
           "port" : "tap"
         },
         "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "glass"
+        }
+      },
+      {
+        "from" : {
+          "node" : "090B6EA8-6ABF-48CE-97A3-2C31A6BF226A",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "wood"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B6116CEC-0B39-45AA-96E4-90A167DC9898",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "air"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5874A96A-08EC-42BC-BEA0-69FFF032B3D0",
+          "port" : "tap"
+        },
+        "to" : {
           "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
           "port" : "glass"
         }
@@ -1072,7 +1102,7 @@
           "x" : 624,
           "y" : 540
         },
-        "script" : "\/\/ Keep the latest recording's peak. Older transcripts must not borrow it.\ninputs = { recording:false, peak:0, text:\"\", done:pulse(), held:false };\noutputs = { prompt:\"\", send:pulse() };\nvar maxPeak = 0, pressed = false, completedPeak = 0;\nfunction evaluate(i,o) {\n  if (i.held && !pressed) maxPeak = 0;\n  if (i.recording) maxPeak = Math.max(maxPeak,i.peak);\n  if (!i.held && pressed) completedPeak = maxPeak;\n  pressed = i.held;\n  if (!i.held && i.done && i.text.trim()) {\n    o.prompt = i.text.trim() + \"\\nPeak level (0 to 1): \" + completedPeak.toFixed(2);\n    o.send = true;\n  }\n}"
+        "script" : "\/\/ Keep the latest recording's peak. Older transcripts must not borrow it.\ninputs = { recording:false, peak:0, text:\"\", done:pulse(), held:false, glass:pulse(), wood:pulse(), air:pulse() };\noutputs = { prompt:\"\", send:pulse() };\nvar maxPeak = 0, pressed = false, completedPeak = 0, dismissed = false;\nfunction evaluate(i,o) {\n  if (i.held && !pressed) { maxPeak = 0; dismissed = false; }\n  if (i.glass || i.wood || i.air) dismissed = true;\n  if (i.recording) maxPeak = Math.max(maxPeak,i.peak);\n  if (!i.held && pressed) completedPeak = maxPeak;\n  pressed = i.held;\n  if (!dismissed && !i.held && i.done && i.text.trim()) {\n    o.prompt = i.text.trim() + \"\\nPeak level (0 to 1): \" + completedPeak.toFixed(2);\n    o.send = true;\n  }\n}"
       },
       {
         "id" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",

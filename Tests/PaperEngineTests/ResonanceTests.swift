@@ -112,6 +112,34 @@ import PaperModel
         #expect(requests.filter { $0.task == .speech && $0.phase == .send }.count == 1)
     }
 
+    @Test func manualPadDismissesOnlyThePendingTranscript() throws {
+        let runtime = Runtime(document: try load().document)
+        var requests: [AIRequest] = []
+        runtime.aiHandler = { requests.append($0) }
+        runtime.tick(dt: 0)
+        func tap(_ point: Point2) {
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.tick(dt: 1 / 60)
+        }
+        let button = Point2(x: 200, y: 750)
+        tap(button)
+        let first = try #require(requests.last?.id)
+        tap(Point2(x: 201, y: 645))
+        runtime.update(ai: first, .finished(text: "Glass", picture: ""))
+        runtime.advance(seconds: 0.1)
+        #expect(runtime.takeEffects() == [.sound(name: "Wood.wav", volume: 0.7)])
+        #expect(requests.map(\.phase) == [.startRecording, .stopRecording])
+
+        tap(button)
+        let second = try #require(requests.last?.id)
+        runtime.update(ai: second, .finished(text: "Air", picture: ""))
+        runtime.advance(seconds: 0.1)
+        #expect(requests.last?.task == .object)
+        #expect(requests.last?.prompt.contains("Air") == true)
+    }
+
     @Test func emptyVoiceSendsNothingAndPadsWorkWithoutAI() throws {
         let package = try load()
         let runtime = Runtime(document: package.document)

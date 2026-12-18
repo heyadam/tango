@@ -23,6 +23,11 @@ final class DeviceServices: NSObject {
         self.voiceInput = voiceInput
         self.runtime = runtime
         super.init()
+        voiceInput.onMonitorInterrupted = { [weak self] in
+            guard let self, self.active.contains(.microphone) else { return }
+            if let runtime = self.runtime { AudioReading().publishMicrophone(to: runtime) }
+            self.startMicrophone()
+        }
     }
 
     isolated deinit {

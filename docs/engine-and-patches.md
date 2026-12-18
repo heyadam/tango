@@ -168,7 +168,7 @@ Like Network Request the runtime does no I/O.
 
 ### Live voice and Audio Envelope
 
-[Designing with voice](voice-design.md) walks through the standalone Resonance example. Only Microphone requests the continuous device meter through `Runtime.capabilities`. The Mac Viewer's `VoiceInput` shares one input tap between this meter and Transcribe. Each authorized take owns a temporary mono AAC file. The serial writer excludes buffers that started before Record, flushes on release and counts input frames for duration. A cancelled take is discarded.
+[Designing with voice](voice-design.md) walks through the standalone Resonance example. Only Microphone requests the continuous device meter through `Runtime.capabilities`. The Mac Viewer's `VoiceInput` shares one input tap between this meter and Transcribe. Each authorized take owns a temporary mono AAC file. The serial writer excludes buffers that started before Record, flushes on release and counts input frames for duration. A cancelled take is discarded. When the input engine changes configuration, the Viewer discards active takes, reports Failed to each Transcribe patch and restarts continuous metering if needed.
 
 `SpeechPlayback` (PaperHost) plays both OpenAI MP3 responses and system speech. The system synthesizer writes buffers into an audio player node. A tap on each player measures its own output. The last buffer must finish playback before Done. Stop cancels queued playback and clears readings without Done. Generate Object's Stop cancels generation and retains the fields already received. For both patches Stop takes precedence over a simultaneous trigger.
 

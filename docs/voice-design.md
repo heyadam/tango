@@ -6,11 +6,11 @@
 
 Open the document in a current Debug build. Tap **Glass**, **Wood** or **Air** to audition a chime, a pair of knocks or a chord. Those pads work without a microphone or AI.
 
-Tap the rings to hear the current description. Watch the center waveform as the voice plays. Press a sound pad to interrupt and audition another sound.
+Tap the rings to hear the current description. Watch the center waveform as the voice plays. Press a sound pad to interrupt and audition another sound. If a transcript is still pending, the pad takes priority. Hold to speak again to make a new voice selection.
 
 Press and hold **Hold to speak**. Allow microphone access if prompted. Wait for **Listening…**, then say “two soft wooden taps” and release. While you speak, loudness moves the rings. On release, the model chooses a sound. Its voice reads the new caption before the selected sound plays. Press the button again while it answers to interrupt and start another take. Try the same request with “loud” instead of “soft”. If a model is unavailable, the pads still work.
 
-The Mac records only during Record. The standalone Microphone patch listens continuously while visible, so leave it out of a hold-to-talk design. The iPhone player can audition the files and speak the descriptions. Recording requires the Mac Viewer.
+The Mac records only during Record. Changing the audio device interrupts the current take and discards it. Hold to speak again to retry. The standalone Microphone patch listens continuously while visible, so leave it out of a hold-to-talk design. The iPhone player can audition the files and speak the descriptions. Recording requires the Mac Viewer.
 
 ## Two paths from one recording
 
