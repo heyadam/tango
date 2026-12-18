@@ -129,16 +129,16 @@ import Testing
         }
     }
 
-    @Test func menuRefreshUpdatesAccountModelsWithoutStartingChat() async {
+    @Test func menuRefreshUpdatesAccountModelsWithoutStartingChat() async throws {
         let setup = Setup()
         setup.defaults.set("gpt-6.2-astra", forKey: AssistantSettings.codexModelsKey)
         setup.line.answers["model/list"] = ["data": [["id": "gpt-6.3-astra"], ["id": "gpt-6.2-astra"]]]
         setup.line.held.insert("model/list")
-        let refresh = Task { await setup.transport.refreshModels() }
+        let refresh = Task { try await setup.transport.refreshModels() }
         await eventually(within: 10) { !setup.line.requests("model/list").isEmpty }
         #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.2-astra"])
         setup.line.answer("model/list")
-        #expect(await refresh.value)
+        #expect(try await refresh.value)
         #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.3-astra", "gpt-6.2-astra"])
         #expect(setup.line.requests("thread/start").isEmpty)
         #expect(setup.line.stopped)
@@ -160,6 +160,19 @@ import Testing
         #expect(second.line.written.isEmpty)
         await menu.run(now: { start.advanced(by: .seconds(60)) }) { second.transport }
         #expect(second.line.requests("model/list").count == 1)
+    }
+
+    @Test func signedOutMenuWaitsAMinuteBeforeLaunchingAgain() async {
+        let menu = CodexTransport.MenuRefresh()
+        let signedOut = Setup(), retry = Setup()
+        signedOut.line.answers["account/read"] = ["account": NSNull(), "requiresOpenaiAuth": true]
+        let start = ContinuousClock.now
+        await menu.run(now: { start }) { signedOut.transport }
+        #expect(signedOut.line.stopped && signedOut.line.requests("model/list").isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(59)) }) { retry.transport }
+        #expect(retry.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(60)) }) { retry.transport }
+        #expect(retry.line.requests("model/list").count == 1)
     }
 
     @Test func incompleteMenuRefreshKeepsCachedModels() async {

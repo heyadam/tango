@@ -252,8 +252,16 @@ public final class CodexTransport: AssistantTransport {
             if let nextAttempt, now() < nextAttempt { return }
             running = true
             defer { running = false }
-            let refreshed = await makeProbe().refreshModels()
-            nextAttempt = now().advanced(by: .seconds(refreshed ? 60 : 5))
+            // Only a connected account with a transient listing failure retries
+            // quickly. Missing programs and sign-in failures need time to resolve.
+            let delay: Duration
+            do {
+                let refreshed = try await makeProbe().refreshModels()
+                delay = .seconds(refreshed ? 60 : 5)
+            } catch {
+                delay = .seconds(60)
+            }
+            nextAttempt = now().advanced(by: delay)
         }
     }
 
@@ -271,10 +279,9 @@ public final class CodexTransport: AssistantTransport {
     }
 
     /// A short-lived connection that never starts a conversation.
-    @discardableResult
-    func refreshModels() async -> Bool {
+    func refreshModels() async throws -> Bool {
         defer { stop() }
-        return (try? await connect()) ?? false
+        return try await connect()
     }
 
     public func start(progress: @escaping (String) -> Void) async throws {
