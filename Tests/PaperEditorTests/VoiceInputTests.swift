@@ -51,6 +51,35 @@ import PaperHost
         #expect(!source.isRunning)
     }
 
+    @Test func firstBufferKeepsOnlySamplesFromRecordOnward() throws {
+        let sink = VoiceInput.Sink()
+        let rate = 48_000.0
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+        let audio = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800))
+        audio.frameLength = 4800
+        for i in 0..<4800 {
+            audio.floatChannelData![0][i] = i < 2400 ? 0 : Float(0.5 * sin(Double(i) * 2 * .pi * 750 / rate))
+        }
+        let buffer = AVReadOnlyAudioPCMBuffer(copying: audio)
+        let id = UUID()
+        let take = try VoiceInput.Take(rate: rate)
+        sink.add(id, take)
+        let time = AVAudioTime(hostTime: take.start - AVAudioTime.hostTime(forSeconds: 0.05))
+        #expect(sink.accept(buffer, time: time).isEmpty)
+        sink.finish(id)
+        #expect(!take.failed)
+        #expect(abs(take.duration - 0.05) <= 1 / rate)
+        let file = try AVAudioFile(forReading: take.url)
+        let decoded = try file.read(frameCount: 2400)
+        #expect(AudioAnalyzer().analyze(decoded).mid > 0.5)
+
+        let invalid = try VoiceInput.Take(rate: rate)
+        sink.add(id, invalid)
+        #expect(sink.accept(buffer, time: AVAudioTime(sampleTime: 0, atRate: rate)).isEmpty)
+        sink.finish(id)
+        #expect(invalid.failed && invalid.duration == 0)
+    }
+
     /// Feed a synthetic stereo microphone. No device permission, system sound or model required.
     @Test func overlappingTakesOnlyWriteWhileHeld() throws {
         let sink = VoiceInput.Sink()
@@ -66,7 +95,7 @@ import PaperHost
         let a = UUID(), b = UUID()
         let first = try VoiceInput.Take(rate: rate)
         sink.add(a, first)
-        #expect(sink.accept(buffer, time: AVAudioTime(hostTime: first.start - 1)).isEmpty)
+        #expect(sink.accept(buffer, time: AVAudioTime(hostTime: first.start - AVAudioTime.hostTime(forSeconds: 0.2))).isEmpty)
         func push() -> Set<UUID> { Set(sink.accept(buffer, time: AVAudioTime(hostTime: mach_absolute_time()))) }
         #expect(push() == [a])
         let second = try VoiceInput.Take(rate: rate)

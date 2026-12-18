@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import PaperEngine
 import PaperHost
+import PaperModel
 import Synchronization
 
 /// A single input tap per Viewer. A continuous Microphone patch and held
@@ -150,14 +151,15 @@ final class VoiceInput {
         func accept(_ buffer: AVReadOnlyAudioPCMBuffer, time: AVAudioTime) -> [UUID] {
             takes.withLock { takes in
                 guard !takes.isEmpty else { return [] }
-                // A tap already listening for a meter can deliver a buffer that
-                // started before Record. Never include those earlier samples.
-                let active = takes.filter { time.isHostTimeValid && time.hostTime >= $0.value.start }
-                guard !active.isEmpty else { return [] }
+                let pending = takes
+                let hostTime = time.isHostTimeValid ? time.hostTime : nil
                 writer.async {
-                    for take in active.values { take.append(buffer) }
+                    for take in pending.values { take.append(buffer, hostTime: hostTime) }
                 }
-                return Array(active.keys)
+                // The shared reading covers the whole buffer. Only send it to takes
+                // that were already recording when the first sample arrived.
+                guard let hostTime else { return [] }
+                return pending.compactMap { hostTime >= $0.value.start ? $0.key : nil }
             }
         }
 
@@ -185,22 +187,28 @@ final class VoiceInput {
             ])
         }
 
-        fileprivate func append(_ buffer: AVReadOnlyAudioPCMBuffer) {
+        fileprivate func append(_ buffer: AVReadOnlyAudioPCMBuffer, hostTime: UInt64?) {
             guard !failed else { return }
             do {
-                if buffer.format == file.processingFormat {
+                // Without a timestamp we cannot safely distinguish pre-Record audio.
+                guard let hostTime else { throw CocoaError(.fileWriteUnknown) }
+                let delay = start > hostTime ? AVAudioTime.seconds(forHostTime: start - hostTime) : 0
+                let offset = (delay * buffer.format.sampleRate).rounded(.up).whole
+                guard offset < buffer.frameLength else { return }
+                let remaining = buffer.frameLength - offset
+                if offset == 0, buffer.format == file.processingFormat {
                     try file.write(from: buffer)
                 } else {
-                    let count = AVAudioFrameCount(buffer.frameLength)
+                    let count = AVAudioFrameCount(remaining)
                     guard buffer.format.sampleRate == file.processingFormat.sampleRate,
                           let mono = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count),
                           let channel = mono.floatChannelData?[0], case let .float(samples) = buffer.channelData(0)
                     else { throw CocoaError(.fileWriteUnknown) }
                     mono.frameLength = count
-                    for i in 0..<buffer.frameLength { channel[i] = samples[i * buffer.stride] }
+                    for i in 0..<remaining { channel[i] = samples[(offset + i) * buffer.stride] }
                     try file.write(from: mono)
                 }
-                frames.withLock { $0 += Int64(buffer.frameLength) }
+                frames.withLock { $0 += Int64(remaining) }
             } catch { failure.withLock { $0 = true } }
         }
 
