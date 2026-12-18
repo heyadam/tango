@@ -44,7 +44,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ### Design systems
 
-[Design system libraries](design-system-components-plan.md) appear in the Component menu, toolbar and Patch Library. Built-in iOS, local and GitHub libraries share the catalog. Use qualified names such as `Market/Button` in `insert_component` and `Market/Sheet` in `insert_template` when names overlap. A designer reviews changes in the manager or the document before applying them.
+[Design system libraries](design-system-components-plan.md) appear in the Component menu, toolbar and Patch Library. Built-in iOS, local and GitHub libraries share the catalog. Use qualified names such as `Market/Button` in `insert_component` and `Market/Sheet` in `insert_template` when names overlap. The app delegate and Design Systems scene route `tango://install` links to a GitHub preview, or a refresh of the matching source. The manager searches the selected library and reuses the Patch Library preview and port details. Updates appear by open prototype, with the destination and any conflicts shown before applying.
 
 ### Selection, the Inspector and adding views
 

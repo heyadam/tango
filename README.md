@@ -87,6 +87,10 @@ Requires **macOS 27 or later**.
 
 ## Design systems
 
+[![Install in Tango](https://heyadam.github.io/tango/install/badge.svg)](https://heyadam.github.io/tango/install/#repo=heyadam/tango-ios&branch=main&path=iOS.tangolibrary)
+
+[**Tango iOS**](https://github.com/heyadam/tango-ios) is the official iOS design system and a GitHub template for creating your own library. Tango includes a snapshot for offline use. Open the badge to check for updates.
+
 Choose **Component → Manage Design Systems…** to duplicate the built-in iOS library, create a `.tangolibrary`, add one from disk or connect a GitHub repository. Tango checks for updates and lets you choose when to apply them to each prototype. See [Design system libraries](docs/design-system-components-plan.md).
 
 ## Gallery

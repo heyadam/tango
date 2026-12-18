@@ -34,6 +34,19 @@ nonisolated struct GitHubLibrary: Codable, Hashable, Sendable {
         self.path = folder
     }
 
+    /// GitHub folder links omit the boundary between a branch and its path.
+    /// Honor an explicitly entered branch with slashes. Keep both fields editable.
+    static func folderLink(_ text: String, branch: String) -> Self? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "https", url.host == "github.com", url.user == nil, url.password == nil else { return nil }
+        let parts = url.pathComponents.dropFirst().map { $0 }
+        guard parts.count >= 5, parts[2] == "tree" else { return nil }
+        let tail = parts.dropFirst(3).joined(separator: "/")
+        let ref = !branch.isEmpty && tail.hasPrefix(branch + "/") ? branch : parts[3]
+        return try? Self(repository: parts[0] + "/" + parts[1], branch: ref,
+                         path: String(tail.dropFirst(ref.count + 1)))
+    }
+
     private func request(_ url: URL, token: String?, accept: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("Tango-Design-Systems", forHTTPHeaderField: "User-Agent")

@@ -360,3 +360,84 @@ extension DesignSystemTests {
         #expect(radius(store.fullDocument, row) == .number(27))
     }
 }
+
+extension DesignSystemTests {
+    @Test func pastedGitHubFolderLinksKeepEditableFields() throws {
+        let url = "https://github.com/example/design/tree/main/Team%20UI/Market.tangolibrary/?tab=readme"
+        let folder = try #require(GitHubLibrary.folderLink(url, branch: "main"))
+        #expect(folder.repository == "example/design")
+        #expect(folder.branch == "main")
+        #expect(folder.path == "Team UI/Market.tangolibrary")
+        let feature = url.replacingOccurrences(of: "/main/", with: "/feature/controls/")
+        #expect(GitHubLibrary.folderLink(feature, branch: "feature/controls")?.path == folder.path)
+        #expect(GitHubLibrary.folderLink("https://github.com/example/design", branch: "main") == nil)
+        #expect(GitHubLibrary.folderLink(url.replacingOccurrences(of: "github.com", with: "example.org"), branch: "main") == nil)
+    }
+
+    @Test func catalogSearchIncludesTemplatesAndMatchesAcrossGroupAndName() throws {
+        let store = DocumentStore()
+        let library = try #require(store.designLibraries.first { $0.id == DesignSystems.builtin.id })
+        func results(_ query: String) -> [PaperEditor.LibraryItem] {
+            library.groups.flatMap { library.items(in: $0, matching: query) }
+        }
+        #expect(results("  ").count == 28)
+        #expect(results("BUTTON controls").contains { $0.name == "Button" })
+        #expect(results("template sheet").contains { $0.name == "Sheet" })
+        #expect(results("unmatched123").isEmpty)
+    }
+}
+
+extension DesignSystemTests {
+    @Test func installLinksRoundTripAndRejectUnexpectedFields() throws {
+        let remote = try GitHubLibrary(repository: "example/team", branch: "design/v2",
+                                       path: "A + B/Color (#1)&é.tangolibrary")
+        #expect(try GitHubLibrary(installURL: #require(URL(string: remote.deepLink))) == remote)
+        #expect(remote.badge.contains(remote.installLink))
+        #expect(remote.installLink.contains("%2B"))
+        #expect(remote.installLink.contains("%26"))
+        let basic = "tango://install?repo=heyadam/tango-ios&path=iOS.tangolibrary"
+        #expect(try GitHubLibrary(installURL: #require(URL(string: basic))) == .official)
+        for invalid in [basic + "&token=secret", basic + "&path=other.tangolibrary", basic + "#other",
+                        basic + "&branch=..", basic.replacingOccurrences(of: "install?", with: "other?"),
+                        basic.replacingOccurrences(of: "iOS.", with: "%2E%2E%2FiOS.")] {
+            let url = try #require(URL(string: invalid))
+            #expect(throws: DesignSystem.Problem.self) { try GitHubLibrary(installURL: url) }
+        }
+    }
+
+    @Test func officialSourceRetainsItsIdentityAndHonorsManualSync() throws {
+        let store = DocumentStore()
+        let systems = DesignSystems()
+        store.designSystems = systems
+        let source = try #require(systems.sources.first)
+        #expect(source.remote == .official)
+        #expect(source.checksAutomatically)
+        systems.setAutomatic(source.id, false)
+        #expect(!systems.sources[0].checksAutomatically)
+        #expect(store.designLibraries.count == 1)
+        var impostor = source
+        impostor.remote = try GitHubLibrary(repository: "someone/clone", branch: "main", path: "iOS.tangolibrary")
+        #expect(throws: DesignSystem.Problem.self) { try systems.install(ComponentLibrary.bundled, source: impostor) }
+        try systems.install(ComponentLibrary.bundled, source: systems.sources[0])
+        #expect(store.designLibraries.count == 1)
+        #expect(store.insertComponent(DesignSystems.builtin.offered[0]) != nil)
+    }
+
+    /// Optional integration check against a freshly generated template and the public mirror.
+    @Test func liveStarterWhenRequested() async throws {
+        guard let path = ProcessInfo.processInfo.environment["TANGO_TEST_STARTER"] else { return }
+        let package = try DocumentPackage(libraryAt: URL(fileURLWithPath: path))
+        let store = DocumentStore()
+        store.designSystems = DesignSystems()
+        let installed = try install(package, in: store)
+        #expect(installed.offered.count == 23)
+        #expect(installed.templates.count == 5)
+        #expect(store.insertComponent(installed.offered[0]) != nil)
+        let result = try await GitHubLibrary.official.fetch(after: nil, token: nil)
+        let (_, live) = try #require(result)
+        #expect(live.document.designSystem?.id == ComponentLibrary.bundled.document.designSystem?.id)
+        #expect(live.document.components.count >= 23)
+        try store.designSystems.install(live, source: store.designSystems.sources[0])
+        #expect(store.designLibraries.count == 2)
+    }
+}

@@ -48,6 +48,8 @@ struct LibrarySnapshot: Identifiable {
         var remote: GitHubLibrary?
         var commit: String?
         var authenticated = false
+        var automatic: Bool?
+        var checksAutomatically: Bool { enabled && remote != nil && automatic != false }
 
         var isBuiltIn: Bool { id == DesignSystems.builtin.id }
         var cache: URL { DesignSystems.directory.appending(path: id.uuidString + ".tangolibrary") }
@@ -60,13 +62,16 @@ struct LibrarySnapshot: Identifiable {
     private(set) var sources: [Source]
     private(set) var loaded: [UUID: LibrarySnapshot]
     private(set) var issues: [UUID: String] = [:]
+    private(set) var lastChecked: [UUID: Date] = [:]
     private(set) var refreshing = Set<UUID>()
+    var pendingLink: URL?
     private var timer: Task<Void, Never>?
     private var defaults: UserDefaults?
+    private var cachedRevisions: [UUID: String] = [:]
 
     init() {
         let ios = Self.builtin
-        sources = [Source(id: ios.id, name: ios.name)]
+        sources = [Source(id: ios.id, name: ios.name, remote: .official)]
         loaded = [ios.id: ios]
     }
 
@@ -77,19 +82,27 @@ struct LibrarySnapshot: Identifiable {
         guard timer == nil else { return }
         defaults = .standard
         if let data = defaults?.data(forKey: Self.key), let saved = try? JSONDecoder().decode([Source].self, from: data) {
-            sources[0].enabled = saved.first(where: \.isBuiltIn)?.enabled ?? true
+            if let previous = saved.first(where: \.isBuiltIn) {
+                sources[0].enabled = previous.enabled
+                sources[0].automatic = previous.automatic
+                sources[0].commit = previous.commit
+            }
             sources += saved.filter { !$0.isBuiltIn }
         }
         timer = Task { [weak self] in
-            for source in self?.sources ?? [] where !source.isBuiltIn {
+            for source in self?.sources ?? [] {
                 if source.remote != nil, let cached = try? await Self.read(source.cache) {
-                    try? self?.install(cached, source: source)
+                    guard let current = self?.sources.first(where: { $0.id == source.id && $0.commit == source.commit }) else { continue }
+                    do {
+                        try self?.install(cached, source: current)
+                        self?.cachedRevisions[current.id] = current.commit
+                    } catch { self?.issues[current.id] = error.localizedDescription }
                 } else if source.local != nil {
                     await self?.reload(source.id)
                 }
             }
             while !Task.isCancelled {
-                for source in self?.sources ?? [] where source.enabled && source.remote != nil {
+                for source in self?.sources ?? [] where source.checksAutomatically {
                     await self?.reload(source.id)
                 }
                 try? await Task.sleep(for: .seconds(900))
@@ -118,11 +131,17 @@ struct LibrarySnapshot: Identifiable {
     }
 
     func connect(_ remote: GitHubLibrary, token: String?, replacing local: Source? = nil) async throws {
-        guard let (sha, package) = try await remote.fetch(after: nil, token: token),
-              let system = package.document.designSystem else {
+        guard let (sha, package) = try await remote.fetch(after: nil, token: token) else {
             throw Problem.invalid("GitHub did not return a design system.")
         }
-        let source = try subscription(to: system, remote: remote, sha: sha, authenticated: token != nil, replacing: local)
+        try finishConnection(remote, sha: sha, package: package, token: token, replacing: local)
+    }
+
+    func finishConnection(_ remote: GitHubLibrary, sha: String, package: DocumentPackage, token: String?,
+                          replacing local: Source? = nil, automatic: Bool = true) throws {
+        guard let system = package.document.designSystem else { throw Problem.invalid("Missing library identity.") }
+        var source = try subscription(to: system, remote: remote, sha: sha, authenticated: token != nil, replacing: local)
+        source.automatic = automatic
         try Task.checkCancellation()
         if let token { try GitHubLibrary.vault.set(token, for: source.id.uuidString) }
         do { try install(package, source: source, cache: true) }
@@ -153,7 +172,7 @@ struct LibrarySnapshot: Identifiable {
     }
 
     func reload(_ id: UUID) async {
-        guard let source = sources.first(where: { $0.id == id }), !source.isBuiltIn,
+        guard let source = sources.first(where: { $0.id == id }),
               refreshing.insert(id).inserted else { return }
         defer { refreshing.remove(id) }
         do {
@@ -163,19 +182,20 @@ struct LibrarySnapshot: Identifiable {
                 try install(package, source: current)
             } else if let remote = source.remote {
                 let token = source.authenticated ? try GitHubLibrary.vault.readValue(for: id.uuidString) : nil
-                let result = try await remote.fetch(after: loaded[id] == nil ? nil : source.commit, token: token)
+                let result = try await remote.fetch(after: cachedRevisions[id], token: token)
                 if let (sha, package) = result, var current = sources.first(where: { $0.id == id && $0.remote == remote }) {
                     current.commit = sha
                     try install(package, source: current, cache: true)
                 }
             }
             issues[id] = nil
+            lastChecked[id] = .now
         } catch { issues[id] = error.localizedDescription }
     }
 
     func install(_ package: DocumentPackage, source: Source, cache: Bool = false) throws {
         let library = try LibrarySnapshot(package)
-        guard library.id == source.id, !source.isBuiltIn else {
+        guard library.id == source.id, !source.isBuiltIn || (source.remote == .official && library.name == Self.builtin.name) else {
             throw Problem.invalid("The library identity changed. Add it separately.")
         }
         for other in loaded.values where other.id != source.id {
@@ -195,14 +215,25 @@ struct LibrarySnapshot: Identifiable {
         LibraryPreview.shared.invalidate()
         loaded[source.id] = library
         issues[source.id] = nil
+        if cache {
+            cachedRevisions[source.id] = source.commit
+            lastChecked[source.id] = .now
+        }
         save()
+    }
+
+    func setAutomatic(_ id: UUID, _ value: Bool) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].automatic = value
+        save()
+        if sources[i].checksAutomatically { Task { await reload(id) } }
     }
 
     func enable(_ id: UUID, _ enabled: Bool) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[i].enabled = enabled
         save()
-        if enabled { Task { await reload(id) } }
+        if enabled && (sources[i].local != nil || sources[i].checksAutomatically) { Task { await reload(id) } }
     }
 
     func remove(_ source: Source) throws {
@@ -211,6 +242,8 @@ struct LibrarySnapshot: Identifiable {
         if source.remote != nil { try? FileManager.default.removeItem(at: source.cache) }
         sources.removeAll { $0.id == source.id }
         loaded[source.id] = nil
+        cachedRevisions[source.id] = nil
+        lastChecked[source.id] = nil
         issues[source.id] = nil
         save()
     }

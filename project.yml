@@ -39,6 +39,10 @@ targets:
         NSMicrophoneUsageDescription: A prototype you are running reacts to how loud it is, or listens to what you say.
         NSLocationWhenInUseUsageDescription: A prototype you are running uses your location.
         NSSpeechRecognitionUsageDescription: A prototype you are running turns what you say into text, on this Mac.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.heyadam.tango.install
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [tango]
         CFBundleDocumentTypes:
           - CFBundleTypeName: tango Design System
             CFBundleTypeRole: Editor

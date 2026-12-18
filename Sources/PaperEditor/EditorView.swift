@@ -51,7 +51,10 @@ public struct EditorScene: Scene {
 
         Window("Design Systems", id: DesignSystemsView.windowID) {
             DesignSystemsView(systems: .shared)
+                .keepsWindowOpener()
+                .onOpenURL { url in DesignSystems.shared.pendingLink = url }
         }
+        .handlesExternalEvents(matching: ["install"])
         .defaultSize(width: 850, height: 620)
 
         Window("Extensions", id: ExtensionManagerView.windowID) {

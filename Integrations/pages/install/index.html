@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Install a design system in Tango</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:light-dark(#f4f5fa,#111219);font:16px/1.5 system-ui,sans-serif;padding:20px}
+main{width:min(100%,460px);min-width:0;background:light-dark(white,#20212a);border:1px solid #8883;border-radius:22px;padding:clamp(20px,6vw,38px);box-shadow:0 16px 60px #0001}
+strong{color:light-dark(#5147b5,#b2b4ff);font-weight:650}h1{font-size:28px;letter-spacing:-.04em;margin:14px 0;line-height:1.2}p,small{color:light-dark(#555768,#c3c4cf)}a{color:inherit}#open{display:block;background:#5047cb;color:white;padding:12px;text-align:center;border-radius:12px;text-decoration:none;font-weight:600;margin:24px 0 16px}#open:hover{background:#433bb6}
+dl{font-size:14px;display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:24px 0}dt{opacity:.7}dd{margin:0;overflow-wrap:anywhere;font-weight:550}small{display:block;text-align:center}
+</style>
+<main>
+<strong>Tango for Mac</strong>
+<h1>Install a design system</h1>
+<p id="status">Open a library badge from a GitHub repository to continue.</p>
+<div id="details" hidden>
+<dl><dt>Repository</dt><dd id="repo"></dd><dt>Branch</dt><dd id="branch"></dd><dt>Library</dt><dd id="path"></dd></dl>
+<a id="open">Open in Tango</a>
+</div>
+<small>Need the app? <a href="https://github.com/heyadam/tango/releases/latest">Download Tango for Mac</a></small>
+</main>
+<script>
+const params = new URLSearchParams(location.hash.slice(1));
+const repo = params.get('repo'), branch = params.get('branch') ?? 'main', path = params.get('path');
+const clean = s => s && !/[\\\x00-\x1f\x7f]/.test(s) && s.split('/').every(p => p && p !== '.' && p !== '..');
+if ([...params.keys()].every(k => ['repo','branch','path'].includes(k) && params.getAll(k).length === 1)
+    && clean(repo) && /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo) && clean(branch) && clean(path) && path.endsWith('.tangolibrary')) {
+  for (const [key,value] of Object.entries({repo,branch,path})) document.getElementById(key).textContent = value;
+  document.getElementById('status').textContent = 'Review this library in Tango. If the app doesn’t open automatically, use the button below.';
+  document.getElementById('details').hidden = false;
+  const link = 'tango://install?repo=' + encodeURIComponent(repo) + '&branch=' + encodeURIComponent(branch) + '&path=' + encodeURIComponent(path);
+  document.getElementById('open').href = link;
+  location.href = link;
+}
+</script>
+</html>

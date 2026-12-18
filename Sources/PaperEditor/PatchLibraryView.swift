@@ -103,7 +103,7 @@ enum LibraryCategory: Hashable, Identifiable {
         case .views: "square.on.square"
         case let .patches(category): category.symbolName
         case .package: "puzzlepiece.extension"
-        case .shelf: "iphone.gen3"
+        case let .shelf(name): name == "iOS" ? "iphone.gen3" : "square.stack.3d.up"
         }
     }
 }
@@ -428,7 +428,7 @@ struct PatchLibraryView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search", text: $query, prompt: Text("Search views and patches"))
+            TextField("Search", text: $query, prompt: Text("Search views, patches and components"))
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($searchFocused)
@@ -526,8 +526,17 @@ struct PatchLibraryView: View {
 
     // MARK: Detail
 
+    private func requiredUpdate(for item: LibraryItem) -> LibrarySnapshot? {
+        switch item {
+        case let .component(component, _): store?.requiredUpdate(for: component)
+        case let .template(template): store?.requiredUpdate(for: template)
+        default: nil
+        }
+    }
+
     @ViewBuilder private var detail: some View {
         if let item = selected {
+            let update = requiredUpdate(for: item)
             VStack(spacing: 0) {
                 ScrollView {
                     LibraryDetail(item: item)
@@ -536,16 +545,17 @@ struct PatchLibraryView: View {
                 }
                 Divider()
                 HStack {
-                    Text(note(for: item))
+                    Text(update.map { "Update \($0.name) before inserting this item." } ?? note(for: item))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Spacer()
                     if case let .component(component, _) = item, let store,
-                       let library = store.source(of: component), !library.changed(in: store).isEmpty {
+                       let library = store.source(of: component),
+                       library.changed(in: store).contains(where: { $0.id == component.id }) {
                         Button("Update Available…") { store.reviewingLibrary = library }
                     }
-                    Button("Insert") { pick(item) }
+                    Button(update == nil ? "Insert" : "Review Update…") { pick(item) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(!isAvailable(item))
@@ -587,7 +597,7 @@ struct PatchLibraryView: View {
 }
 
 /// What the Patch Library says about one view or patch.
-private struct LibraryDetail: View {
+struct LibraryDetail: View {
     let item: LibraryItem
 
     var body: some View {
@@ -691,7 +701,7 @@ final class LibraryPreview {
         guard var document = Self.document(for: item) else { return nil }
         var assets: [String: Data] = [:]
         if case let .shelf(name) = item.category,
-           let library = DesignSystems.shared.enabled.first(where: { $0.name == name }) {
+           let library = DesignSystems.shared.loaded.values.first(where: { $0.name == name }) {
             assets = library.package.assets
             for definition in library.definitions { document.adopt(definition) }
         }

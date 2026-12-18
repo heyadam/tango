@@ -41,7 +41,7 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 
 ### Files
 
-The source for all controls and templates is [iOS.tangolibrary](../Sources/PaperGallery/DesignSystems/iOS.tangolibrary). See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
+[Tango iOS](https://github.com/heyadam/tango-ios) is the source for controls and templates. The [bundled snapshot](../Sources/PaperGallery/DesignSystems/iOS.tangolibrary) supplies the player, offline startup, tools and tests. Refresh the snapshot from a reviewed commit of the official package and run the library ID and template tests. The Mac editor also follows the official main branch when automatic sync is enabled. See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
 
 ### Tokens and measures
 

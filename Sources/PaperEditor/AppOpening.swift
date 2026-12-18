@@ -14,7 +14,9 @@ public final class TangoAppDelegate: NSObject, NSApplicationDelegate {
 
     public func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            if PaperExtension.isPackage(url) {
+            if url.scheme?.lowercased() == "tango" {
+                AppWindows.openLibrary(url)
+            } else if PaperExtension.isPackage(url) {
                 AppWindows.openExtension(url)
             } else {
                 NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
@@ -30,7 +32,16 @@ public final class TangoAppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum AppWindows {
     static var openWindow: OpenWindowAction? {
-        didSet { if openWindow != nil, !ExtensionStore.shared.pendingOpens.isEmpty { showExtensions() } }
+        didSet {
+            if !ExtensionStore.shared.pendingOpens.isEmpty { showExtensions() }
+            if DesignSystems.shared.pendingLink != nil { openWindow?(id: DesignSystemsView.windowID) }
+        }
+    }
+
+    static func openLibrary(_ url: URL) {
+        DesignSystems.shared.pendingLink = url
+        NSApp.activate()
+        openWindow?(id: DesignSystemsView.windowID)
     }
 
     static func openExtension(_ url: URL) {
