@@ -18,6 +18,16 @@ import PaperModel
     }
     """#
 
+    @Test func aListingWithOverflowingNumbersKeepsTheSameAssetsOffline() throws {
+        let data = Data(#"{"sky":{"name":"Sky","authors":{"Ann":{"role":-1e309}},"download_count":-1e309,"tags":["blue"]}}"#.utf8)
+        let saved = try #require(PolyHaven.slimmed(data))
+        let assets = PolyHaven.assets(in: saved)
+        #expect(assets == PolyHaven.assets(in: data))
+        let sky = try #require(assets.first)
+        #expect(sky.name == "Sky" && sky.authors == "Ann" && sky.tags == ["blue"])
+        #expect(sky.downloads == -Double.greatestFiniteMagnitude)
+    }
+
     @Test func namesReadBackAndRefuseWhatIsNotOne() throws {
         let name = try #require(PolyHaven.Name("polyhaven:sunset_jhbcentral@2k"))
         #expect(name.slug == "sunset_jhbcentral" && name.resolution == "2k")

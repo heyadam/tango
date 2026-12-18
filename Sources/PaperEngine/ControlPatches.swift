@@ -224,9 +224,10 @@ public struct ControlRange: Sendable, Equatable {
         }
         let v = value.isFinite ? value : 0
         guard v != 0 else { return ControlRange(min: 0, max: 100, step: 1) }
-        let low = v < 0 ? 2 * v : 0
-        let high = v < 0 ? 0 : 2 * v
-        return ControlRange(min: low, max: high, step: niceStep((high - low) / 100))
+        let bound = (2 * v).clampedFinite
+        let low = v < 0 ? bound : 0
+        let high = v < 0 ? 0 : bound
+        return ControlRange(min: low, max: high, step: niceStep((high - low).clampedFinite / 100))
     }
 
     /// The nearest of 1, 2 or 5 times a power of ten at or under `span`.
@@ -240,12 +241,15 @@ public struct ControlRange: Sendable, Equatable {
 
     /// `value` kept in the range and on its steps, as the panel writes it.
     public func fit(_ value: Double) -> Double {
-        let low = Swift.min(min, max), high = Swift.max(min, max)
+        let a = min.clampedFinite, b = max.clampedFinite
+        let low = Swift.min(a, b), high = Swift.max(a, b)
         var v = value.clampedFinite(low...high)
         if step > 0, step.isFinite {
-            v = low + ((v - low) / step).rounded() * step
+            let stepped = low + ((v - low) / step).rounded() * step
+            if stepped.isFinite { v = stepped }
             // Steps from a number such as 0.1 land a hair off; keep the digits a person typed.
-            v = (v * 1e9).rounded() / 1e9
+            let cleaned = (v * 1e9).rounded() / 1e9
+            if cleaned.isFinite { v = cleaned }
             v = v.clampedFinite(low...high)
         }
         return v

@@ -3,6 +3,7 @@ import Foundation
 import PaperEngine
 import PaperGallery
 import PaperModel
+import PaperRender
 
 /// The MCP server an outside coding agent (Claude Code, Codex, Cursor) talks to: JSON-RPC
 /// messages in, JSON-RPC messages out. No sockets here, so tests can drive it directly;
@@ -20,6 +21,18 @@ public final class AgentServer {
     public var openDocument: ((String?, DeviceTemplate?, GalleryItem?) throws -> (id: String, name: String, device: String))?
     /// Called when a tool call begins (`name`) and finishes (`nil`), for live UI indicators.
     public var onActivity: ((String?) -> Void)?
+
+    // One listener can serve several connections while a scene is preparing.
+    private var activeCalls = 0
+    private func beginCall(_ name: String) {
+        activeCalls += 1
+        onActivity?(name)
+    }
+
+    private func endCall() {
+        activeCalls -= 1
+        if activeCalls == 0 { onActivity?(nil) }
+    }
 
     public init(documents: OpenDocuments = .shared, variations: AgentVariationStore? = nil) {
         self.documents = documents
@@ -40,6 +53,54 @@ public final class AgentServer {
             return answers.isEmpty ? nil : Self.encode(answers)
         }
         return answer(parsed).map(Self.encode)
+    }
+
+    /// The live HTTP listener can suspend between messages in a batch.
+    func handleLive(_ body: Data) async -> Data? {
+        guard let parsed = try? JSONSerialization.jsonObject(with: body) else { return handle(body) }
+        if let batch = parsed as? [Any] {
+            var replies = [[String: Any]]()
+            for message in batch {
+                if let reply = await answerLive(message) { replies.append(reply) }
+            }
+            return replies.isEmpty ? nil : Self.encode(replies)
+        }
+        return await answerLive(parsed).map(Self.encode)
+    }
+
+    private func target(_ arguments: [String: Any]) throws -> DocumentStore {
+        if let variation = arguments["variation"] as? String, !variation.isEmpty {
+            return try variations.find(variation).store
+        }
+        return try documents.find(arguments["document"] as? String).store
+    }
+
+    private func answerLive(_ any: Any) async -> [String: Any]? {
+        guard let message = any as? [String: Any], message["method"] as? String == "tools/call",
+              let id = message["id"], !(id is NSNull), let params = message["params"] as? [String: Any],
+              let name = params["name"] as? String else { return answer(any) }
+        let args = params["arguments"] as? [String: Any] ?? [:]
+        guard let plan = ScenePreparation.Plan.work(name, args), invalidCall(name, args) == nil,
+              let store = try? target(args) else { return answer(any) }
+        let scope = store.scope
+        let revision = store.documentRevision
+        beginCall(name)
+        defer { endCall() }
+        var tools = AssistantToolbox(store: store, editName: Self.editName)
+        tools.preparation = await plan.prepare()
+        guard !Task.isCancelled else {
+            return Self.success(id: id, reply("Scene preparation cancelled.", isError: true))
+        }
+        guard (try? target(args)) === store, scope == store.scope else {
+            return Self.success(id: id, reply("Scene target changed during preparation. Retry with a document id.", isError: true))
+        }
+        guard name != "edit_document" || revision == store.documentRevision else {
+            return Self.success(id: id, reply("Document changed during preparation. Read its current state and retry.", isError: true))
+        }
+        var result = tools.call(name, input: args)
+        if !result.isError, name == "edit_document" { store.noteExternalAgentActivity() }
+        await result.finishShots()
+        return Self.success(id: id, reply(result.text, images: result.images, isError: result.isError))
     }
 
     private func answer(_ any: Any) -> [String: Any]? {
@@ -69,14 +130,14 @@ public final class AgentServer {
         case "ping":
             return Self.success(id: id, [:])
         case "tools/list":
-            return Self.success(id: id, ["tools": Self.tools])
+            return Self.success(id: id, ["tools": Self.mcpTools])
         case "tools/call":
             guard let name = params["name"] as? String, Self.tools.contains(where: { $0["name"] as? String == name }) else {
                 return Self.failure(id: id, code: -32602, message: "Unknown tool \(params["name"] ?? "")")
             }
-            onActivity?(name)
+            beginCall(name)
             let result = call(name, params["arguments"] as? [String: Any] ?? [:])
-            onActivity?(nil)
+            endCall()
             return Self.success(id: id, result)
         case "resources/list":
             return Self.success(id: id, ["resources": Self.resources])
@@ -124,27 +185,37 @@ public final class AgentServer {
         return ["content": content, "isError": isError]
     }
 
-    private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
-        func reply(_ text: String, images: [Data] = [], isError: Bool = false) -> [String: Any] {
-            Self.toolResult(
-                text, images: images.map { ($0.base64EncodedString(), AssistantToolResult.mediaType(for: $0)) }, isError: isError
-            )
-        }
+    private func reply(_ text: String, images: [Data] = [], isError: Bool = false) -> [String: Any] {
+        Self.toolResult(text, images: images.map { ($0.base64EncodedString(), AssistantToolResult.mediaType(for: $0)) }, isError: isError)
+    }
 
+    private func invalidCall(_ name: String, _ arguments: [String: Any]) -> [String: Any]? {
+        if name == "set_window", arguments["variation"] != nil {
+            return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
+        }
+        if let props = (Self.tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any],
+           let key = arguments.keys.sorted().first(where: { props[$0] == nil }) {
+            let allowed = props.keys.sorted().joined(separator: ", ")
+            return reply("Unknown argument \"\(key)\": \(name) takes \(allowed.isEmpty ? "no arguments" : allowed).", isError: true)
+        }
+        return nil
+    }
+
+    private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
+        if let error = invalidCall(name, arguments) { return error }
+        do {
+            return try runTool(name, arguments)
+        } catch let problem as OpenDocuments.NotFound {
+            return reply(problem.message, isError: true)
+        } catch {
+            return reply(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func runTool(_ name: String, _ arguments: [String: Any]) throws -> [String: Any] {
         switch name {
         case "list_documents":
-            let list = documents.all.map { entry, store -> [String: Any] in
-                var item: [String: Any] = ["id": entry.id, "name": entry.name, "front": documents.isFront(entry)]
-                if let scope = store.scope, let component = store.fullDocument.component(scope) {
-                    item["editing_component"] = component.name
-                }
-                let active = variations.list(for: store)
-                if !active.isEmpty {
-                    item["variations"] = active.map { ["id": $0.id, "title": $0.title] }
-                }
-                return item
-            }
-            return reply(AssistantToolbox.json(["documents": list]))
+            return reply(AssistantToolbox.json(["documents": openDocumentList(withComponent: true)]))
 
         case "new_document":
             let title = (arguments["name"] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
@@ -177,84 +248,64 @@ public final class AgentServer {
             }
 
         case "create_variation":
-            do {
-                let parent = try documents.find(arguments["document"] as? String).store
-                let title = arguments["title"] as? String ?? ""
-                let entry = try variations.create(title: title, in: parent)
-                return reply(AssistantToolbox.json([
-                    "variation": entry.id, "title": entry.title,
-                    "note": "Variation is now live in the Viewer Deck beside the document with mirrored touches. Pass variation: \"\(entry.id)\" to edit_document, get_document, view_prototype or interact_prototype.",
-                ]))
-            } catch {
-                return reply(error.localizedDescription, isError: true)
-            }
+            let parent = try documents.find(arguments["document"] as? String).store
+            let title = arguments["title"] as? String ?? ""
+            let entry = try variations.create(title: title, in: parent)
+            return reply(AssistantToolbox.json([
+                "variation": entry.id, "title": entry.title,
+                "note": "Variation is now live in the Viewer Deck beside the document with mirrored touches. Pass variation: \"\(entry.id)\" to edit_document, get_document, view_prototype or interact_prototype.",
+            ]))
 
         case "apply_variation":
             guard let id = arguments["variation"] as? String, !id.isEmpty else {
                 return reply("Missing \"variation\" id from create_variation.", isError: true)
             }
-            do {
-                let entry = try variations.apply(id)
-                // Named as list_documents names it: left out, a later call would go to
-                // whichever window is in front, which may be another document.
-                guard let document = documents.all.first(where: { $0.store === entry.parent })?.entry else {
-                    return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to its document as one undo step. It is the document now: the other variations were discarded, so their ids no longer work. Call list_documents to find that document's id, and pass it as `document`.")
-                }
-                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document \"\(document.name)\" (id \(document.id)) as one undo step. It is the document now: the other variations were discarded, so their ids no longer work. From here on pass document: \"\(document.id)\" in place of `variation`, so your calls reach this document and not whichever window is in front.")
-            } catch {
-                return reply(error.localizedDescription, isError: true)
-            }
+            let entry = try variations.apply(id)
+            // Named as list_documents names it: left out, a later call would go to
+            // whichever window is in front, which may be another document.
+            let doc = documents.all.first { $0.store === entry.parent }?.entry
+            let dest = doc.map { "the document \"\($0.name)\" (id \($0.id))" } ?? "its document"
+            let next = doc.map {
+                "From here on pass document: \"\($0.id)\" in place of `variation`, so your calls reach this document and not whichever window is in front."
+            } ?? "Call list_documents to find that document's id, and pass it as `document`."
+            return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to \(dest) as one undo step. It is the document now: the other variations were discarded, so their ids no longer work. \(next)")
 
         case "clear_variations":
-            do {
-                let parent = try documents.find(arguments["document"] as? String).store
-                let removed = variations.clear(in: parent)
-                return reply(removed == 0 ? "No MCP variations were open." : "Cleared \(removed) variation\(removed == 1 ? "" : "s") from the Viewer Deck.")
-            } catch let problem as OpenDocuments.NotFound {
-                return reply(problem.message, isError: true)
-            } catch {
-                return reply("\(error)", isError: true)
-            }
+            let parent = try documents.find(arguments["document"] as? String).store
+            let removed = variations.clear(in: parent)
+            return reply(removed == 0 ? "No MCP variations were open." : "Cleared \(removed) variation\(removed == 1 ? "" : "s") from the Viewer Deck.")
 
         case "set_window":
-            // A variation is a document without a window of its own.
-            if let variation = arguments["variation"] as? String, !variation.isEmpty {
-                return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
-            }
-            do {
-                let store = try documents.find(arguments["document"] as? String).store
-                let result = Self.setWindow(store, arguments)
-                return reply(result.text, isError: result.isError)
-            } catch let problem as OpenDocuments.NotFound {
-                return reply(problem.message, isError: true)
-            } catch {
-                return reply("\(error.localizedDescription)", isError: true)
-            }
+            let store = try documents.find(arguments["document"] as? String).store
+            let result = Self.setWindow(store, arguments)
+            return reply(result.text, isError: result.isError)
 
         case "get_reference":
-            let store = try? documents.find(arguments["document"] as? String).store
-            let registry = store?.registry ?? ExtensionStore.shared.registry()
-            let components = store?.fullDocument.components ?? []
-            return reply(referenceText(topics: arguments["topics"] as? [String], registry: registry, components: components))
+            var store = documents.front?.store
+            if let wanted = arguments["document"] {
+                guard let key = wanted as? String else { return reply("\"document\" must be text.", isError: true) }
+                store = try documents.find(key).store
+            }
+            var topics: [String]?
+            if let wanted = arguments["topics"] {
+                guard let list = wanted as? [String] else {
+                    return reply("\"topics\" must be an array of topic names, such as [\"sketch\"].", isError: true)
+                }
+                let unknown = list.filter { !Self.referenceTopics.contains($0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)) }
+                if !unknown.isEmpty {
+                    return reply("Unknown topic(s): \(unknown.joined(separator: ", ")). Topics: \(Self.referenceTopics.joined(separator: ", ")).", isError: true)
+                }
+                topics = list
+            }
+            return reply(referenceText(for: store, topics: topics))
 
         default:
-            do {
-                let store: DocumentStore
-                if let variationID = arguments["variation"] as? String, !variationID.isEmpty {
-                    store = try variations.find(variationID).store
-                } else {
-                    store = try documents.find(arguments["document"] as? String).store
-                }
-                let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
-                if !result.isError, name == "edit_document" || name == "undo" || name == "redo" {
-                    store.noteExternalAgentActivity()
-                }
-                return reply(result.text, images: result.images, isError: result.isError)
-            } catch let problem as OpenDocuments.NotFound {
-                return reply(problem.message, isError: true)
-            } catch {
-                return reply("\(error.localizedDescription)", isError: true)
+            let store = try target(arguments)
+            let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
+            if !result.isError, name == "edit_document" || name == "undo" || name == "redo" {
+                store.noteExternalAgentActivity()
             }
+            return reply(result.text, images: result.images, isError: result.isError)
         }
     }
 
@@ -268,15 +319,6 @@ public final class AgentServer {
     static func setWindow(_ store: DocumentStore, _ arguments: [String: Any]) -> (text: String, isError: Bool) {
         var problems: [String] = []
 
-        // Every argument by the kind it must be, so a misspelling or a "false" in quotes is
-        // reported instead of read as left out.
-        let kinds: [String: String] = [
-            "mode": "text", "pane": "text", "viewer_placement": "text",
-            "canvas": "true or false", "patches": "true or false", "viewer": "true or false", "tools": "true or false",
-        ]
-        for key in arguments.keys.sorted() where key != "document" && kinds[key] == nil {
-            problems.append("Unknown argument \"\(key)\": set_window takes \(kinds.keys.sorted().joined(separator: ", ")).")
-        }
         func text(_ key: String) -> String? {
             guard let value = arguments[key] else { return nil }
             guard let text = value as? String else {
@@ -442,9 +484,25 @@ public final class AgentServer {
         throw AssistantToolbox.Problem("Opened a new document window, but it has not registered yet. Call list_documents before editing.")
     }
 
+    private func openDocumentList(withComponent: Bool) -> [[String: Any]] {
+        documents.all.map { entry, store in
+            var item: [String: Any] = ["id": entry.id, "name": entry.name, "front": documents.isFront(entry)]
+            if withComponent, let scope = store.scope, let component = store.fullDocument.component(scope) {
+                item["editing_component"] = component.name
+            }
+            let active = variations.list(for: store)
+            if !active.isEmpty { item["variations"] = active.map { ["id": $0.id, "title": $0.title] } }
+            return item
+        }
+    }
+
+    static let referenceTopics = ["core", "patches", "components", "tools", "shaders", "scenes", "assets", "sketch", "all"]
+
     /// Builds either the concise default core reference + topic index, specific requested
     /// topics, or the complete reference when `topics` includes `"all"`.
-    func referenceText(topics rawTopics: [String]?, registry: PatchRegistry, components: [ComponentDefinition]) -> String {
+    func referenceText(for store: DocumentStore?, topics rawTopics: [String]?) -> String {
+        let registry = store?.registry ?? ExtensionStore.shared.registry()
+        let components = store?.fullDocument.components ?? []
         guard let rawTopics, !rawTopics.isEmpty else {
             let core = AssistantPrompt.reference(topics: [.core], registry: registry, components: components)
             return Self.pacingGuide + "\n\n" + core + "\n\n" + Self.topicIndex
@@ -462,9 +520,6 @@ public final class AgentServer {
             sections.append(AssistantPrompt.reference(topics: promptTopics, registry: registry, components: components))
         }
         if lowered.contains("sketch") { sections.append(Self.sketchGuide) }
-        if sections.isEmpty {
-            return "Unknown topic(s): \(rawTopics.joined(separator: ", ")). " + Self.topicIndex
-        }
         return sections.joined(separator: "\n\n")
     }
 
@@ -630,7 +685,7 @@ public final class AgentServer {
     - Call `get_changes` with `pictures` true. It lists what differs from the starting point: views \
     changed (each property from and to), added, removed, moved and reordered; patches and cables; and \
     under `motion` every animation whose feel changed, with what it drives, what starts it, and its \
-    numbers as SwiftUI and Reanimated write them.
+    numbers as SwiftUI, Reanimated and CSS write them.
     - Find each change in the code by its `source` and make it there, in the code's own way. If the \
     value comes from a token or a shared style, either change the token (say how many places that \
     affects) or override it locally, whichever the change calls for; when unsure, ask.
@@ -657,13 +712,7 @@ public final class AgentServer {
 
     private func readResource(_ uri: String) -> [String: Any]? {
         if uri == "tango://documents" {
-            let list = documents.all.map { entry, store -> [String: Any] in
-                var item: [String: Any] = ["id": entry.id, "name": entry.name, "front": documents.isFront(entry)]
-                let active = variations.list(for: store)
-                if !active.isEmpty { item["variations"] = active.map { ["id": $0.id, "title": $0.title] } }
-                return item
-            }
-            return ["uri": uri, "mimeType": "application/json", "text": AssistantToolbox.json(["documents": list])]
+            return ["uri": uri, "mimeType": "application/json", "text": AssistantToolbox.json(["documents": openDocumentList(withComponent: false)])]
         }
         if uri == "tango://document/front" {
             guard let store = documents.front?.store else {
@@ -673,12 +722,8 @@ public final class AgentServer {
         }
         if uri.hasPrefix("tango://reference/") {
             let topic = String(uri.dropFirst("tango://reference/".count))
-            let valid = Set(AssistantPrompt.ReferenceTopic.allCases.map(\.rawValue) + ["sketch"])
-            guard valid.contains(topic) else { return nil }
-            let store = documents.front?.store
-            let registry = store?.registry ?? ExtensionStore.shared.registry()
-            let components = store?.fullDocument.components ?? []
-            return ["uri": uri, "mimeType": "text/markdown", "text": referenceText(topics: [topic], registry: registry, components: components)]
+            guard Self.referenceTopics.contains(topic) else { return nil }
+            return ["uri": uri, "mimeType": "text/markdown", "text": referenceText(for: documents.front?.store, topics: [topic])]
         }
         return nil
     }
@@ -729,7 +774,7 @@ public final class AgentServer {
             Carry the designer's tango changes back into code.\(notes)
             1. Call `get_changes` with `pictures: true`.
             2. If you haven't read it yet, call `get_reference` with `topics: ["sketch"]`.
-            3. Apply every visual, layout, and `motion` (SwiftUI/Reanimated spring/easing) change in code using each item's `source`.
+            3. Apply every visual, layout, and `motion` (SwiftUI/Reanimated/CSS spring/easing) change in code using each item's `source`.
             4. Summarize what changed file by file, then call `mark_baseline`.
             """
         case "ideate_variations":
@@ -777,11 +822,13 @@ public final class AgentServer {
 
     private static func tool(
         _ name: String, _ description: String, _ properties: [String: Any] = [:], required: [String] = [],
-        readOnly: Bool = false, forDocument: Bool = true, forVariation: Bool = false
+        readOnly: Bool = false, forDocument: Bool = true, forVariation: Bool = true
     ) -> [String: Any] {
         var all = properties
-        if forDocument { all["document"] = documentArgument }
-        if forVariation { all["variation"] = variationArgument }
+        if forDocument {
+            all["document"] = documentArgument
+            if forVariation { all["variation"] = variationArgument }
+        }
         return [
             "name": name,
             "description": description,
@@ -790,16 +837,33 @@ public final class AgentServer {
         ]
     }
 
+    // Strict schemas for MCP `tools/list`; `ChatRequest.tools` keeps the base shapes.
+    private static let mcpTools: [[String: Any]] = tools.map { tool in
+        var copy = tool
+        if var schema = copy["inputSchema"] as? [String: Any] {
+            schema["additionalProperties"] = false
+            copy["inputSchema"] = schema
+        }
+        return copy
+    }
+
+    private static let replayInputs: [String: Any] = [
+        "scene": ["type": "string", "description": "Optional name or id of the single top-level scene."],
+        "frames": ["type": "integer", "minimum": 1, "maximum": 90, "description": "Replay length, default 32."] as [String: Any],
+        "replay": ["type": "string", "enum": ["pan", "RayRoom", "Midnight", "Cloudline"],
+                   "description": "Default pan. Named scripts require the corresponding example."] as [String: Any],
+    ]
+
     static let tools: [[String: Any]] = [
         tool(
             "get_reference",
             "How a tango prototype is made, its operations, views, patches, components, shaders, scenes, design tools, and sketching from code. By default returns the concise core guide (~3.5k tokens) + a topic index; pass `topics` (e.g. [\"patches\",\"components\"] or [\"sketch\"] or [\"all\"]) for specific sections.",
             ["topics": [
                 "type": "array",
-                "items": ["type": "string", "enum": ["core", "patches", "components", "tools", "shaders", "scenes", "assets", "sketch", "all"]],
+                "items": ["type": "string", "enum": referenceTopics],
                 "description": "Which reference sections to return. Omit for concise core + index; pass [\"all\"] for everything.",
             ]],
-            readOnly: true
+            readOnly: true, forVariation: false
         ),
         tool(
             "list_documents",
@@ -818,8 +882,14 @@ public final class AgentServer {
         ),
         tool(
             "get_document",
-            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error.",
-            readOnly: true, forVariation: true
+            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error. Large scenes return an outline. Pass scene for focused inspection.",
+            [
+                "scene": ["type": "string", "description": "Inspect just this scene view by id or name, with camera diagnostics."],
+                "object": ["type": "string", "description": "Within scene, show stored inputs and drivers for one object by name or id."],
+                "offset": ["type": "integer", "description": "Start of next scene page, zero based."],
+                "full_scenes": ["type": "boolean", "description": "Expand every scene and port in the document."],
+            ],
+            readOnly: true
         ),
         tool(
             "edit_document",
@@ -830,23 +900,35 @@ public final class AgentServer {
                     "description": "Operations, each an object with an `op`.",
                 ],
                 "preview": [
-                    "description": "Optional: true for a fresh screenshot after editing, or {tap?, view?, seconds?, screen?, frames?}.",
+                    "description": "Optional: true for a fresh screenshot after editing, or {tap?, view?, seconds?, screen?, frames?}, {scene, review:true} or {scene, shots}.",
                 ] as [String: Any],
             ],
-            required: ["operations"], forVariation: true
+            required: ["operations"]
         ),
         tool(
             "view_prototype",
             "See the prototype as the Viewer shows it, shader views included. Starts fresh unless `live: true` is passed (which captures the exact current frame of the designer's running Viewer). Optionally tap coordinates (`tap`) or a named view (`view`), then draw after `seconds`.",
             [
+                "scene": ["type": "string", "description": "Scene for shots or review."],
+                "review": ["type": "boolean", "description": "With scene, return one contact sheet showing the hero, alternate angle and detail. Omit custom shots."],
+                "shots": ["type": "array", "items": ["type": "object"], "description": "Scene inspection plus 1–4 fresh previews, each {yaw?, pitch?, distance?, seconds?, tap?:{x,y}}. Overrides affect only the picture."],
                 "tap": pointSchema.merging(["description": "Where to tap, in screen points."]) { $1 },
                 "view": ["type": "string", "description": "Tap the center of this view (name, id, or ref), resolved from live layout."],
                 "seconds": ["type": "number", "description": "How long to let it run before drawing. Use about 1 after a tap."],
                 "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."],
                 "live": ["type": "boolean", "description": "Capture the exact current interactive frame of the designer's running Viewer instead of starting fresh."],
                 "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes {id, name, x, y, width, height} of visible views."],
+                "size": [
+                    "type": "object",
+                    "properties": [
+                        "width": ["type": "number", "minimum": 1, "maximum": 3000],
+                        "height": ["type": "number", "minimum": 1, "maximum": 3000],
+                    ],
+                    "required": ["width", "height"],
+                    "description": "Draw the prototype with its screen at this size (each side 1 to 3000 points), to check that the layout follows the screen. The document keeps its own size. Starts fresh: with `live` it draws a fresh run at this size, not the live Viewer.",
+                ] as [String: Any],
             ],
-            readOnly: true, forVariation: true
+            readOnly: true
         ),
         tool(
             "interact_prototype",
@@ -872,13 +954,27 @@ public final class AgentServer {
                 "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."],
                 "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes of visible views at the end."],
             ],
-            required: ["steps"], readOnly: true, forVariation: true
+            required: ["steps"], readOnly: true
         ),
+        tool("profile_scene", "Profile a fresh 1× 3D replay. Returns frame and GPU timings, stage samples, effective settings, memory and rejected counts. Read-only.",
+             replayInputs, readOnly: true),
+        tool("capture_debug_view", "Return the normal PNG and diagnostic PNG for the same replay index, with legend and fallback reasons. Unavailable views omit their PNG.",
+             replayInputs.merging([
+                "view": ["type": "string", "enum": SceneDebugMode.allCases.map(\.rawValue)] as [String: Any],
+                "frame": ["type": "integer", "minimum": 0, "maximum": 89, "description": "Zero-based, less than frames. Defaults to 24 or the last frame."] as [String: Any],
+             ]) { $1 }, required: ["view"], readOnly: true),
+        tool("inspect_material", "Inspect effective material inputs, inherited values, package texture dimensions and warnings at the initial pose.",
+             ["scene": ["type": "string"], "object": ["type": "string", "description": "Exact object name or id."]],
+             required: ["object"], readOnly: true),
+        tool("compare_render_quality", "Compare original and requested ray quality on two alternating pairs. Inspect effective settings before interpreting the timing change.",
+             replayInputs.merging([
+                "quality": ["type": "string", "enum": ["Off", "Reflections", "Interactive", "Full", "Automatic"]] as [String: Any],
+             ]) { $1 }, required: ["quality"], readOnly: true),
         tool(
             "create_variation",
             "Create a live side-by-side variation cloned from the document and show it in tango's mirrored-touch Viewer Deck. Edit it by passing the returned `variation` id to edit_document/view_prototype/interact_prototype.",
             ["title": ["type": "string", "description": "Short label shown above this variation in the Viewer Deck, e.g. \"Compact Glass\"."]],
-            required: ["title"]
+            required: ["title"], forVariation: false
         ),
         tool(
             "apply_variation",
@@ -888,11 +984,12 @@ public final class AgentServer {
         ),
         tool(
             "clear_variations",
-            "Remove all MCP-created variations from the document's Viewer Deck."
+            "Remove all MCP-created variations from the document's Viewer Deck.",
+            forVariation: false
         ),
         tool(
             "set_window",
-            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector; either the graph or the Canvas can be hidden) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
+            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector; either the graph or the Canvas can be hidden) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Variations have no window. Pass their document instead. Returns the window's state.",
             [
                 "mode": ["type": "string", "enum": ["ide", "agents"], "description": "Which mode the window is in."],
                 "pane": ["type": "string", "enum": ["canvas", "patches", "closed"], "description": "Agents mode only: the pane beside the chat."],
@@ -901,7 +998,8 @@ public final class AgentServer {
                 "viewer": ["type": "boolean", "description": "Whether the Viewer is shown."],
                 "viewer_placement": ["type": "string", "enum": ["docked", "floating"], "description": "Whether the Viewer is attached in the window or floats beside it, for the current mode."],
                 "tools": ["type": "boolean", "description": "Whether the Viewer shows the design tools."],
-            ]
+            ],
+            forVariation: false
         ),
         tool("undo", "Undo the last change to the document, yours or the person's."),
         tool("redo", "Redo the change that was just undone."),
@@ -912,7 +1010,7 @@ public final class AgentServer {
         ),
         tool(
             "get_changes",
-            "What the person changed since the starting point, for writing into code: views changed (each property from and to), added, removed and moved, each with the `source` noted on it; patches and cables; and every animation whose feel changed, with its numbers in SwiftUI's and Reanimated's terms.",
+            "What the person changed since the starting point, for writing into code: views changed (each property from and to), added, removed and moved, each with the `source` noted on it; patches and cables; and every animation whose feel changed, with its numbers in SwiftUI's, Reanimated's and CSS's terms.",
             ["pictures": ["type": "boolean", "description": "Also return two images: the starting point, and the sketch now."]],
             readOnly: true
         ),

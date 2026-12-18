@@ -167,16 +167,18 @@ struct GeneralSettingsPane: View {
 
 // MARK: - AI
 
-/// Who can answer, one section each: Claude, OpenAI, Gemini, OpenRouter, and a server for local
-/// models. Each says what uses it and whether it is ready. Claude, OpenAI and Gemini can also
-/// answer through an agent program signed in on this Mac, which the pane warns is for
-/// development on one's own Mac only.
+/// Who can answer, one section each: Claude, OpenAI, Gemini, OpenCode Go, OpenRouter, and a
+/// server for local models. Each says what uses it and whether it is ready. Claude, OpenAI,
+/// Gemini and OpenCode Go can also answer through an agent program signed in on this Mac,
+/// which the pane warns is for development on one's own Mac only.
 struct AISettingsPane: View {
     let keys: AIKeys
     @AppStorage(AIKeys.asksFirstKey) private var asksFirst = true
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
     /// Read once when the pane opens: whether Apple's model can answer on this Mac.
     @State private var apple = AppleIntelligence.status
     /// What each provider on an account was found to be by its own program
@@ -195,6 +197,7 @@ struct AISettingsPane: View {
         if !claudeUsesKey { providers.append(.claude) }
         if openAIUsesAccount { providers.append(.openAI) }
         if geminiUsesAccount { providers.append(.gemini) }
+        if !openCodeUsesKey { providers.append(.openCode) }
         return providers
     }
 
@@ -259,6 +262,27 @@ struct AISettingsPane: View {
                     provider: .gemini
                 )
             }
+            Section {
+                Picker("Agent signs in with", selection: $openCodeUsesAccount) {
+                    Text("OpenCode Account").tag(true)
+                    Text("API Key").tag(false)
+                }
+                if openCodeUsesKey {
+                    APIKeyRow(keys: keys, account: AssistantProvider.openCode.keyAccount)
+                } else {
+                    problemRow(for: .openCode)
+                }
+            } header: {
+                ProviderHeader("OpenCode Go", status: openCodeUsesKey ? status(of: .openCode) : accountStatus(of: .openCode))
+            } footer: {
+                ProviderFooter(
+                    (openCodeUsesKey
+                        ? "Used by the agent. "
+                        : "The agent uses the OpenCode account signed in on this Mac. ")
+                        + "OpenCode Go is a monthly subscription: one allowance across models from many makers. With Extra Usage on in the OpenCode console, use past the allowance is billed to your balance there.",
+                    provider: .openCode
+                )
+            }
             OpenRouterSection(keys: keys)
             LocalModelsSection(keys: keys)
             Section {
@@ -291,6 +315,9 @@ struct AISettingsPane: View {
         // Every time the pane appears, not only the first: Settings' tabs keep its state, and
         // leaving the tab cancels a check under way.
         .onAppear { checkAccounts() }
+        // Go's catalog names its models and, on a key, is the menu; it needs no key to fetch.
+        // Not in previews, which stand in for every outside program and service.
+        .task { if AccountProbes.replacement == nil { await GoCatalog.refresh() } }
         .onChange(of: onAccounts) { checkAccounts() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             checkAccounts()

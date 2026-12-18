@@ -35,6 +35,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 |---|---|---|---|
 | `welcome` | `WelcomeView` | 1000×700 | Pre-warmed gallery carousel + ready AI prompt dock |
 | `ide` | `EditorView` (IDE, `player`) | 1440×900 | Default IDE workspace (graph, Inspector, docked Viewer) |
+| `scene-editor` | `SceneViewport` (Product in 3D) | 1140×700 | First Scene in the document with the initial cable values. Use `--scene scene-editor --doc Examples/ProductStudio.tango` for a larger scene in a Debug window. |
 | `ide-canvas` | `EditorView` (IDE + Canvas, `flow`) | 1440×900 | Multi-screen Canvas above Patch Graph |
 | `ide-assistant` | `EditorView` (IDE + Assistant sidebar, `card`) | 1440×900 | Sidebar chat with rehearsed edit transcript |
 | `agent-empty` | `EditorView` (Agents mode, `empty`) | 1440×900 | Empty-state chat surface + prominent composer |
@@ -49,7 +50,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 
 ## 2. Deep-Link Launches & File Watcher
 
-`build-debug.sh` caches `xcodegen generate` behind a SHA-256 stamp (`build/.xcodegen.sha` over `project.yml`, `Package.swift`, `App/`, `Player/`), passes `COMPILER_INDEX_STORE_ENABLE=NO`, skips redundant package resolution when unchanged, and forwards app flags after `--`:
+`build-debug.sh` caches `xcodegen generate` behind a SHA-256 stamp (`build/.xcodegen.sha` over `project.yml`, `Package.swift`, the root and `Tango.xcodeproj` `Package.resolved` lockfiles, and the file lists of `App/` and `Player/`), passes `COMPILER_INDEX_STORE_ENABLE=NO`, skips redundant package resolution when unchanged, and forwards app flags after `--`:
 
 ```bash
 # Deep-link straight into a scene (no clicking through Welcome/document open)
@@ -69,7 +70,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 `DevLaunch` reuses `papertool editor`'s flag vocabulary (also readable from `TANGO_DEV_ARGS`):
 
 - `--scene <id>`: expand any `PreviewCatalog` scene (subsequent flags override it)
-- `--surface <editor|welcome|gallery|settings-general|settings-ai|settings-agents|extensions>`
+- `--surface <editor|scene-editor|welcome|gallery|settings-general|settings-ai|settings-agents|extensions>`
 - `--doc <gallery-id|empty|path.tango>`
 - `--agent-mode`, `--canvas`, `--agent-pane <canvas|patches|inspector>`, `--agent-sidebar <viewer|inspector|views>`
 - `--viewer-docked`, `--viewer-floating`, `--select-layer <name>`, `--select-patch <name>`, `--shader-code`, `--quick-prompt`

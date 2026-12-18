@@ -217,6 +217,11 @@ import Testing
         #expect(entries.allSatisfy { $0.offset % 64 == 0 })
     }
 
+    @Test func thePackerRejectsMoreEntriesThanZIP32CanCount() {
+        let entry = USDZPacker.Entry(path: "a.usdc", data: Data())
+        #expect(USDZPacker.pack(Array(repeating: entry, count: 65_536)) == nil)
+    }
+
     @Test func thePackerWritesAZipEveryReaderCanList() throws {
         let one = Data((0..<1000).map { UInt8($0 % 251) }), two = Data("hello".utf8)
         let packed = try #require(USDZPacker.pack([.init(path: "a.usdc", data: one), .init(path: "t/b.jpg", data: two)]))

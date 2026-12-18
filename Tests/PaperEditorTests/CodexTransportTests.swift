@@ -430,6 +430,27 @@ import Testing
         #expect((line.reply(to: 1)?["result"] as? [String: Any])?["success"] as? Bool == false)
     }
 
+    @Test func codexCanInspectFramesFromTheActualPrototypeRecorder() async throws {
+        let setup = Setup()
+        let session = AssistantSession(store: DocumentStore()) { setup.transport }
+        defer { session.close() }
+        await session.send("Watch the transition")
+        let line = setup.line
+        await eventually { !line.requests("turn/start").isEmpty }
+        let tools = try #require(line.params("thread/start")["dynamicTools"] as? [[String: Any]])
+        #expect(tools.contains { $0["name"] as? String == "record_prototype" })
+        line.ask(7, "item/tool/call", [
+            "threadId": "t1", "turnId": "u1", "callId": "capture", "tool": "record_prototype",
+            "arguments": ["seconds": 0.4, "samples": 3],
+        ])
+        await eventually { line.reply(to: 7) != nil }
+        let result = try #require(line.reply(to: 7)?["result"] as? [String: Any])
+        let items = try #require(result["contentItems"] as? [[String: Any]])
+        #expect(items.map { $0["type"] as? String } == ["inputText", "inputImage", "inputImage", "inputImage"])
+        #expect((items.first?["text"] as? String)?.contains("0.000s, 0.200s, 0.400s") == true)
+        #expect(items.dropFirst().allSatisfy { ($0["imageUrl"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true })
+    }
+
     @Test func everyApprovalIsDeclinedAndUnknownRequestsRefused() async throws {
         let setup = Setup()
         try await setup.opened()
@@ -579,5 +600,59 @@ import Testing
         #expect(closes == ["bye"])
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         defaults.removePersistentDomain(forName: suite)
+    }
+
+    @Test func tokenUsageNotificationsEmitUsageMessages() async throws {
+        let line = FakeLine()
+        let suite = "CodexTransportTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-usage-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let transport = CodexTransport(line: line, defaults: defaults) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        var messages: [[String: Any]] = []
+        transport.onMessage = { messages.append($0) }
+        try await transport.start(progress: { _ in })
+        transport.send(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
+        await eventually { messages.contains { $0["type"] as? String == "model" } }
+        line.onLine?([
+            "method": "thread/tokenUsage/updated",
+            "params": [
+                "threadId": "t1",
+                "tokenUsage": [
+                    "modelContextWindow": 400_000,
+                    "last": [
+                        "inputTokens": 45_000,
+                        "cachedInputTokens": 20_000,
+                        "outputTokens": 1_200,
+                        "totalTokens": 46_200,
+                    ],
+                ],
+            ],
+        ])
+        let usage = try #require(messages.last { $0["type"] as? String == "usage" })
+        #expect(usage["used"] as? Int == 46_200)
+        #expect(usage["input"] as? Int == 45_000)
+        #expect(usage["cached"] as? Int == 20_000)
+        #expect(usage["output"] as? Int == 1_200)
+        #expect(usage["limit"] as? Int == 400_000)
+
+        // Cumulative `total` without per-request `last` must not overwrite context occupancy.
+        let countBefore = messages.count { $0["type"] as? String == "usage" }
+        line.onLine?([
+            "method": "thread/tokenUsage/updated",
+            "params": [
+                "threadId": "t1",
+                "tokenUsage": [
+                    "modelContextWindow": 400_000,
+                    "total": ["inputTokens": 900_000, "outputTokens": 50_000, "totalTokens": 950_000],
+                ],
+            ],
+        ])
+        #expect(messages.count { $0["type"] as? String == "usage" } == countBefore)
+        transport.stop()
     }
 }

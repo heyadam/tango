@@ -19,14 +19,25 @@ public struct DocumentFragment: Codable, Sendable {
     /// happens to read `photo.png` is words, not a reference.
     static let assetProperties: [LayerProperty] = [.image, .video]
 
-    /// The asset names `layers` refer to: a picture or movie property, or a scene's model.
+    static let sceneFiles = ["model", "texture", "normalMap", "armMap", "emissionMap", "heightMap", "scatterMask"]
+
+    /// The asset names `layers` refer to: a picture or movie property, a shader texture or a scene model.
     static func assetNames(in layers: [Layer], among names: Set<String>) -> Set<String> {
         var found: Set<String> = []
         func visit(_ layer: Layer) {
             for property in assetProperties {
                 if case let .text(text)? = layer.properties[property], names.contains(text) { found.insert(text) }
             }
+            if let shader = layer.shader {
+                for input in ShaderSource.uniforms(of: shader) where input.kind == .texture {
+                    if case let .text(name)? = shader.inputs[input.name], names.contains(name) { found.insert(name) }
+                }
+            }
+            if let sky = layer.scene?.environmentFile, names.contains(sky) { found.insert(sky) }
             for object in layer.scene?.objects ?? [] {
+                for key in sceneFiles {
+                    if case let .text(file)? = object.values[key], names.contains(file) { found.insert(file) }
+                }
                 if let model = object.model, names.contains(model) { found.insert(model) }
             }
             layer.children.forEach(visit)
@@ -48,14 +59,32 @@ public struct DocumentFragment: Codable, Sendable {
         for property in assetProperties {
             if case let .text(text)? = copy.properties[property], let new = renamed[text] { copy.properties[property] = .text(new) }
         }
+        if var shader = copy.shader {
+            for input in ShaderSource.uniforms(of: shader) where input.kind == .texture {
+                if case let .text(name)? = shader.inputs[input.name], let new = renamed[name] {
+                    shader.inputs[input.name] = .text(new)
+                }
+            }
+            copy.shader = shader
+        }
+        renameSceneFiles(in: &copy, renamed)
+        copy.children = copy.children.map { renaming($0, renamed) }
+        return copy
+    }
+
+    static func renameSceneFiles(in copy: inout Layer, _ renamed: [String: String]) {
         if var scene = copy.scene {
+            if let sky = scene.environmentFile, let new = renamed[sky] { scene.values["environment"] = .text(new) }
             for index in scene.objects.indices {
+                for key in sceneFiles {
+                    if case let .text(file)? = scene.objects[index].values[key], let new = renamed[file] {
+                        scene.objects[index].values[key] = .text(new)
+                    }
+                }
                 if let model = scene.objects[index].model, let new = renamed[model] { scene.objects[index].model = new }
             }
             copy.scene = scene
         }
-        copy.children = copy.children.map { renaming($0, renamed) }
-        return copy
     }
 }
 

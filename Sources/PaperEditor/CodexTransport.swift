@@ -140,6 +140,7 @@ public final class CodexTransport: AssistantTransport {
     /// A turn's effort stays for the turns after it, so Default sends this back.
     private var threadEffort: String?
     private var fastTiers: [String: String] = [:]
+    private var contextWindows: [String: Int] = [:]
 
     // The turn under way.
     private enum Turn { case idle, starting, running(String) }
@@ -323,6 +324,10 @@ public final class CodexTransport: AssistantTransport {
                 efforts[id] = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
                 fastTiers[id] = Self.fastTier(of: model)
                 if let effort = model["defaultReasoningEffort"] as? String { defaultEfforts[id] = effort }
+                if let cw = AssistantContextWindow.nonNegativeInt(model["contextWindow"])
+                    ?? AssistantContextWindow.nonNegativeInt(model["maxContextTokens"]), cw > 0 {
+                    contextWindows[id] = cw
+                }
             }
             cursor = answer["nextCursor"] as? String
             if cursor == nil { break }
@@ -623,11 +628,45 @@ public final class CodexTransport: AssistantTransport {
             if params["willRetry"] as? Bool != true, let message = (params["error"] as? [String: Any])?["message"] as? String {
                 lastError = message
             }
+        case "thread/tokenUsage/updated":
+            emitTokenUsage(params)
         case "turn/completed":
             completed(params["turn"] as? [String: Any] ?? [:])
         default:
             break
         }
+    }
+
+    private func emitTokenUsage(_ params: [String: Any]) {
+        let info = params["tokenUsage"] as? [String: Any] ?? params
+        let latest: [String: Any]
+        if let last = info["last"] as? [String: Any] ?? info["last_token_usage"] as? [String: Any] {
+            latest = last
+        } else if info["total"] != nil || info["total_token_usage"] != nil {
+            // Never fall back to a cumulative thread total; it overstates context occupancy.
+            return
+        } else {
+            latest = info
+        }
+        let input = AssistantContextWindow.nonNegativeInt(latest["inputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(latest["outputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["output_tokens"])
+        let cached = AssistantContextWindow.nonNegativeInt(latest["cachedInputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["cached_input_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(latest["totalTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["total_tokens"])
+        let used = total ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let cached, cached > 0 { payload["cached"] = cached }
+        let limit = AssistantContextWindow.nonNegativeInt(info["modelContextWindow"])
+            ?? AssistantContextWindow.nonNegativeInt(info["model_context_window"])
+            ?? model.flatMap { contextWindows[$0] }
+        if let limit, limit > 0 { payload["limit"] = limit }
+        emit(payload)
     }
 
     private func thinking(_ item: String) {
@@ -651,6 +690,9 @@ public final class CodexTransport: AssistantTransport {
         if finished["status"] as? String == "failed" {
             let error = finished["error"] as? [String: Any]
             emit(["type": "error", "message": error?["message"] as? String ?? lastError ?? "Codex could not answer."])
+        }
+        if let usage = finished["usage"] as? [String: Any] {
+            emitTokenUsage(usage)
         }
         emit(["type": "done"])
         let next = afterTurn

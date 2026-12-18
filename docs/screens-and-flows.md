@@ -182,7 +182,7 @@ Scrolling pans, and a pinch or Command-scroll zooms. The space bar held makes a 
 
 ## Agents
 
-- `add_view` kind `screen`; `add_flow {from, to, style?}` or `{from, back: true}`.
+- `add_view` kind `screen`; `add_flow {from, to, style?, source?}` or `{from, back: true, source?}`.
 - `get_document` marks screens (`"screen": true`) and lists `flows`.
 - A view an agent adds with no `parent` goes on the screen the same batch last added or placed something on, else the selected screen or the first (`AssistantToolbox.defaultParent(_:)`, which takes the batch; also for `insert_component`). `parent: "device"` (or `"screen"`) is the root, over every screen.
 - `view_prototype` and `interact_prototype` take `screen` to start their run there (`ViewerSnapshot.bitmaps(startScreen:)`), and the Viewer's replay of it starts there too (`replayInViewer(_:from:)`).

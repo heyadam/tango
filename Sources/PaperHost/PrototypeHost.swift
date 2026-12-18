@@ -17,6 +17,7 @@ public final class PrototypeHost {
     public let runtime: Runtime
     public let renderer = LayerRenderer()
     public let pictures = PictureStore()
+    public let photoPicker = LibraryPhotoPicker()
     /// Apple's models on this device: the only AI patches that run here.
     public let apple = AppleIntelligence()
     /// WebSocket patches' sockets.
@@ -65,6 +66,8 @@ public final class PrototypeHost {
     /// host going away cancels them, and closes the sockets, so nothing answers a prototype
     /// that started over.
     private var inFlight: [UUID: URLSessionDataTask] = [:]
+    /// A shared prototype's requests whose names are being looked up before they are sent.
+    private var lookups: [UUID: Task<Void, Never>] = [:]
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
@@ -73,8 +76,11 @@ public final class PrototypeHost {
     }
 
     private func cancelRequests() {
+        photoPicker.cancel()
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
+        for lookup in lookups.values { lookup.cancel() }
+        lookups.removeAll()
         sockets.closeAll()
     }
     /// What the screen was last fitted into, and its size then.
@@ -106,20 +112,31 @@ public final class PrototypeHost {
         PatchRegistry.standard.adding(ExtensionSet([], unavailable: package.carried))
     }
 
+    /// Whether the prototype's requests and sockets may reach this device or another
+    /// on its network. Off for a shared one (a `.tangoz`), whose
+    /// requests a person did not write and which, being native, no same-origin rule stops
+    /// from reaching a router or a NAS: it reaches only https and wss on port 443
+    /// (`PrototypeNetwork.restrictedRefusal(for:)`), and plays no video from the web at all.
+    public let reachesLocalNetwork: Bool
+
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
-    /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests. `startScreen` starts it on a screen in the
+    /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests.
+    /// `reachesLocalNetwork` off refuses what would reach this device's network. `startScreen` starts it on a screen in the
     /// middle of a flow, as Preview from Here does. `startsAtOnce` off waits for `start()`
     /// before the first frame, which may already ask for something, so what the owner sets
     /// first (`handlesAI`, `forwardsRequest`) hears it.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
-        startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
+        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true,
+        loadsModelsInBackground: Bool = false
     ) {
         self.restartToken = restartToken
+        self.reachesLocalNetwork = reachesLocalNetwork
         let registry = registry ?? Self.registry(for: package)
         self.registry = registry
         ownAssets = package.assets
         runtime = Runtime(document: package.document, registry: registry)
+        renderer.loadsModelsInBackground = loadsModelsInBackground
         if let startScreen {
             runtime.startPage = startScreen
             runtime.restart()
@@ -128,10 +145,21 @@ public final class PrototypeHost {
         layer.addSublayer(renderer.rootLayer)
         // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
         runtime.onWake = { [weak self] in self?.onWake?() }
+        pictures.libraryPhoto = { [photoPicker] name in photoPicker.image(named: name) }
+        runtime.sceneHeightField = { [weak self, pictures] name in
+            pictures.heightField(name, assets: self?.assets ?? [:])
+        }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
-        renderer.videoURL = { [weak self] source in VideoFiles.url(for: source, assets: self?.assets ?? [:]) }
+        renderer.videoURL = { [weak self] source in
+            let url = VideoFiles.url(for: source, assets: self?.assets ?? [:])
+            // A shared prototype plays only the videos it carries. One from the web is loaded
+            // by AVFoundation, whose redirects and playlist segments (an HLS playlist names any
+            // address it likes) no check here sees, so it could reach this device's network.
+            if !reachesLocalNetwork, let url, !url.isFileURL { return nil }
+            return url
+        }
         SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
         // Fonts and Material glyphs come with the document; one a cable names that it does
         // not carry is fetched, as on the Mac.
@@ -229,14 +257,38 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(request, userAgent: userAgent, redirectsTo: allows) { [weak self] answer in
-                // A listing that came back is kept on this device for the editor to copy in.
-                if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
-                // A rejected address is answered at once, before there is a task to keep.
-                // One cancelled by a restart is answered too, and the runtime ignores it.
-                self?.answer(id, with: answer)
+            let asked = request
+            let send = { [weak self] in
+                guard let self else { return }
+                let task = PrototypeNetwork.send(
+                    asked, userAgent: userAgent, redirectsTo: allows, reachesLocalNetwork: reachesLocalNetwork
+                ) { [weak self] answer in
+                    // A listing that came back is kept on this device for the editor to copy in.
+                    if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
+                    // A rejected address is answered at once, before there is a task to keep.
+                    // One cancelled by a restart is answered too, and the runtime ignores it.
+                    self?.answer(id, with: answer)
+                }
+                if let task { self.inFlight[id] = task }
             }
-            if let task { self.inFlight[id] = task }
+            // A shared prototype's request to a name that passes the rules has the name
+            // looked up first, as its sockets do (`PrototypeNetwork.lookupRefusal`): the
+            // connection's own check withholds only the answer, after the request was read.
+            if !reachesLocalNetwork, let url = URL(string: asked.url), PrototypeNetwork.restrictedRefusal(for: url) == nil,
+               let host = url.host(percentEncoded: false) {
+                let resolver = self.sockets.resolver
+                self.lookups[id] = Task { [weak self] in
+                    let found = await resolver(host)
+                    guard let self, !Task.isCancelled, self.lookups.removeValue(forKey: id) != nil else { return }
+                    if let refusal = PrototypeNetwork.lookupRefusal(found) {
+                        self.answer(id, with: NetworkResponse(status: 0, error: refusal))
+                    } else {
+                        send()
+                    }
+                }
+            } else {
+                send()
+            }
         }
         sockets.report = { [weak self] id, event in
             self?.runtime.update(webSocket: id, event)
@@ -244,8 +296,21 @@ public final class PrototypeHost {
         }
         // A host that sends nothing opens nothing either: its WebSocket patches stay connecting.
         runtime.webSocketHandler = { [weak self] request in
-            guard sendsRequests else { return }
-            self?.sockets.handle(request)
+            guard sendsRequests, let self else { return }
+            // A shared prototype's socket goes by a request's rules: wss on port 443, not to a
+            // local address or name, and not to a name that resolves to a local address
+            // (`PrototypeSockets.handle(_:refusesLocal:)`). (Its redirects are never followed.)
+            if !reachesLocalNetwork, case let .connect(address, _) = request.action,
+               let handshake = PrototypeSockets.handshake(for: address, headers: [:]),
+               let refusal = PrototypeNetwork.restrictedRefusal(for: handshake.url) {
+                // Told after the runtime's own call has returned, as the sockets' reports are.
+                Task { [weak self] in
+                    self?.runtime.update(webSocket: request.id, .failed(refusal))
+                    self?.onWake?()
+                }
+                return
+            }
+            self.sockets.handle(request, refusesLocal: !reachesLocalNetwork)
         }
         if startsAtOnce { start() }
     }
@@ -267,6 +332,7 @@ public final class PrototypeHost {
         started = true
         runtime.tick(dt: 0)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Hands a network request its answer. An answer that is a picture is kept for the
@@ -279,7 +345,7 @@ public final class PrototypeHost {
     }
 
     /// How many Network Request patches' requests are on their way.
-    public var requestsInFlight: Int { inFlight.count }
+    public var requestsInFlight: Int { inFlight.count + lookups.count }
 
     /// Whether the host hears about fonts and icons that were fetched, which it does from
     /// when it is made (if it sends requests) until `stop()`.
@@ -347,33 +413,85 @@ public final class PrototypeHost {
 
     // MARK: Frames and touches
 
-    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame }
+    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame || renderer.needsRefinement }
 
     /// Runs one frame and draws it. Returns whether another is wanted. `waits` off is for
     /// a display link, whose frames are only shown: the main thread does not wait for the
     /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
     public func step(dt: Double, waits: Bool = true) -> Bool {
-        step(frames: 1, of: dt, waits: waits)
+        // A live refinement redraws the same pose. Explicit replay steps still
+        // advance by the requested number of ticks, even when the scene rests.
+        let refining = !waits && !runtime.needsAnotherFrame && renderer.needsRefinement
+        return step(frames: refining ? 0 : 1, of: dt, waits: waits)
+    }
+
+    private var profiler: SceneProfiler?
+    public var sceneDebugMode: SceneDebugMode {
+        get { renderer.sceneDebugMode }
+        set {
+            guard newValue != renderer.sceneDebugMode else { return }
+            renderer.sceneDebugMode = newValue
+            onWake?()
+        }
+    }
+
+    /// Count actual callbacks, including ones whose scene draw was coalesced.
+    public func displayCallback() { profiler?.displayCallback() }
+
+    /// Count completions while attached, sample detailed counters and repaint
+    /// the HUD at most four times per second. Do not drive idle frames.
+    public func showSceneDiagnostics(_ update: ((SceneDiagnosticsReport) -> Void)?) {
+        profiler = nil
+        renderer.onGPUTiming = nil
+        renderer.onFrameEncoded = nil
+        renderer.gpuTimingInterval = update == nil ? 0.25 : 0
+        renderer.stageTimingInterval = update == nil ? 0 : 0.25
+        renderer.measureGPUStages = update != nil
+        guard let update else { return }
+        let monitor = SceneProfiler(update: update)
+        profiler = monitor
+        renderer.onFrameEncoded = { [weak renderer, weak monitor] id, ms in
+            guard let renderer else { return }
+            monitor?.encoded(id: id, ms: ms, mode: renderer.sceneDebugMode, reasons: renderer.sceneDebugUnavailableReasons)
+        }
+        renderer.onGPUTiming = { [weak monitor] timing in monitor?.receive(timing) }
+        renderer.requestDiagnosticFrame()
+        onWake?()
+    }
+
+    public func showGPUTiming(_ update: ((String) -> Void)?) {
+        guard let update else { showSceneDiagnostics(nil); return }
+        showSceneDiagnostics { update($0.compactText) }
     }
 
     /// Advances `frames` frames of `dt` seconds each without rendering, for headless
     /// snapshot runs that only draw at `.look` beats.
     public func tick(frames: Int = 1, of dt: Double) {
+        let start = profiler == nil ? 0 : CACurrentMediaTime()
         for _ in 0..<max(frames, 0) { runtime.tick(dt: dt) }
+        profiler?.tickMS = (CACurrentMediaTime() - start) * 1000
         for effect in runtime.takeEffects() { onEffect?(effect) }
     }
 
     /// Draws the current resolved frame to the renderer, refitting the screen if its size changed.
     public func renderCurrent(waits: Bool = true) {
         renderer.waitsForGPU = waits
-        defer { renderer.waitsForGPU = true }
+        let background = renderer.loadsModelsInBackground
+        renderer.loadsModelsInBackground = !waits
+        renderer.movingPreview = !waits && runtime.needsAnotherFrame
+        defer {
+            renderer.waitsForGPU = true
+            renderer.loadsModelsInBackground = background
+            renderer.movingPreview = false
+        }
         // An edit gave the device another size: the screen is fitted again, or it would
         // stay at the old scale, cut off or small, in a view whose bounds did not change.
         if let fitted, fitted.screen != screenSize {
             layout(in: fitted.bounds, fills: fitted.fills, backingScale: fitted.backingScale, keepsDensity: fitted.keepsDensity)
         } else {
             renderer.render(runtime.resolved)
+            runtime.sceneModels = renderer.sceneModels
         }
     }
 
@@ -383,7 +501,7 @@ public final class PrototypeHost {
     public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
         tick(frames: frames, of: dt)
         renderCurrent(waits: waits)
-        return runtime.needsAnotherFrame
+        return needsAnotherFrame
     }
 
     public func send(_ event: InputEvent) {
@@ -438,6 +556,7 @@ public final class PrototypeHost {
         }
         renderer.setViewport(scale: scale, offset: origin)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Where a point of `layer` (y-down, as a `UIView` has it) is on the prototype's screen.

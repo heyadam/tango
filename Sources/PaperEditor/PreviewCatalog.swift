@@ -17,9 +17,15 @@ public final class RehearsedTransport: AssistantTransport {
         /// When true, the very next incoming user turn replies with an `ask_user` question card
         /// (and resets this flag to false).
         public var asksOnNextTurn: Bool
+        /// When true, every turn is answered, with a change that shows: a line of text added
+        /// to the prototype saying what was asked. For a conversation that goes on, as one
+        /// from a paired phone does (`papertool link --design --rehearse`), where the
+        /// picture-taking default answers once and then leaves the model thinking.
+        public var answersEveryTurn: Bool
 
-        public init(asksOnNextTurn: Bool = false) {
+        public init(asksOnNextTurn: Bool = false, answersEveryTurn: Bool = false) {
             self.asksOnNextTurn = asksOnNextTurn
+            self.answersEveryTurn = answersEveryTurn
         }
     }
 
@@ -36,6 +42,15 @@ public final class RehearsedTransport: AssistantTransport {
     public func stop() {}
 
     public func send(_ message: [String: Any]) {
+        // The question it asked was answered: it goes on from the answer, and ends.
+        if config.answersEveryTurn, message["type"] as? String == "tool_result", message["id"] as? String == "ask" {
+            let said = (message["text"] as? String ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            DispatchQueue.main.async { [self] in
+                onMessage?(["type": "text", "delta": "Going with that: \(said)"])
+                onMessage?(["type": "done"])
+            }
+            return
+        }
         guard message["type"] as? String == "user" else { return }
         turns += 1
         if config.asksOnNextTurn {
@@ -58,6 +73,27 @@ public final class RehearsedTransport: AssistantTransport {
             ]
             DispatchQueue.main.async { [self] in
                 onMessage?(["type": "tool_call", "id": "ask", "name": "ask_user", "input": ["questions": questions]])
+            }
+            return
+        }
+        if config.answersEveryTurn {
+            // What was asked is the message's last line: the document's note comes before it.
+            let asked = (message["text"] as? String ?? "").split(whereSeparator: \.isNewline).last.map(String.init) ?? "Hello"
+            let turn = turns
+            let steps: [(Double, [String: Any])] = [
+                (0.2, ["type": "thinking"]),
+                (0.5, ["type": "thought", "delta": "They asked: \(asked). I'll add it to the screen as a line of text so it shows."]),
+                (1.0, ["type": "tool_call", "id": "edit-\(turn)", "name": "edit_document", "input": ["operations": [
+                    ["op": "add_view", "kind": "text", "name": "Note \(turn)", "properties": [
+                        "text": asked, "x": 24, "y": 80 + 36 * turn, "fontSize": 22, "textColor": "#FF375F",
+                    ]],
+                ]]]),
+                (1.4, ["type": "text", "delta": "Added **“\(asked)”** "]),
+                (1.6, ["type": "text", "delta": "to the screen as a line of text."]),
+                (1.8, ["type": "done"]),
+            ]
+            for (after, step) in steps {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [self] in onMessage?(step) }
             }
             return
         }
@@ -98,6 +134,7 @@ public final class RehearsedTransport: AssistantTransport {
             ]]])
             onMessage?(["type": "tool_call", "id": "4", "name": "view_prototype", "input": [:]])
             onMessage?(["type": "text", "delta": answer])
+            onMessage?(["type": "usage", "used": 42_800, "input": 41_200, "cached": 28_000, "output": 1_600, "limit": 200_000])
             onMessage?(["type": "done"])
         }
     }
@@ -135,6 +172,30 @@ public struct PreviewScene: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Resolve the same initial cable snapshot as the sheet gets from a running Viewer.
+struct SceneEditorPreview: View {
+    let store: DocumentStore
+    @State private var selection: String?
+    @State private var runtime: Runtime?
+
+    var body: some View {
+        Group {
+            if let layer = store.document.screen.flattened.first(where: { $0.scene != nil }) {
+                if runtime != nil { SceneViewport(store: store, id: layer.id, selection: $selection) }
+                else { ProgressView("Preparing Scene…") }
+            } else {
+                ContentUnavailableView("No Scene", systemImage: "cube")
+            }
+        }
+        .onAppear {
+            let engine = Runtime(document: store.runtimeDocument, registry: store.runtimeRegistry)
+            engine.tick(dt: 0)
+            store.runtime = engine
+            runtime = engine
+        }
+    }
+}
+
 /// Central catalog of UI preview scenes, offline stubs, and file-to-scene mappings.
 public enum PreviewCatalog {
     /// Core scenes covering Tango's highest-churn Editor UI and AI Assistant surfaces.
@@ -162,6 +223,12 @@ public enum PreviewCatalog {
             launch: DevLaunch(surface: .editor, doc: "flow", canvas: true, viewerPlacement: .docked),
             defaultWidth: 1440,
             defaultHeight: 900
+        ),
+        PreviewScene(
+            id: "scene-editor",
+            group: "ide",
+            title: "3D Scene Editor",
+            launch: DevLaunch(surface: .sceneEditor, doc: "product")
         ),
         PreviewScene(
             id: "ide-assistant",
@@ -279,6 +346,11 @@ public enum PreviewCatalog {
         "EditorView.swift": ["ide", "agent-chat"],
         "WorkspaceSplitView.swift": ["ide", "agent-pane"],
         "CanvasView.swift": ["ide-canvas"],
+        "SceneViewport.swift": ["scene-editor"],
+        "SceneBrowser.swift": ["scene-editor"],
+        "SceneObjectInspector.swift": ["scene-editor"],
+        "SceneInspector.swift": ["scene-editor"],
+        "SceneGuides.swift": ["scene-editor"],
         "PatchEditorView.swift": ["ide", "agent-pane"],
         "PatchStyle.swift": ["ide"],
         "InspectorView.swift": ["ide", "agent-pane"],
@@ -348,7 +420,8 @@ public enum PreviewCatalog {
             claudeAuthStatus: { _ in Data("{\"loggedIn\":true}".utf8) },
             findProgram: { URL(fileURLWithPath: "/usr/local/bin/\($0)") },
             codexStatus: { _ in (Data("Logged in using ChatGPT\n".utf8), 0) },
-            antigravity: { .signedIn }
+            antigravity: { .signedIn },
+            openCode: { .signedIn }
         )
     }
 
@@ -458,6 +531,12 @@ public enum PreviewRenderer {
         let size = launch.resolvedSize
         let rootView: AnyView
         switch launch.surface {
+        case .sceneEditor:
+            let prepared = try await launch.prepareEditor(extensions: extensions)
+            rootView = AnyView(SceneEditorPreview(store: prepared.store)
+                .frame(width: size.width, height: size.height)
+                .background(.windowBackground)
+                .preferredColorScheme(resolvedAppearance.colorScheme))
         case .editor:
             let prepared = try await launch.prepareEditor(extensions: extensions)
             rootView = AnyView(

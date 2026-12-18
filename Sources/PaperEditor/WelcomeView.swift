@@ -57,6 +57,12 @@ struct WelcomeView: View {
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
+    /// OpenCode Go's models, what `opencode` listed and Go's catalog, followed so the dock's
+    /// menu has them as soon as either is kept.
+    @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModelsRaw = ""
+    @AppStorage(GoCatalog.catalogKey) private var goCatalogRaw = ""
     @AppStorage(AssistantSettings.localModelsKey) private var localModelsRaw = ""
     @AppStorage(AssistantSettings.localHiddenModelsKey) private var localHiddenRaw = ""
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterRaw = ""
@@ -71,6 +77,7 @@ struct WelcomeView: View {
     /// The providers whose program on this Mac was found ready to answer on its account.
     @State private var accountReady: Set<AssistantProvider> = []
     @State private var promptText = ""
+    @State private var force3D = false
     @State private var selectedModel: AssistantSession.Model = AssistantSettings.model()
     @State private var remixItem: GalleryItem?
     @FocusState private var isPromptFocused: Bool
@@ -79,7 +86,9 @@ struct WelcomeView: View {
     @FocusState private var isStageFocused: Bool
 
     private var aiStatus: WelcomeAIStatus {
-        WelcomeAIStatus.resolve(
+        // Read so the status is worked out again when OpenCode Go's lists change.
+        _ = (openCodeModelsRaw, goCatalogRaw)
+        return WelcomeAIStatus.resolve(
             hasKey: { AIKeys.shared.hasKey(account: $0) },
             usesAccount: usesAccount,
             accountReady: accountReady,
@@ -96,6 +105,7 @@ struct WelcomeView: View {
         case .claude: !claudeUsesKey
         case .openAI: openAIUsesAccount
         case .gemini: geminiUsesAccount
+        case .openCode: !openCodeUsesKey
         case .openRouter, .local: false
         }
     }
@@ -149,6 +159,7 @@ struct WelcomeView: View {
                     WelcomePromptDock(
                         status: aiStatus,
                         prompt: $promptText,
+                        force3D: $force3D,
                         selectedModel: $selectedModel,
                         remixItem: $remixItem,
                         isFocused: $isPromptFocused,
@@ -176,6 +187,11 @@ struct WelcomeView: View {
         }
         .task(id: accountProviders) {
             await probeAccounts(accountProviders)
+        }
+        // On a key, OpenCode Go's menu is its catalog, which needs no key to fetch.
+        .task(id: openCodeUsesKey) {
+            guard openCodeUsesKey, AIKeys.shared.hasKey(account: AIKeys.openCode), AccountProbes.replacement == nil else { return }
+            await GoCatalog.refresh()
         }
         // The cards in sight first, again whenever the carousel moves: the rest wait until
         // they come near, so launch does not render every example on the main actor at once.
@@ -491,7 +507,8 @@ struct WelcomeView: View {
         let trimmed = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, aiStatus.isAvailable else { return }
         AssistantSettings.remember(selectedModel)
-        WelcomePromptLaunch.shared.enqueue(prompt: trimmed, model: selectedModel)
+        WelcomePromptLaunch.shared.enqueue(prompt: trimmed, model: selectedModel, force3D: force3D)
+        force3D = false
         let base = remixItem
         promptText = ""
         remixItem = nil

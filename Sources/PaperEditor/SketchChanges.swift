@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// What a person changed in a sketch since its starting point, in the terms a coding agent
 /// needs to carry it into code: which view, which property, from what to what, and for
-/// motion the numbers SwiftUI and Reanimated take. Views and patches are matched by id, so
+/// motion the numbers SwiftUI, Reanimated and CSS take. Views and patches are matched by id, so
 /// a rename or a move is reported as that and not as something deleted and something new.
 struct SketchChanges {
     let store: DocumentStore
@@ -18,7 +18,7 @@ struct SketchChanges {
     }
 
     /// One side of the comparison: a tree of views and the graph that goes with it.
-    private struct Side {
+    struct Side {
         let root: Layer
         let graph: Graph
         let layers: [LayerID: Layer]
@@ -112,8 +112,8 @@ struct SketchChanges {
         guard let report = SketchChanges(store: store).report() else { return nil }
         return """
         These are the changes a designer made in tango to a sketch of this code. Each view and \
-        patch has a `source` saying where it lives in the code; `motion` gives animations as SwiftUI \
-        and Reanimated write them. Make these changes in the code, in the code's own way, and say \
+        patch has a `source` saying where it lives in the code; `motion` gives animations as SwiftUI, \
+        Reanimated and CSS write them. Make these changes in the code, in the code's own way, and say \
         what you could not carry over.
 
         \(AssistantToolbox.json(report))
@@ -313,13 +313,13 @@ struct SketchChanges {
 
     // MARK: Names
 
-    private func title(_ node: PatchNode, in side: Side, _ registry: PatchRegistry) -> String {
+    func title(_ node: PatchNode, in side: Side, _ registry: PatchRegistry) -> String {
         if node.kind == PatchKind.view { return node.layerID.flatMap { side.layers[$0] }?.name ?? "a view that is gone" }
         return node.name ?? registry.defaultTitle(for: node)
     }
 
     /// A port as a person would say it: the patch or view, then the port by its published name or its id.
-    private func end(_ ref: PortRef, in side: Side, _ registry: PatchRegistry) -> String {
+    func end(_ ref: PortRef, in side: Side, _ registry: PatchRegistry) -> String {
         guard let node = side.nodes[ref.node] else { return "?.\(ref.port)" }
         let published = node.published?.first { $0.id == ref.port }
         return "\(title(node, in: side, registry)).\(published?.name ?? ref.port)"
@@ -335,147 +335,6 @@ struct SketchChanges {
 
     private func cable(_ connection: Connection, in side: Side, _ registry: PatchRegistry) -> String {
         "\(end(connection.from, in: side, registry)) -> \(end(connection.to, in: side, registry))"
-    }
-
-    // MARK: Motion
-
-    /// A spring's numbers in SwiftUI's terms and in Reanimated's. The patch's Response is the
-    /// period of the undamped spring and Damping its damping ratio (`Spring.step`), which are
-    /// SwiftUI's `response` and `dampingFraction`; with a mass of 1 that is a stiffness of
-    /// (2π / response)² and a damping of 4π · ratio / response.
-    static func springCode(response: Double, damping: Double) -> [String: String] {
-        let r = max(response, 0.01)
-        let stiffness = pow(2 * Double.pi / r, 2)
-        let friction = 4 * Double.pi * damping / r
-        return [
-            "swiftui": ".spring(response: \(Value.format(response)), dampingFraction: \(Value.format(damping)))",
-            "reanimated": "withSpring(value, { mass: 1, stiffness: \(format(stiffness)), damping: \(format(friction)) })",
-        ]
-    }
-
-    /// An easing's numbers. The patch's curves are cubic, so SwiftUI gets the matching
-    /// timing curve and not its own, slightly different, ease. A `cubic-bezier(…)` from a
-    /// Curve Editor is given as it is.
-    static func easingCode(duration: Double, curve: String) -> [String: String] {
-        let seconds = Value.format(duration)
-        let milliseconds = Value.format((duration * 1000).rounded())
-        let (swiftui, reanimated): (String, String)
-        if EasingCurve(rawValue: curve) == nil, let bezier = CubicBezier(curve) {
-            let handles = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map(Value.format).joined(separator: ", ")
-            (swiftui, reanimated) = (".timingCurve(\(handles), duration: \(seconds))", "Easing.bezier(\(handles))")
-        } else {
-            (swiftui, reanimated) = switch EasingCurve(rawValue: curve) ?? .easeInOut {
-            case .linear: (".linear(duration: \(seconds))", "Easing.linear")
-            case .easeIn: (".timingCurve(0.55, 0.055, 0.675, 0.19, duration: \(seconds))", "Easing.in(Easing.cubic)")
-            case .easeOut: (".timingCurve(0.215, 0.61, 0.355, 1, duration: \(seconds))", "Easing.out(Easing.cubic)")
-            case .easeInOut: (".timingCurve(0.645, 0.045, 0.355, 1, duration: \(seconds))", "Easing.inOut(Easing.cubic)")
-            }
-        }
-        return ["swiftui": swiftui, "reanimated": "withTiming(value, { duration: \(milliseconds), easing: \(reanimated) })"]
-    }
-
-    static func easingCode(duration: Double, curve: EasingCurve) -> [String: String] {
-        easingCode(duration: duration, curve: curve.rawValue)
-    }
-
-    private static func format(_ number: Double) -> String { Value.format((number * 10).rounded() / 10) }
-
-    /// Every animation whose feel changed: its own numbers, or the values it moves between.
-    private func motion(_ old: Side, _ new: Side, _ registry: PatchRegistry) -> [[String: Any]] {
-        var out: [[String: Any]] = []
-        for node in new.graph.patches where node.kind == "spring" || node.kind == "easing" {
-            let before = old.nodes[node.id]
-            let drives = self.drives(node, in: new, registry)
-            let drove = before.map { self.drives($0, in: old, registry) }
-
-            /// An input's value: its own, or what a control cabled into it gives (a Spring
-            /// Editor's Response, a Curve Editor's curve), so tuning a design tool is a change.
-            /// A control that passes on what its own input is fed (a Value Graph in the cable,
-            /// a slider fed from another) is followed back to the control that sets the value.
-            func input(_ port: String, of node: PatchNode, in side: Side) -> Value? {
-                guard let cable = side.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == port }),
-                      side.nodes[cable.from.node].map({ PatchKind.controls.contains($0.kind) }) == true
-                else { return node.inputs[port] }
-                var output = cable.from
-                var seen: Set<NodeID> = []
-                while seen.insert(output.node).inserted, let control = side.nodes[output.node] {
-                    // The output passes on the input of the same name, when that is fed by
-                    // another control of the same type: a Toggle fed a number turns it into on
-                    // or off, so it is the Toggle's value that counts there.
-                    let ports = registry.ports(for: control)
-                    if let feed = side.graph.connections.first(where: { $0.to.node == control.id && $0.to.port == output.port }),
-                       let source = side.nodes[feed.from.node], PatchKind.controls.contains(source.kind),
-                       let given = registry.ports(for: source).output(feed.from.port)?.type,
-                       given == ports.input(output.port)?.type, given == ports.output(output.port)?.type {
-                        output = feed.from
-                        continue
-                    }
-                    return registry.outputsAlone(of: control)[output.port]
-                }
-                return side.nodes[output.node].flatMap { registry.outputsAlone(of: $0)[output.port] }
-            }
-            func numbers(of node: PatchNode, in side: Side) -> [String: String] {
-                func number(_ port: String, _ fallback: Double) -> Double { input(port, of: node, in: side)?.numberValue ?? fallback }
-                if node.kind == "spring" {
-                    return Self.springCode(response: number("response", 0.4), damping: number("damping", 0.8))
-                }
-                return Self.easingCode(duration: number("duration", 0.3), curve: input("curve", of: node, in: side)?.textValue ?? "")
-            }
-            let code = numbers(of: node, in: new)
-            let codeBefore = before.map { numbers(of: $0, in: old) }
-            guard before == nil || before?.inputs != node.inputs || codeBefore != code || drove != drives else { continue }
-
-            var entry: [String: Any] = ["animation": title(node, in: new, registry), "kind": node.kind]
-            entry["status"] = before == nil ? "new" : "changed"
-            if let source = node.source { entry["source"] = source }
-            entry["code"] = code
-            if let before, let codeBefore, before.inputs != node.inputs || codeBefore != code { entry["code_before"] = codeBefore }
-            if !drives.isEmpty { entry["drives"] = drives }
-            if let drove, drove != drives, !drove.isEmpty { entry["drove_before"] = drove }
-            if let start = started(node, in: new, registry) { entry["started_by"] = start }
-            out.append(entry)
-        }
-        return out
-    }
-
-    /// What an animation moves: each view property it reaches, straight or through a
-    /// Transition, with the two values it goes between.
-    private func drives(_ node: PatchNode, in side: Side, _ registry: PatchRegistry) -> [String] {
-        var out: [String] = []
-        for connection in side.graph.connections where connection.from.node == node.id && connection.from.port == "value" {
-            guard let target = side.nodes[connection.to.node] else { continue }
-            if target.kind == "transition", connection.to.port == "progress" {
-                func value(_ port: String, _ fallback: Double) -> String {
-                    switch target.inputs[port] ?? .number(fallback) {
-                    case let .number(number): return Value.format(number)
-                    case let .point(point): return "(\(Value.format(point.x)), \(Value.format(point.y)))"
-                    case let .size(size): return "\(Value.format(size.width)) × \(Value.format(size.height))"
-                    case let other: return "\(AssistantToolbox.plain(other))"
-                    }
-                }
-                let range = "\(value("start", 0)) → \(value("end", 1))"
-                let ends = side.graph.connections.filter { $0.from.node == target.id }
-                out += ends.map { "\(end($0.to, in: side, registry)) \(range)" }
-                if ends.isEmpty { out.append("\(title(target, in: side, registry)) \(range)") }
-            } else {
-                out.append("\(end(connection.to, in: side, registry)) 0 → 1")
-            }
-        }
-        return out.sorted()
-    }
-
-    /// What sets an animation off: what feeds its target, and what feeds that.
-    private func started(_ node: PatchNode, in side: Side, _ registry: PatchRegistry) -> String? {
-        guard let cable = side.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == "target" }),
-              let source = side.nodes[cable.from.node] else { return nil }
-        var text = end(cable.from, in: side, registry)
-        let causes = side.graph.connections.filter { $0.to.node == source.id }.compactMap { feed -> String? in
-            guard let origin = side.nodes[feed.from.node] else { return nil }
-            let view = origin.kind == PatchKind.view ? nil : origin.layerID.flatMap { side.layers[$0] }?.name
-            return "\(feed.to.port) from \(end(feed.from, in: side, registry))" + (view.map { " on \($0)" } ?? "")
-        }
-        if !causes.isEmpty { text += " (" + causes.sorted().joined(separator: "; ") + ")" }
-        return text
     }
 }
 

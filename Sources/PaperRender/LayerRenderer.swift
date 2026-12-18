@@ -1,6 +1,7 @@
 import CoreImage
 import CoreText
 import Foundation
+import Metal
 import PaperEngine
 import PaperModel
 import QuartzCore
@@ -80,10 +81,11 @@ public final class LayerRenderer {
     /// tree, every frame.
     public static let maxShadowRadius = 200.0
     /// The most pixels per point the picture of what is behind a shader view is taken at.
-    /// It is drawn on the CPU on every frame, for each such view, and its cost grows with
-    /// its pixels: at the screen's two it was most of a frame for a screen with four panes
-    /// of glass, which blur what they show by 24 points anyway.
+    /// One pixel per point is enough for the broad blur under glass. The
+    /// foreground and the shader itself still use the full display scale.
     static let behindScale: CGFloat = 1
+    /// Allows benchmarks to run the same frame through the bitmap fallback.
+    var usesMetalBackdrop = true
 
     /// Pixels per point for text and shapes; set to backing scale × zoom.
     public var contentsScale: CGFloat = 2
@@ -94,13 +96,22 @@ public final class LayerRenderer {
     /// Finds the file or web address a Video view's `video` names. Without one, or for a
     /// name it does not know, the view shows a placeholder.
     public var videoURL: ((String) -> URL?)?
-    /// Finds the file of a model a scene shows, by the name of its asset. Without one a
-    /// model draws nothing.
+    /// Only live playback can choose a cheaper moving frame for Automatic.
+    public var movingPreview = false
+    public private(set) var needsRefinement = false
+    /// A live Viewer may defer file models. Snapshots keep the synchronous default.
+    public var loadsModelsInBackground = false
+    public private(set) var sceneModels: [String: SceneSpace.Model] = [:]
+    private var currentModels: [URL: SceneModels.Model] = [:]
+    private var usedModels: Set<URL> = []
+    /// Looks up a file model by asset name.
     public var modelURL: ((String) -> URL?)?
     /// Finds the HDRI a scene's Environment names when it is not a preset: a Poly Haven
     /// HDRI or a `.hdr` asset. Without one, or until its file is here, the scene stands in
     /// the Studio.
     public var environmentURL: ((String) -> URL?)?
+    /// Shader textures and individual scene maps are local document assets only.
+    public var shaderTextureURL: ((String) -> URL?)?
     /// Finds the maps a scene object's Texture names (a Poly Haven texture's three, or a
     /// picture asset as its color), and those of a Poly Haven model. Without one, or until
     /// its files are here, the object has its own color.
@@ -179,7 +190,90 @@ public final class LayerRenderer {
         CATransaction.commit()
     }
 
+    #if os(macOS)
+    /// Explicit, bounded readback. No additional render targets on the live path.
+    package func frozenSceneImages() -> [SceneIntermediateImage] {
+        finishGPUWork()
+        let ordered = scenes.sorted {
+            ($0.key.id.uuidString, $0.key.instance) < ($1.key.id.uuidString, $1.key.instance)
+        }
+        return SceneIntermediateImage.capture(ordered.map(\.value))
+    }
+    #endif
+
+    /// Display only. Each Viewer and snapshot has a distinct renderer.
+    public var sceneDebugMode: SceneDebugMode = .normal
+    public var sceneDebugUnavailableReasons: [String] {
+        if sceneDebugMode != .normal, scenes.isEmpty { return ["No 3D scene in this frame."] }
+        return scenes.values.compactMap(\.debugUnavailableReason).sorted()
+    }
+
+    /// Call after finishGPUWork, before attaching metadata to a readback.
+    package func hasPresentedScenes(in mode: SceneDebugMode) -> Bool {
+        scenes.values.allSatisfy { $0.hasPresented(mode) }
+    }
+
+    public func requestDiagnosticFrame() {
+        for surface in scenes.values { surface.requestDiagnosticFrame() }
+    }
+
+    /// Passive readback after finishGPUWork for benchmark runs without instruments.
+    public var scenePresentationIDs: Set<ObjectIdentifier> {
+        Set(scenes.values.compactMap { surface in
+            surface.display.contents.map { ObjectIdentifier($0 as AnyObject) }
+        })
+    }
+
+    /// Use a session token so a slow completion cannot enter another recording.
+    /// Multiple submissions within one session can finish out of order.
+    public var onGPUTiming: ((GPUTiming) -> Void)? {
+        didSet {
+            nextSample = 0
+            nextStageSample = 0
+            timingSession &+= 1
+            lastMeasuredScenes = []
+        }
+    }
+    public var gpuTimingInterval: Double = 0.25
+    public var measureGPUStages = false
+    public var stageTimingInterval: Double = 0
+    public var onFrameEncoded: ((UInt64, Double) -> Void)?
+    public private(set) var lastMeasuredScenes: [GPUTiming.Scene] = []
+    public private(set) var lastMeasuredMode = SceneDebugMode.normal
+    public private(set) var measuredFrameID: UInt64 = 0
+    private var nextSample = 0.0
+    private var nextStageSample = 0.0
+    private var timingSession: UInt64 = 0
+
+    private func beginSample(at now: Double) -> GPUTimingSample? {
+        guard onGPUTiming != nil, now >= nextSample else { return nil }
+        nextSample = now + gpuTimingInterval
+        measuredFrameID &+= 1
+        let stages = measureGPUStages && now >= nextStageSample
+        if stages { nextStageSample = now + stageTimingInterval }
+        return GPUTimingSample(frameID: measuredFrameID, measureStages: stages) { [weak self, timingSession] result in
+            guard let self, self.timingSession == timingSession else { return }
+            self.onGPUTiming?(result)
+        }
+    }
+
     public func render(_ tree: ResolvedLayer) {
+        needsRefinement = false
+        sceneModels.removeAll(keepingCapacity: true)
+        usedModels.removeAll(keepingCapacity: true)
+        defer { currentModels = currentModels.filter { usedModels.contains($0.key) } }
+        let start = onGPUTiming == nil ? 0 : CACurrentMediaTime()
+        let timing = beginSample(at: start)
+        defer {
+            if let timing {
+                lastMeasuredMode = sceneDebugMode
+                // A partial set of measurements cannot describe a frozen image.
+                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0
+                    && timing.cachedScenes == 0 ? timing.scenes : []
+                onFrameEncoded?(measuredFrameID, (CACurrentMediaTime() - start) * 1000)
+                timing.finishIfReady()
+            }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         drawing = []
@@ -223,26 +317,55 @@ public final class LayerRenderer {
             }
         }
         behind = LayerRenderer.backToFront(behind)
-        // A picture of what is behind a view is taken on the CPU, so what the GPU drew
-        // before it has to be finished first, whether or not this renderer waits.
-        let waits = waitsForGPU || !behind.isEmpty
-        for item in staged { draw(item.scene, on: item.surface, size: item.size, synchronous: waits) }
-        for item in plain { item.surface.draw(item.shader, size: item.size, scale: contentsScale, synchronous: waits) }
+        // Only Background Blur still reads back on the CPU. For glass, the
+        // backdrop and effect follow earlier scene and shader passes on the
+        // same queue. Give the compositor the surfaces submitted this frame.
+        let waits = waitsForGPU || !blurred.isEmpty || (!usesMetalBackdrop && !behind.isEmpty)
+        var latest: [ObjectIdentifier: Any] = [:]
+        // A host lookup may check the filesystem. Share it across instances and
+        // views for this frame only, including a missing file that might arrive later.
+        var modelFiles: [String: URL?] = [:]
+        func resolveModel(_ name: String) -> URL? {
+            if let known = modelFiles[name] { return known }
+            let url = modelURL?(name)
+            modelFiles.updateValue(url, forKey: name)
+            return url
+        }
+        for item in staged {
+            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, canSkip: behind.isEmpty, resolveModel: resolveModel)
+            if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
+        }
+        for item in plain {
+            item.surface.draw(item.shader, size: item.size, scale: contentsScale, textureURL: shaderTextureURL, timing: timing, synchronous: waits)
+            if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
+        }
         for (index, reader) in behind.enumerated() {
             switch reader {
             case let .blur(view, backdrop, radius, _):
                 drawBackdrop(backdrop, behind: view, radius: radius)
             case let .glass(surface, shader, size, view, _):
                 let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
-                let texture = picture(behind: view, margin: LayerRenderer.behindMargin, scale: scale).flatMap { taken in
-                    ShaderCompiler.shared?.texture(from: taken.context)
+                let reach = LayerRenderer.behindMargin * zoom(of: view)
+                let area = view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach)
+                var texture: MTLTexture?
+                if isOnScreen(view), let compiler = ShaderCompiler.shared {
+                    if usesMetalBackdrop {
+                        let backdrop = surface.backdrop ?? GlassBackdrop()
+                        surface.backdrop = backdrop
+                        texture = backdrop.draw(below: view, in: rootLayer, area: area, scale: scale, latest: latest, compiler: compiler)
+                    }
+                    if texture == nil {
+                        if !waits { finishGPUWork() }
+                        texture = picture(of: area, without: view, scale: scale).flatMap { compiler.texture(from: $0.context) }
+                    }
                 }
-                // Only the last one drawn is read by no picture after it.
-                let last = index == behind.count - 1
+                // Even with a bitmap reader, the final pane has no CPU reader after it.
+                let waitForPane = waitsForGPU || (waits && index + 1 < behind.count)
                 surface.draw(
                     shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
-                    synchronous: waitsForGPU || !last
+                    textureURL: shaderTextureURL, timing: timing, synchronous: waitForPane
                 )
+                if !waits { latest[ObjectIdentifier(surface.display)] = surface.latest }
             }
         }
     }
@@ -268,11 +391,12 @@ public final class LayerRenderer {
     /// Whether drawing scene and shader views waits until the GPU has finished each frame.
     /// On (the default) for everything that reads a picture back right after a frame:
     /// `ViewerSnapshot`, papertool, recordings, thumbnails and tests. A host that only shows
-    /// its frames (a live Viewer's display link, the player) turns it off, and its frames
-    /// wait only until the GPU has them scheduled, which is enough for Core Animation to
-    /// show them; whatever reads what is behind a view (glass, a blur) still waits for what
-    /// it reads. Call `finishGPUWork` before reading pixels after a frame that did not wait.
+    /// its frames (a live Viewer's display link, the player) turns it off. Live scenes
+    /// can skip superseded poses while the GPU is busy. Background Blur still
+    /// needs completed pixels. Call `finishGPUWork`
+    /// before reading pixels after a frame that did not wait.
     public var waitsForGPU = true
+    public var refineSnapshots = false
 
     /// Waits until everything drawn so far is finished on the GPU.
     public func finishGPUWork() {
@@ -293,7 +417,14 @@ public final class LayerRenderer {
     /// What reads model files: one for the device, so a file is read once.
     private var models: SceneModels? { SceneRendering.shared?.models }
 
-    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, synchronous: Bool) {
+    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?,
+                      synchronous: Bool, canSkip: Bool, resolveModel: (String) -> URL?) {
+        var scene = scene.applyingMaterials()
+        timing?.requestedQuality = scene.value("rayQuality").textValue
+        let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
+        if automatic { scene.values["rayQuality"] = .text("Reflections") }
+        let temporal = movingPreview && !synchronous && scene.value("backdrop").boolValue && scene.value("temporal").textValue != "Off"
+        let scale = automatic && !temporal ? min(contentsScale, 1.5) : contentsScale
         // The Poly Haven files it shows are web assets the document keeps, as fonts are.
         if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
         for object in scene.objects {
@@ -306,25 +437,52 @@ public final class LayerRenderer {
         var files: [String: URL] = [:]
         var stamp = Hasher()
         for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
-            guard let name = object.modelName, let url = modelURL?(name) else { continue }
+            guard let name = object.modelName else { continue }
+            guard let url = resolveModel(name) else {
+                if object.shape == .model { sceneModels[name] = .empty }
+                continue
+            }
+            usedModels.insert(url)
+            if currentModels[url] == nil {
+                currentModels[url] = models?.model(at: url, waits: !loadsModelsInBackground)
+            }
+            guard let loaded = currentModels[url] else {
+                sceneModels[name] = .empty
+                continue
+            }
+            if object.shape == .model { sceneModels[name] = loaded.surface ?? .empty }
             files[object.id] = url
             stamp.combine(object.id)
             stamp.combine(url)
         }
         // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
         // (its color is in its file).
-        var materials: [String: PolyHaven.TextureSet<URL>] = [:]
-        for object in scene.objects where object.shape != .cloud {
+        var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?, height: URL?, mask: URL?)] = [:]
+        for object in scene.objects where object.takesMaterial {
             var files: PolyHaven.TextureSet<URL>?
             if let name = object.textureName {
                 files = textureFiles?(name)
             } else if object.shape == .model || object.shape == .particles, let name = object.modelName, PolyHaven.Name(name) != nil {
                 files = modelMaps?(name)
             }
-            guard let files, !files.all.isEmpty else { continue }
-            materials[object.id] = files
+            // Individual maps are local document assets, like shader texture inputs.
+            func local(_ key: String) -> URL? {
+                guard let name = object.values[key]?.textValue.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+                return shaderTextureURL?(name)
+            }
+            var maps = files ?? PolyHaven.TextureSet()
+            maps.normal = local("normalMap") ?? maps.normal
+            maps.arm = local("armMap") ?? maps.arm
+            let emission = local("emissionMap")
+            let height = [SceneObject.Shape.plane, .sphere, .model, .particles].contains(object.shape) ? local("heightMap") : nil
+            let mask = object.shape == .particles ? local("scatterMask") : nil
+            guard !maps.all.isEmpty || emission != nil || height != nil || mask != nil else { continue }
+            materials[object.id] = (maps, emission, height, mask)
+            stamp.combine(height)
+            stamp.combine(mask)
             stamp.combine(object.id)
-            stamp.combine(files)
+            stamp.combine(maps)
+            stamp.combine(emission)
         }
         var environment: SceneEnvironment?
         if let name = scene.environmentFile, let url = environmentURL?(name) {
@@ -333,22 +491,24 @@ public final class LayerRenderer {
             // Drawn again once it has been read in the background.
             stamp.combine(environment != nil)
         }
-        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, environment: environment,
-            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0) } }
-        ) { [models] object in
-            files[object.id].flatMap { models?.model(at: $0).parts } ?? []
+        surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
+            refine: refineSnapshots || (!waitsForGPU && !movingPreview), temporal: temporal, moving: movingPreview && canSkip, debugMode: sceneDebugMode,
+            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
+        ) { [currentModels] object in
+            files[object.id].flatMap { currentModels[$0]?.parts } ?? []
         }
+        if surface.needsRefinement { needsRefinement = true }
     }
 
     /// Why a model's file shows nothing in a scene, in words for the person, or nil when
     /// it can be drawn. `name` is the asset's name.
-    public func modelProblem(_ name: String) -> String? {
+    public func modelProblem(_ name: String, waits: Bool = true) -> String? {
         guard let url = modelURL?(name) else { return "There is no file called “\(name)” in the document." }
         guard let models else { return nil }
-        return models.model(at: url).problem
+        return models.model(at: url, waits: waits)?.problem
     }
 
-    /// Posted when an HDRI a frame did not wait for is ready: whatever shows scenes draws
+    /// Posted when a model or HDRI loaded in the background is ready: whatever shows scenes draws
     /// again (the Viewer and the player do).
     public static let sceneEnvironmentDidLoad = SceneEnvironments.didLoad
 
@@ -411,18 +571,8 @@ public final class LayerRenderer {
     /// is outside; one that does not is looked into, since what is in it may reach further.
     private func cull(_ layer: CALayer, outside place: CGRect, into hidden: inout [CALayer]) {
         for child in layer.sublayers ?? [] where !child.isHidden {
-            var reach = child.borderWidth
-            // A shape's stroke is centered on its outline, so half of it lies outside.
-            if let shape = child as? CAShapeLayer, shape.strokeColor != nil { reach += shape.lineWidth / 2 }
-            if child.shadowOpacity > 0 {
-                reach += child.shadowRadius * 2 + max(abs(child.shadowOffset.width), abs(child.shadowOffset.height))
-            }
-            reach *= zoom(of: child)
-            guard reach.isFinite else { continue }
-            let box = child.convert(child.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach)
-            guard box.origin.x.isFinite, box.origin.y.isFinite, box.width.isFinite, box.height.isFinite else { continue }
             let leaf = child.sublayers?.isEmpty ?? true
-            if !box.intersects(place), leaf || child.masksToBounds {
+            if Self.outside(child, area: place, root: rootLayer) {
                 child.isHidden = true
                 hidden.append(child)
             } else if !leaf {
@@ -431,19 +581,28 @@ public final class LayerRenderer {
         }
     }
 
-    /// What is behind a view where it stands and `margin` of its own points around it, off
-    /// the screen included.
-    private func picture(behind view: CALayer, margin: CGFloat, scale: CGFloat) -> (context: CGContext, place: CGRect)? {
-        guard isOnScreen(view) else { return nil }
-        let reach = margin * zoom(of: view)
-        return picture(of: view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach), without: view, scale: scale)
+    static func outside(_ child: CALayer, area: CGRect, root: CALayer) -> Bool {
+        var reach = child.borderWidth
+        // A shape's stroke is centered on its outline, so half of it lies outside.
+        if let shape = child as? CAShapeLayer, shape.strokeColor != nil { reach += shape.lineWidth / 2 }
+        if child.shadowOpacity > 0 {
+            reach += child.shadowRadius * 2 + max(abs(child.shadowOffset.width), abs(child.shadowOffset.height))
+        }
+        reach *= zoom(of: child, root: root)
+        guard reach.isFinite else { return false }
+        let box = child.convert(child.bounds, to: root).insetBy(dx: -reach, dy: -reach)
+        guard box.origin.x.isFinite, box.origin.y.isFinite, box.width.isFinite, box.height.isFinite else { return false }
+        let leaf = child.sublayers?.isEmpty ?? true
+        return !box.intersects(area) && (leaf || child.masksToBounds)
     }
 
     /// How large one of a view's points is in the root: the Viewer's or the Canvas's zoom.
-    private func zoom(of view: CALayer) -> CGFloat {
+    private func zoom(of view: CALayer) -> CGFloat { Self.zoom(of: view, root: rootLayer) }
+
+    private static func zoom(of view: CALayer, root: CALayer) -> CGFloat {
         let width = view.bounds.width
         guard width > 0 else { return 1 }
-        let shown = view.convert(view.bounds, to: rootLayer).width / width
+        let shown = view.convert(view.bounds, to: root).width / width
         return shown.isFinite && shown > 0 ? shown : 1
     }
 
@@ -591,6 +750,7 @@ public final class LayerRenderer {
                 surface.content.sublayers = children
             }
             surface.content.backgroundColor = node.value(.fill).colorValue.cgColor
+            surface.display.name = node.name
             surface.display.bounds = layer.bounds
             surface.display.position = .zero
             surface.display.cornerRadius = layer.cornerRadius
@@ -631,6 +791,7 @@ public final class LayerRenderer {
         // A scene is drawn there too, over the view's fill.
         if node.kind == .view, let scene = node.scene, let surface = scenes[key] ?? SceneRendering.shared.map(SceneSurface.init) {
             scenes[key] = surface
+            surface.display.name = node.name
             surface.display.frame = CGRect(origin: .zero, size: layer.bounds.size)
             surface.display.cornerRadius = layer.cornerRadius
             surface.display.cornerCurve = layer.cornerCurve

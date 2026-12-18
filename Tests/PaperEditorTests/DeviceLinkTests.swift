@@ -1,3 +1,4 @@
+import AppKit
 import CoreImage
 import Foundation
 import Network
@@ -127,6 +128,202 @@ import PaperModel
         try await Task.sleep(for: .milliseconds(300))
         #expect(phone.live == nil)
         mac.isEnabled = false
+    }
+
+    @Test func linkedPhotoSheetsOpenAndDismissFromEitherDevice() async throws {
+        let (mac, phone) = try await pair()
+        defer { mac.isEnabled = false; phone.unpair() }
+        let store = DocumentStore()
+        let template = try #require(ComponentLibrary.template("Photo Picker"))
+        let root = try #require(store.insertTemplate(template))
+        let patch = try #require(store.viewNode(for: root))
+        let multiple = try #require(store.visiblePorts(for: patch).inputs.first { $0.name == "Select Multiple" })
+        store.setLiteral(.bool(true), node: patch.id, port: multiple.id)
+        mac.publish(.init(prototype: "picker", name: "Picker", package: store.package))
+        try await wait("the live picker prototype") { phone.live != nil }
+        let mobile = try #require(phone.live?.host.runtime)
+        let macHost = PrototypeHost(package: store.package)
+        let desktop = macHost.runtime
+        let mobileHost = try #require(phone.live?.host)
+        let photos = try #require(store.visiblePorts(for: patch).outputs.first { $0.name == "Photos" })
+        let output = PortRef(node: patch.id, port: photos.id)
+        func makePhoto(_ host: PrototypeHost, width: Int) async throws -> String {
+            let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 8,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            let data = try #require(bitmap.cgImage)
+            return try await host.photoPicker.keepLibraryImage(data)
+        }
+        desktop.onPhotoSelection = { request, names in mac.sendPhotoSelection(request, names: names, prototype: "picker", host: macHost) }
+        mac.playPhotoSheet(for: "picker", host: { macHost }) { desktop.receivePhotoSheet($0) }
+        desktop.onPhotoSheet = { mac.mirrorPhotoSheet($0, prototype: "picker") }
+        for runtime in [desktop, mobile] {
+            runtime.previewPhotoSheet = { [weak runtime] request, dark in
+                runtime?.photoSheetDidPresent(request, dark: dark)
+            }
+            runtime.dismissPhotoSheet = { [weak runtime] request in runtime?.finishPickingPhotos(request, names: []) }
+            runtime.tick(dt: 0)
+        }
+        let origin = try #require(store.document.layer(root)).value(.position).pointValue
+        let point = Point2(x: origin.x + 40, y: origin.y + 24)
+        for (senderHost, receiverHost) in [(macHost, mobileHost), (mobileHost, macHost)] {
+            let sender = senderHost.runtime
+            let receiver = receiverHost.runtime
+            sender.send(.touchDown(point))
+            sender.tick(dt: 1 / 60)
+            sender.send(.touchUp(point))
+            sender.tick(dt: 1 / 60)
+            let request = try #require(sender.visiblePhotoSheet)
+            try await wait("the paired sheet") { receiver.mirroredPhotoSheet == request }
+            #expect(receiver.optionsForPhotoRequest(request).multiple)
+            receiver.receivePhotoSheet(.dismiss(request: UUID()))
+            #expect(receiver.visiblePhotoSheet == request)
+            let names = [try await makePhoto(receiverHost, width: 17), try await makePhoto(receiverHost, width: 31)]
+            let previous = sender.outputValue(output)
+            let payload = try await receiverHost.photoSelectionPayload(names)
+            await #expect(throws: (any Error).self) {
+                try await senderHost.receivePhotoSelection(request, payload: payload.dropLast())
+            }
+            sender.tick(dt: 1 / 60)
+            #expect(sender.outputValue(output) == previous)
+            receiver.photoSheetDidDismiss(request)
+            receiver.finishPickingPhotos(request, names: names)
+            try await wait("the originating sheet to close") { sender.visiblePhotoSheet == nil }
+            #expect(!sender.isPickingPhoto(request))
+            try await wait("both selected images to arrive together") {
+                sender.tick(dt: 1 / 60)
+                let values = sender.outputValue(output)?.arrayValue ?? []
+                return values.count == 2 && sender.outputValue(output) != previous
+            }
+            let received = try #require(sender.outputValue(output)?.arrayValue.map(\.textValue))
+            #expect(received != names)
+            #expect(received.map { senderHost.photoPicker.image(named: $0)?.width } == [17, 31])
+            sender.receivePhotoSheet(.present(request: UUID(), node: UUID(), multiple: true, dark: false))
+            let completed = sender.outputValue(output)
+            try await senderHost.receivePhotoSelection(request, payload: payload)
+            sender.tick(dt: 1 / 60)
+            #expect(sender.outputValue(output) == completed)
+        }
+    }
+
+    @Test func concurrentPickerOpensKeepTheFirstAndDeliverItsResult() async throws {
+        let (mac, phone) = try await pair()
+        defer { mac.isEnabled = false; phone.unpair() }
+        let package = try #require(Gallery.item("photos")).package()
+        mac.publish(.init(prototype: "wall", name: "Photo Wall", package: package))
+        try await wait("Photo Wall on the phone") { phone.live != nil && mac.phones.first?.shows != nil }
+        let mobile = try #require(phone.live?.host.runtime)
+        let desktopHost = PrototypeHost(package: package)
+        let desktop = desktopHost.runtime
+        mac.playPhotoSheet(for: "wall", host: { desktopHost }) { desktop.receivePhotoSheet($0) }
+        desktop.onPhotoSheet = { mac.mirrorPhotoSheet($0, prototype: "wall") }
+        desktop.onPhotoSelection = { mac.sendPhotoSelection($0, names: $1, prototype: "wall", host: desktopHost) }
+        func tap(_ runtime: Runtime) {
+            runtime.previewPhotoSheet = { [weak runtime] in runtime?.photoSheetDidPresent($0, dark: $1) }
+            runtime.dismissPhotoSheet = { [weak runtime] in runtime?.finishPickingPhotos($0, names: []) }
+            runtime.tick(dt: 0)
+            runtime.send(.touchDown(Point2(x: 100, y: 179)))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(Point2(x: 100, y: 179)))
+            runtime.tick(dt: 1 / 60)
+        }
+        // Both local taps complete before the main actor can receive either link message.
+        tap(desktop)
+        tap(mobile)
+        let first = try #require(desktop.visiblePhotoSheet)
+        let competing = try #require(mobile.visiblePhotoSheet)
+        #expect(competing != first)
+        try await wait("only the competing phone sheet to close") { mobile.visiblePhotoSheet == nil }
+        #expect(desktop.visiblePhotoSheet == first && mobile.acceptsPhotoSelection(first))
+        let data = try #require(NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let name = try await desktopHost.photoPicker.keepLibraryImage(data)
+        desktop.photoSheetDidDismiss(first)
+        desktop.finishPickingPhotos(first, names: [name])
+        let grid = try #require(package.document.screen.flattened.first { $0.name == "Photo Grid" })
+        try await wait("the winner's photo in the phone grid") {
+            mobile.tick(dt: 1 / 60)
+            return mobile.resolved.find(grid.id)?.children.first?.value(.image).textValue.hasPrefix("library:") == true
+        }
+    }
+
+    @Test func disconnectDismissesTheOriginatingSheetAndClosedRoutesIgnoreSelections() async throws {
+        let (mac, phone) = try await pair()
+        defer { mac.isEnabled = false }
+        let id = try #require(mac.phones.first?.id)
+        let source = DeviceLink.Source(prototype: "wall", name: "Photo Wall", package: try #require(Gallery.item("photos")).package())
+        mac.publish(source)
+        try await wait("the phone to show the document") { mac.phones.first?.shows != nil }
+        var events: [PhotoSheetEvent] = []
+        var deliveries = 0
+        mac.playPhotoSheet(for: "wall", host: { deliveries += 1; return nil }) { events.append($0) }
+        let first = PhotoSheetEvent.present(request: UUID(), node: UUID(), multiple: true, dark: false)
+        mac.mirrorPhotoSheet(first, prototype: "wall", from: id)
+        let competing = PhotoSheetEvent.present(request: UUID(), node: UUID(), multiple: true, dark: false)
+        mac.mirrorPhotoSheet(competing, prototype: "wall")
+        #expect(events == [first, .dismiss(request: competing.request)])
+        mac.mirrorPhotoSheet(.dismiss(request: first.request), prototype: "wall", from: id)
+        let small = Data([1])
+        mac.deliverPhotoSelection(UUID(), payload: small, prototype: "wall", from: id)
+        mac.deliverPhotoSelection(first.request, payload: Data(count: LinkedPhotoSelection.maxBytes + 1), prototype: "wall", from: id)
+        #expect(deliveries == 0)
+        mac.deliverPhotoSelection(first.request, payload: small, prototype: "wall", from: id)
+        #expect(deliveries == 1)
+        mac.mirrorPhotoSheet(competing, prototype: "wall", from: id)
+        mac.mirrorPhotoSheet(.dismiss(request: competing.request), prototype: "wall", from: id)
+        mac.withdraw(prototype: "wall")
+        mac.publish(source)
+        mac.deliverPhotoSelection(competing.request, payload: small, prototype: "wall", from: id)
+        #expect(deliveries == 1)
+        mac.mirrorPhotoSheet(first, prototype: "wall", from: id)
+        phone.unpair()
+        try await wait("the presenting phone to disconnect") { mac.phones.isEmpty }
+        #expect(events.suffix(2) == [first, .dismiss(request: first.request)])
+    }
+
+    @Test func onlyACompatiblePhotoHelloNegotiatesPhotoPayloads() {
+        let design = DesignRequest.largestPicture
+        // The two production limits currently coincide. Use distinct limits to exercise negotiation.
+        let photo = design + 1
+        var hello = LinkMessage.Hello(kinds: PrototypeHost.kinds, name: "Player")
+        #expect(DeviceLink.incomingPayloadLimit(after: nil, photoLimit: photo) == design)
+        #expect(DeviceLink.incomingPayloadLimit(after: hello, photoLimit: photo) == design)
+        hello.features = [LinkMessage.Feature.photoSelection]
+        #expect(DeviceLink.incomingPayloadLimit(after: hello, photoLimit: photo) == photo)
+        hello.link += 1
+        #expect(DeviceLink.incomingPayloadLimit(after: hello, photoLimit: photo) == design)
+    }
+
+    @Test func restartingOrDisconnectingTheSenderRetiresPendingPhotoDelivery() async throws {
+        let (mac, phone) = try await pair()
+        defer { mac.isEnabled = false }
+        let id = try #require(mac.phones.first?.id)
+        var source = DeviceLink.Source(prototype: "wall", name: "Photo Wall", package: try #require(Gallery.item("photos")).package())
+        mac.publish(source)
+        try await wait("Photo Wall before restart") { mac.phones.first?.shows != nil }
+        var deliveries = 0
+        var events: [PhotoSheetEvent] = []
+        mac.playPhotoSheet(for: "wall", host: { deliveries += 1; return nil }) { events.append($0) }
+        func open() -> UUID {
+            let request = UUID()
+            mac.mirrorPhotoSheet(.present(request: request, node: UUID(), multiple: true, dark: false), prototype: "wall", from: id)
+            return request
+        }
+        let interrupted = open()
+        source.restartToken += 1
+        mac.publish(source)
+        #expect(events.last == .dismiss(request: interrupted))
+        for disconnect in [false, true] {
+            let pending = open()
+            mac.mirrorPhotoSheet(.dismiss(request: pending), prototype: "wall", from: id)
+            if disconnect {
+                phone.unpair()
+                try await wait("the sender to disconnect") { mac.phones.isEmpty }
+            } else {
+                source.restartToken += 1
+                mac.publish(source)
+            }
+            mac.deliverPhotoSelection(pending, payload: Data([1]), prototype: "wall", from: id)
+            #expect(deliveries == 0)
+        }
     }
 
     @Test func thePhonesTiltReachesTheMacAndLetsGoWhenItStops() async throws {

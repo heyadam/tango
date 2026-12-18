@@ -16,12 +16,24 @@ public final class PrototypeSockets {
     /// The largest message a socket takes (1 MB): a larger one fails it.
     static let largestMessage = 1_000_000
 
+    /// Sockets whose name is being looked up before they are opened (`refusesLocal`), by the
+    /// attempt's token, and what was sent on each meanwhile.
+    private var resolving: [UUID: UUID] = [:]
+    private var waiting: [UUID: [String]] = [:]
+    /// The most that may wait on one socket while its name is looked up, which can take the
+    /// resolver many seconds: a prototype that sends every frame would otherwise queue
+    /// without end. Past either, the socket fails.
+    static let mostWaiting = 64
+    static let mostWaitingBytes = largestMessage
+    /// The addresses a name leads to. Replaced in tests.
+    var resolver: @Sendable (String) async -> [String] = PrototypeSockets.addresses(of:)
+
     init(session: URLSession = PrototypeNetwork.session) {
         self.session = session
     }
 
     /// How many sockets are open or opening.
-    public var count: Int { open.count }
+    public var count: Int { open.count + resolving.count }
 
     /// The handshake for a WebSocket patch's address: a ws or wss address with a host, else
     /// nil. It is checked and built as the http or https address it stands for, so it goes
@@ -40,11 +52,39 @@ public final class PrototypeSockets {
         return request
     }
 
-    func handle(_ request: WebSocketRequest) {
+    /// `refusesLocal` is for a shared prototype, which may not reach this device's network:
+    /// the name is looked up first, and a socket to one that leads to a local address, or
+    /// to none that could be found, is refused (`PrototypeNetwork.lookupRefusal`). A socket streams, and the address its connection reached is known only once
+    /// it has ended, so unlike a request's answer nothing could be withheld afterwards. This
+    /// is what stops a public name that points at a local device holding a certificate for
+    /// it; a name that changes its answer after the lookup is stopped by TLS, as a request is.
+    func handle(_ request: WebSocketRequest, refusesLocal: Bool = false) {
         switch request.action {
-        case let .connect(url, headers): connect(request.id, to: url, headers: headers)
-        case let .send(text): send(text, on: request.id)
-        case .close: open.removeValue(forKey: request.id)?.cancel(with: .normalClosure, reason: nil)
+        case let .connect(url, headers):
+            if refusesLocal, let host = Self.handshake(for: url, headers: headers)?.url?.host(percentEncoded: false) {
+                resolve(host, thenConnect: request.id, to: url, headers: headers)
+            } else {
+                connect(request.id, to: url, headers: headers)
+            }
+        case let .send(text):
+            if resolving[request.id] != nil {
+                let id = request.id
+                let held = waiting[id] ?? []
+                if held.count >= Self.mostWaiting || held.reduce(text.utf8.count, { $0 + $1.utf8.count }) > Self.mostWaitingBytes {
+                    resolving[id] = nil
+                    waiting[id] = nil
+                    // Told after the runtime's own call has returned, as every other report is.
+                    Task { [weak self] in self?.report?(id, .failed("Too much was sent before the connection opened.")) }
+                } else {
+                    waiting[id] = held + [text]
+                }
+            } else {
+                send(text, on: request.id)
+            }
+        case .close:
+            resolving[request.id] = nil
+            waiting[request.id] = nil
+            open.removeValue(forKey: request.id)?.cancel(with: .normalClosure, reason: nil)
         }
     }
 
@@ -52,6 +92,50 @@ public final class PrototypeSockets {
     public func closeAll() {
         for task in open.values { task.cancel(with: .normalClosure, reason: nil) }
         open.removeAll()
+        resolving.removeAll()
+        waiting.removeAll()
+    }
+
+    private func resolve(_ host: String, thenConnect id: UUID, to address: String, headers: [String: String]) {
+        let attempt = UUID()
+        resolving[id] = attempt
+        waiting[id] = nil
+        Task { [weak self, resolver] in
+            let found = await resolver(host)
+            // Closed, or connected again, while the name was looked up.
+            guard let self, self.resolving[id] == attempt else { return }
+            self.resolving[id] = nil
+            let sent = self.waiting.removeValue(forKey: id) ?? []
+            if let refusal = PrototypeNetwork.lookupRefusal(found) {
+                self.report?(id, .failed(refusal))
+                return
+            }
+            self.connect(id, to: address, headers: headers)
+            for text in sent { self.send(text, on: id) }
+        }
+    }
+
+    /// The numeric addresses the system's resolver gives for a name; none when it has none.
+    nonisolated static func addresses(of host: String) async -> [String] {
+        await Task.detached {
+            var hints = addrinfo()
+            hints.ai_socktype = SOCK_STREAM
+            var list: UnsafeMutablePointer<addrinfo>?
+            guard getaddrinfo(host, nil, &hints, &list) == 0 else { return [] }
+            defer { freeaddrinfo(list) }
+            var found: [String] = []
+            var next = list
+            while let entry = next {
+                var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(entry.pointee.ai_addr, entry.pointee.ai_addrlen, &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    // A link-local IPv6 address names its interface after a `%`.
+                    let text = String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                    found.append(String(text.prefix { $0 != "%" }))
+                }
+                next = entry.pointee.ai_next
+            }
+            return found
+        }.value
     }
 
     private func connect(_ id: UUID, to address: String, headers: [String: String]) {

@@ -81,6 +81,22 @@ import PaperFixtures
         #expect(interface.compilable.components(separatedBy: .newlines).count == source.components(separatedBy: .newlines).count)
     }
 
+    @Test func malformedInputsExplainHowToSetTheirValues() throws {
+        func message(_ member: String) throws -> String {
+            let source = "struct Inputs { \(member); };\nfloat4 shader(Frame frame, Inputs in) { return float4(1); }"
+            return try #require(ShaderSource.interface(of: source).error)
+        }
+        for member in ["float amount = nope", "int count = nope"] {
+            let error = try message(member)
+            #expect(error.contains("one per line"))
+            #expect(error.contains("starting value after ="))
+            #expect(!error.contains("Inspector"))
+        }
+        let error = try message(#"texture atlas = "x""#)
+        #expect(error.contains("without a starting value"))
+        #expect(error.contains("Inspector"))
+    }
+
     @Test func aShaderThatCannotBeReadSaysWhy() {
         #expect(ShaderSource.interface(of: "float4 colour(Frame frame) { return float4(1); }").error?.contains("float4 shader(Frame frame, Inputs in)") == true)
         #expect(ShaderSource.interface(of: "struct Inputs { texture2d<float> picture; };\nfloat4 shader(Frame frame, Inputs in) { return float4(1); }").error?.contains("Inputs cannot hold") == true)
@@ -88,6 +104,21 @@ import PaperFixtures
         // No inputs at all is fine.
         let bare = ShaderSource.interface(of: "float4 shader(Frame frame, Inputs in) { return float4(1); }")
         #expect(bare.error == nil && bare.uniforms.isEmpty && !bare.declaresInputs)
+    }
+
+    @Test func textureInputsAreNamedTextPortsWithALimit() {
+        let source = """
+        struct Inputs { texture earth; /* texture old; */ float zoom = 2; texture lights; };
+        float4 shader(Frame f, Inputs i) { return sampleTexture(f, i.earth, f.uv); }
+        """
+        let parsed = ShaderSource.interface(of: source)
+        #expect(parsed.error == nil)
+        #expect(parsed.ports.map(\.type) == [.text, .number, .text])
+        #expect(parsed.uniforms[0].defaultValue == .text(""))
+        #expect(parsed.compilable.contains("uint   "))
+        #expect(!parsed.readsContent)
+        let excess = (0...ShaderSource.maximumTextures).map { "texture t\($0);" }.joined()
+        #expect(ShaderSource.interface(of: source.replacingOccurrences(of: "texture earth;", with: excess)).error != nil)
     }
 
     func shaderView(_ source: String, inputs: [String: Value] = [:]) -> Layer {
