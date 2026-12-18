@@ -165,6 +165,8 @@ final class VoiceInput {
 
         func finish(_ id: UUID) {
             guard let take = takes.withLock({ $0.removeValue(forKey: id) }) else { return }
+            // The caller reads or deletes the file immediately on return. Wait for
+            // queued writes and the AAC encoder’s final frames before handing it back.
             writer.sync { take.close() }
         }
     }
