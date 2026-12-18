@@ -261,6 +261,17 @@ import PaperModel
         #expect(sent.value[1].conversation.isEmpty)
     }
 
+    @Test func generateTextOffersAndSendsAstra() throws {
+        let model = "gpt-6.3-astra"
+        let patch = try #require(PatchRegistry.standard.definition("aiText"))
+        let port = try #require(patch.inputs.first { $0.id == "model" })
+        #expect(port.options.contains(model))
+        let (runtime, _, sent) = setUp("aiText", inputs: ["prompt": .text("Hi"), "model": .text(model)])
+        tap(runtime)
+        let request = try #require(sent.value.first)
+        #expect(request.provider == .openAI && request.model == model)
+    }
+
     @Test func theModelNamesWhoAnswers() {
         #expect(AIProvider.of(model: "claude-haiku-5-5") == .anthropic)
         #expect(AIProvider.of(model: "gpt-6-luna") == .openAI)

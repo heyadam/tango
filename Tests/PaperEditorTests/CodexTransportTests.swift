@@ -157,6 +157,26 @@ import Testing
         #expect(setup.messages.first { $0["type"] as? String == "model" }?["model"] as? String == "gpt-a")
     }
 
+    @Test func aFreshCodexListMakesAstraAvailableToAnAccount() async throws {
+        typealias Model = AssistantSession.Model
+        let setup = Setup()
+        let defaults = setup.defaults
+        let astra = Model(.openAI, "gpt-6.3-astra")
+        #expect(Model.models(for: .openAI, defaults: defaults).contains(astra))
+
+        // The account still has the list from an older Codex installation.
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        defaults.set("gpt-6.2-astra", forKey: AssistantSettings.codexModelsKey)
+        #expect(!Model.models(for: .openAI, defaults: defaults).contains(astra))
+
+        setup.line.answers["model/list"] = ["data": [["id": "gpt-6.2-astra"], ["id": astra.rawValue]]]
+        try await setup.transport.start(progress: { _ in })
+        defer { setup.transport.stop() }
+        #expect(Model.models(for: .openAI, defaults: defaults).contains(astra))
+        AssistantSettings.remember(astra, in: defaults)
+        #expect(AssistantSettings.model(defaults) == astra)
+    }
+
     @Test func codexIsStartedWithItsOwnToolsAndThePersonsServersOff() throws {
         let list = #"""
         [{"name":"xcode","enabled":true,"transport":{"type":"stdio","command":"xcrun"}},{"name":"chrome-devtools","transport":{"type":"stdio"}},
