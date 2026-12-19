@@ -9,12 +9,13 @@ final class InspectionHistory {
         let cursor = UUID().uuidString
         let mode: String
         let scope: ComponentID?
+        let viewer: Bool
         let stamps: [String: Int]
     }
     private var snapshots: [Snapshot] = []
 
-    func previous(_ cursor: String?, mode: String, scope: ComponentID?) -> [String: Int]? {
-        snapshots.first { $0.cursor == cursor && $0.mode == mode && $0.scope == scope }?.stamps
+    func previous(_ cursor: String?, mode: String, scope: ComponentID?) -> Snapshot? {
+        snapshots.first { $0.cursor == cursor && $0.mode == mode && $0.scope == scope }
     }
 
     func remember(_ snapshot: Snapshot) {
@@ -69,7 +70,8 @@ extension AssistantToolbox {
             baseline = flag.boolValue
             if baseline && since != nil { return error("Omit since when saving a baseline.") }
         }
-        let previous = store.inspectionHistory.previous(since, mode: mode.rawValue, scope: store.scope)
+        let snapshot = store.inspectionHistory.previous(since, mode: mode.rawValue, scope: store.scope)
+        let previous = snapshot?.stamps
         if since != nil && previous == nil {
             return reply(["resync_required": true, "reason": "Unknown or expired cursor. Repeat without since."])
         }
@@ -79,14 +81,24 @@ extension AssistantToolbox {
             return reply(profile(frames))
         }
         let runtime: Runtime
-        let expected = store.runtimeDocument
-        // Synthesized preview view patches have fresh UUIDs on each access. The preview
-        // screen and its component definitions fully specify this generated graph.
-        func matches(_ document: PaperModel.Document) -> Bool {
+        func matches(_ live: Runtime) -> Bool {
+            let document = live.document
+            if let viewer = store.runningViewers.first(where: { $0.runtime === live }) {
+                // Entering a component changes the preview root without an edit.
+                let root = store.scope.map { ComponentExpansion.derive($0, $0) } ?? store.fullDocument.screen.id
+                return viewer.lastDocumentRevision == store.documentRevision && document.screen.id == root
+            }
+            // Headless previews have no Viewer revision. Their generated outer graph
+            // gets fresh node ids on each read, so compare the inputs to that graph.
+            let expected = store.runtimeDocument
             if store.scope == nil { return document == expected }
             return document.screen == expected.screen && document.components == expected.components
         }
-        if let live = store.runtime, live.frameCount > 0, matches(live.document) {
+        let live = store.runtime.flatMap { $0.frameCount > 0 && matches($0) ? $0 : nil }
+        if let snapshot, snapshot.viewer != (live != nil) {
+            return reply(["resync_required": true, "reason": "Viewer availability changed. Repeat without since."])
+        }
+        if let live {
             runtime = live
             answer["source"] = "viewer"
         } else {
@@ -250,7 +262,8 @@ extension AssistantToolbox {
                     "reason": stamps.count >= 50_000 ? "More than 50000 entries. Inspect a smaller component."
                         : "Incomplete inventory. Use baseline_only:true without since to track subsequent changes."]
         }
-        let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope, stamps: stamps)
+        let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope,
+                                                  viewer: runtime != nil && runtime === store.runtime, stamps: stamps)
         store.inspectionHistory.remember(snapshot)
         return ["changed": changed, "removed": removed, "full": previous == nil && !baseline,
                 "baseline_only": baseline, "entry_count": stamps.count,
@@ -258,6 +271,9 @@ extension AssistantToolbox {
     }
 
     private func profile(_ count: Int) -> Row {
+        // This synchronous chat/MCP entry point shares the editor's main actor.
+        // Include startup in the deadline and never begin another tick after it.
+        let budget = 0.1
         let start = CACurrentMediaTime()
         let runtime = freshRuntime()
         let construction = CACurrentMediaTime() - start
@@ -266,7 +282,7 @@ extension AssistantToolbox {
         var frames = 0, peak = 0.0
         for _ in 0..<count {
             let before = CACurrentMediaTime()
-            if before - start >= 0.25 { break }
+            if before - start >= budget { break }
             runtime.tick(dt: 1 / 60)
             frames += 1
             peak = max(peak, (CACurrentMediaTime() - before) * 1000)
@@ -294,7 +310,8 @@ extension AssistantToolbox {
              "peak_ms": sample.peakMilliseconds, "evaluations": sample.evaluations, "max_rows": sample.maxRows,
              "requested_frames": sample.activeFrames]
         }
-        return ["source": "isolated", "construction_ms": construction * 1000, "frames": frames, "time_limited": frames < count, "peak_tick_ms": peak,
+        return ["source": "isolated", "construction_ms": construction * 1000, "frames": frames,
+                "budget_ms": budget * 1000, "time_limited": frames < count, "requested_frames": count, "peak_tick_ms": peak,
                 "mean_patch_total_ms": total, "patches": patches, "findings": findings,
                 "scope": "Fresh engine ticks at 60 Hz including startup. No rendering, device or network I/O."]
     }

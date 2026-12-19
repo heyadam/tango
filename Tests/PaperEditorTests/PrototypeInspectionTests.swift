@@ -117,9 +117,13 @@ import PaperModel
         store.setProperty(.opacity, of: child, to: .number(0.5))
         store.setProperty(.clips, of: parent, to: .bool(true))
         store.setProperty(.text, of: child, to: .text(String(repeating: "a", count: 300)))
+        let offline = try inspect(store, "render_tree")
+        let offlineCursor = try #require(offline["cursor"] as? String)
         let live = Runtime(document: store.document)
         live.tick(dt: 0)
         store.runtime = live
+        let crossed = try inspect(store, "render_tree", ["since": offlineCursor])
+        #expect(crossed["resync_required"] as? Bool == true)
         let width = try inspect(store, "runtime_values", ["patch": child.uuidString, "port": "frameWidth"])
         let frame = try #require((width["outputs"] as? Row)?["frameWidth"] as? Row)
         #expect(frame["values"] as? [Double] == [100])
@@ -155,12 +159,20 @@ import PaperModel
         let store = DocumentStore()
         store.assets["test"] = Data([1])
         let base = try #require(try inspect(store, "changes")["cursor"] as? String)
+        let original = store.assetStamps["test"]
+        store.assets["test"] = Data([1])
+        #expect(store.assetStamps["test"] == original)
         store.assets["test"] = Data([2])
+        #expect(store.assetStamps["test"] != original)
         store.addTool(named: "Adjustments")
         store.apply("Resize") { $0.resizable = true }
         let delta = try inspect(store, "changes", ["since": base])
         let keys = try #require(delta["changed"] as? [Row]).compactMap { $0["key"] as? String }
         #expect(keys.contains("asset/test") && keys.contains("settings") && keys.contains("tools"))
+        store.assets.removeValue(forKey: "test")
+        #expect(store.assetStamps["test"] == nil)
+        let removed = try inspect(store, "changes", ["since": base])
+        #expect(removed["removed"] as? [String] == ["asset/test"])
         let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
         store.selectedLayers = [view]
         let component = try #require(store.createComponentFromSelection(named: "Card"))

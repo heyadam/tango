@@ -33,7 +33,7 @@ public final class ViewerView: NSView {
     private var scale: CGFloat { host.scale }
     private var origin: CGPoint { host.origin }
     private var restartToken: Int
-    private var lastDocumentRevision: Int
+    private(set) var lastDocumentRevision: Int
     private var photoSheet: NSHostingView<ViewerPhotoPicker>? {
         didSet {
             if (oldValue == nil) != (photoSheet == nil) { onPhotoSheetChanged?() }

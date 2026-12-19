@@ -219,7 +219,8 @@ public final class DocumentStore {
     public var assets: [String: Data] {
         didSet {
             // The byte content of two different files can have the same Data hash.
-            // Track replacement on write so inspection never scans large files per query.
+            // Compare changed storage at write time. Reimporting an equal-sized file may
+            // require a byte comparison. Inspection itself only reads the resulting stamps.
             assetRevision &+= 1
             for name in oldValue.keys where assets[name] == nil { assetStamps[name] = nil }
             for (name, data) in assets {
