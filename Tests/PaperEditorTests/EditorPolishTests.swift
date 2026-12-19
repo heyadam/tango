@@ -84,6 +84,10 @@ import PaperModel
         bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point))
         #expect(bench.canvas.visibleMeasurementCount == 0)
         bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point, flags: .option))
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: bench.window)
+        #expect(bench.canvas.visibleMeasurementCount == 0)
+        bench.canvas.modifiersChanged(.option, atWindow: point)
+        #expect(bench.canvas.visibleMeasurementCount == 5)
         bench.window.contentView = nil
         #expect(bench.canvas.visibleMeasurementCount == 0)
     }

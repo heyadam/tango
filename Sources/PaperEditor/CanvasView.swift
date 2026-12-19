@@ -301,13 +301,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         super.viewDidMoveToWindow()
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
         modifierMonitor = nil
-        if measuring { hover(.outside, measuring: false) }
+        clearWindowInteraction()
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         windowObserver = nil
-        guard let window else {
-            letGoOfSpace()
-            return
-        }
+        guard let window else { return }
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             guard let self, let window = self.window, window.isKeyWindow else { return event }
             self.modifiersChanged(event.modifierFlags, atWindow: window.mouseLocationOutsideOfEventStream)
@@ -315,8 +312,18 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
         // A space bar let go of in another window never says so here.
         windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.letGoOfSpace(); self?.hover(.outside, measuring: false) }
+            MainActor.assumeIsolated { self?.clearWindowInteraction() }
         }
+    }
+
+    /// The next window owns the cursor. Only clear this canvas's local state.
+    private func clearWindowInteraction() {
+        spaceDown = false
+        guard measuring || hovered != .outside else { return }
+        measuring = false
+        hovered = .outside
+        toolTip = nil
+        drawOverlays()
     }
 
     public override func resignFirstResponder() -> Bool {
