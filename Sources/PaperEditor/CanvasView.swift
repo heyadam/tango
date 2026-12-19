@@ -310,10 +310,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
         modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             guard let self, let window = self.window, window.isKeyWindow else { return event }
-            let cursor = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-            if self.visibleRect.contains(cursor) {
-                self.hover(self.hovered, measuring: event.modifierFlags.contains(.option))
-            }
+            self.modifiersChanged(event.modifierFlags, atWindow: window.mouseLocationOutsideOfEventStream)
             return event
         }
         // A space bar let go of in another window never says so here.
@@ -1559,6 +1556,20 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             label(slot, Self.badgeNumber(hypot(a.x - b.x, a.y - b.y)),
                   overlayPoint(CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)))
         }
+    }
+
+    func modifiersChanged(_ flags: NSEvent.ModifierFlags, atWindow point: CGPoint) {
+        // Scrolling can move the board under a stationary pointer. A text editor
+        // or another pane can also cover the last hovered view.
+        guard let content = window?.contentView, visibleRect.contains(convert(point, from: nil)),
+              content.hitTest(content.superview?.convert(point, from: nil) ?? point) === self else {
+            if measuring {
+                measuring = false
+                drawOverlays()
+            }
+            return
+        }
+        hover(spot(atWindow: point, deepest: flags.contains(.command)), measuring: flags.contains(.option))
     }
 
     public override func mouseMoved(with event: NSEvent) {
