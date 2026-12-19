@@ -6,6 +6,20 @@ import PaperModel
 
 @MainActor
 @Suite struct EditorPolishTests {
+    @Test func suggestionExamplesMatchCurrentPorts() throws {
+        for (source, target) in PatchSuggestion.pairs {
+            func port(_ key: String, output: Bool) throws -> PaperEngine.Port {
+                let parts = key.split(separator: ".", maxSplits: 1).map(String.init)
+                try #require(parts.count == 2)
+                let ports = PatchRegistry.standard.ports(for: PatchNode(kind: parts[0]))
+                return try #require(output ? ports.output(parts[1]) : ports.input(parts[1]), "\(key)")
+            }
+            let from = try port(source, output: true)
+            let to = try port(target, output: false)
+            #expect(Value.canConnect(from: from.type, to: to.type))
+        }
+    }
+
     @Test func suggestionsConnectBothWaysAndUndo() throws {
         let store = DocumentStore()
         let spring = store.addPatch("spring")
