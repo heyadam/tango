@@ -71,7 +71,14 @@ extension AssistantToolbox {
             return reply(profile(frames))
         }
         let runtime: Runtime
-        if let live = store.runtime, live.frameCount > 0, live.document == store.runtimeDocument {
+        let expected = store.runtimeDocument
+        // Synthesized preview view patches have fresh UUIDs on each access. The preview
+        // screen and its component definitions fully specify this generated graph.
+        func matches(_ document: PaperModel.Document) -> Bool {
+            if store.scope == nil { return document == expected }
+            return document.screen == expected.screen && document.components == expected.components
+        }
+        if let live = store.runtime, live.frameCount > 0, matches(live.document) {
             runtime = live
             answer["source"] = "viewer"
         } else {
@@ -88,7 +95,8 @@ extension AssistantToolbox {
         do { node = try inspectionNode(key) }
         catch let problem { return error(String(describing: problem)) }
         let port = input["port"] as? String
-        let ports = store.registry.ports(for: node, sceneInputs: port.map { [$0] })
+        let ports = inspectionPorts(node)
+        let measured = node.kind == PatchKind.view ? runtime.inspectionOutputs(of: node.id) : [:]
         var found = false, hasRow = false, clipped = false
         func read(_ list: [PaperEngine.Port], output: Bool) -> Row {
             var result: Row = [:]
@@ -96,7 +104,7 @@ extension AssistantToolbox {
                 found = true
                 if result.count >= 64 { clipped = true; break }
                 let ref = PortRef(node: node.id, port: p.id)
-                let values = output ? runtime.outputValues(ref) : runtime.inputValues(ref)
+                let values = output ? (measured[p.id] ?? runtime.outputValues(ref)) : runtime.inputValues(ref)
                 let start = row ?? 0
                 if start < values.count { hasRow = true }
                 let sample = values.dropFirst(start).prefix(row == nil ? 16 : 1)
@@ -144,17 +152,19 @@ extension AssistantToolbox {
         var stamps: [String: Int] = [:], changed: [Row] = []
         var remaining = 96 * 1024, clipped = false
         func record(_ key: String, _ stamp: Int, _ details: () -> Row) {
-            guard stamps.count < 20_000 else { clipped = true; return }
+            guard !clipped else { return }
+            guard stamps[key] == nil else { clipped = true; return }
             stamps[key] = stamp
             guard previous?[key] != stamp else { return }
             guard changed.count < 500, remaining > 0 else { clipped = true; return }
             var entry = details()
             entry["key"] = key
-            remaining -= Self.json(entry).utf8.count
+            remaining -= Self.json(entry).utf8.count + 1
             if remaining >= 0 { changed.append(entry) } else { clipped = true }
         }
         if let runtime {
             func visit(_ layer: ResolvedLayer, _ transform: CGAffineTransform, _ parent: String, _ order: Int, _ alpha: Double) {
+                guard !clipped else { return }
                 let key = layer.id.uuidString + "#" + String(layer.instance)
                 let opacity = layer.opacity * alpha
                 let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
@@ -176,6 +186,7 @@ extension AssistantToolbox {
         } else {
             let document = store.document
             func visit(_ layer: Layer, parent: String, index: Int) {
+                guard !clipped else { return }
                 var leaf = layer
                 leaf.children = []
                 var stamp = Hasher()
@@ -207,7 +218,7 @@ extension AssistantToolbox {
             for component in store.fullDocument.components {
                 record("component/" + component.id.uuidString, component.hashValue) { ["name": component.name] }
             }
-            for (name, data) in store.assets {
+            for (name, data) in store.assets.sorted(by: { $0.key < $1.key }) {
                 record("asset/" + name, store.assetStamps[name] ?? 0) { ["bytes": data.count] }
             }
             let full = store.fullDocument
@@ -218,16 +229,18 @@ extension AssistantToolbox {
             record("settings", settings.finalize()) { ["resizable": full.resizable] }
             record("tools", document.graph.tools.hashValue) { ["count": document.graph.tools.count] }
         }
-        let removed = previous?.keys.filter { stamps[$0] == nil }.sorted() ?? []
-        if removed.count > 500 { clipped = true }
-        let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope, stamps: stamps)
-        var result: Row = ["changed": changed, "removed": Array(removed.prefix(500)), "full": previous == nil,
-                           "resync_required": clipped, "truncated": clipped]
-        if stamps.count < 20_000 {
-            store.inspectionHistory.remember(snapshot)
-            result["cursor"] = snapshot.cursor
+        let removed = clipped ? [] : previous?.keys.filter { stamps[$0] == nil }.sorted() ?? []
+        // A partial inventory must never become the base for a delta. In particular,
+        // entries after the cut-off have not necessarily been deleted.
+        guard !clipped, removed.count + changed.count <= 500, Self.json(removed).utf8.count <= remaining else {
+            return ["changed": changed, "removed": [String](), "full": false,
+                    "resync_required": true, "truncated": true,
+                    "reason": "Incomplete inventory. Refresh with get_document. No cursor was saved."]
         }
-        return result
+        let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope, stamps: stamps)
+        store.inspectionHistory.remember(snapshot)
+        return ["changed": changed, "removed": removed, "full": previous == nil,
+                "cursor": snapshot.cursor, "resync_required": false, "truncated": false]
     }
 
     private func profile(_ count: Int) -> Row {
@@ -245,20 +258,21 @@ extension AssistantToolbox {
         }
         let ranked = profiler.samples.sorted { $0.value.totalMilliseconds > $1.value.totalMilliseconds }
         let total = ranked.reduce(0) { $0 + $1.value.averageMilliseconds }
-        var findings: [String] = []
-        if peak > 1000 / 60 { findings.append("A tick exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
-        if let (id, top) = ranked.first, top.averageMilliseconds >= 0.25 {
-            findings.append("Inspect \(top.kind) \(Self.short(id)) first. It had the highest average patch cost.")
-        }
-        if let (id, sample) = ranked.first(where: { $0.value.maxRows >= 64 }) {
-            findings.append("\(sample.kind) \(Self.short(id)) produced \(sample.maxRows) rows. Try limiting the loop before expensive work.")
-        }
-        if frames > 1, let (id, sample) = ranked.first(where: { $0.value.activeFrames == frames }) {
-            findings.append("\(sample.kind) \(Self.short(id)) requested every next frame. Check its stop condition if motion should settle.")
-        }
         let editingIDs = Dictionary(store.document.graph.nodes.map { node in
             (runtime.inspectionMap?(node.id) ?? node.id, node.kind == PatchKind.view ? node.layerID ?? node.id : node.id)
         }, uniquingKeysWith: { first, _ in first })
+        func label(_ id: NodeID) -> String { Self.short(editingIDs[id] ?? id) }
+        var findings: [String] = []
+        if peak > 1000 / 60 { findings.append("A tick exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
+        if let (id, top) = ranked.first, top.averageMilliseconds >= 0.25 {
+            findings.append("Inspect \(top.kind) \(label(id)) first. It had the highest average patch cost.")
+        }
+        if let (id, sample) = ranked.first(where: { $0.value.maxRows >= 64 }) {
+            findings.append("\(sample.kind) \(label(id)) produced \(sample.maxRows) rows. Try limiting the loop before expensive work.")
+        }
+        if frames > 1, let (id, sample) = ranked.first(where: { $0.value.activeFrames == frames }) {
+            findings.append("\(sample.kind) \(label(id)) requested every next frame. Check its stop condition if motion should settle.")
+        }
         let patches: [Row] = ranked.prefix(20).map { id, sample in
             ["id": (editingIDs[id] ?? id).uuidString, "runtime_id": id.uuidString, "kind": sample.kind, "mean_ms": sample.averageMilliseconds,
              "peak_ms": sample.peakMilliseconds, "evaluations": sample.evaluations, "max_rows": sample.maxRows,

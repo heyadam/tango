@@ -2010,7 +2010,8 @@ public final class Runtime {
     }
 
     /// The frames of the layers something reads, in one walk of the laid-out tree.
-    private func frames(in tree: ResolvedLayer) -> [LayerID: [LaidOutFrame]] {
+    private func frames(in tree: ResolvedLayer, reading ids: Set<LayerID>? = nil) -> [LayerID: [LaidOutFrame]] {
+        let framedLayers = ids ?? self.framedLayers
         guard !framedLayers.isEmpty else { return [:] }
         var found: [LayerID: [(copy: Int, frame: LaidOutFrame)]] = [:]
         // Not a number would never equal last frame's and keep the prototype awake.
@@ -2689,6 +2690,17 @@ public final class Runtime {
               let output = nodes[index].ports.outputs.firstIndex(where: { $0.id == ref.port })
         else { return nil }
         return outputs[index].first?[output]
+    }
+
+    /// Inspect a view even when its frame outputs were not requested at compile time.
+    /// Keep active graph values at their normal one-frame latency.
+    public func inspectionOutputs(of node: NodeID) -> [String: [Value]] {
+        let id = inspectionMap?(node) ?? node
+        guard let index = indexByID[id], case let .view(layer, _, _) = nodes[index].role,
+              nodes[index].frameSlot == nil else { return [:] }
+        let rows = frames(in: resolved, reading: [layer])[layer] ?? [LaidOutFrame()]
+        return [ViewOutput.x.id: rows.map { .number($0.x) }, ViewOutput.y.id: rows.map { .number($0.y) },
+                ViewOutput.width.id: rows.map { .number($0.width) }, ViewOutput.height.id: rows.map { .number($0.height) }]
     }
 
     /// Every value on an output port: more than one when the patch is running in a loop.

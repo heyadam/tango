@@ -72,4 +72,94 @@ import PaperModel
             #expect(tools.call("inspect_prototype", input: ["mode": "performance", "frames": frames]).isError)
         }
     }
+
+    @Test func partialRepliesNeverAdvanceACursorOrInventRemovals() throws {
+        let store = DocumentStore()
+        let baseline = try #require(try inspect(store, "changes")["cursor"] as? String)
+        for comments in [(0...500).map { GraphComment(text: String($0), origin: .zero, size: .zero) },
+                         [GraphComment(text: String(repeating: "x", count: 100_000), origin: .zero, size: .zero)]] {
+            store.apply("Add comments") { $0.graph.comments = comments }
+            let report = try inspect(store, "changes", ["since": baseline])
+            #expect(report["truncated"] as? Bool == true)
+            #expect(report["resync_required"] as? Bool == true)
+            #expect(report["cursor"] == nil)
+            #expect(report["removed"] as? [String] == [])
+        }
+        store.apply("Remove comments") { $0.graph.comments = [] }
+        let report = try inspect(store, "changes", ["since": baseline])
+        #expect((report["changed"] as? [Row])?.isEmpty == true)
+    }
+
+    @Test func liveTreeComposesOpacityAndGeometry() throws {
+        let store = DocumentStore()
+        let parent = store.addLayer(.view, frame: CGRect(x: 20, y: 30, width: 200, height: 200))
+        let child = store.addLayer(.text, frame: CGRect(x: 10, y: 15, width: 100, height: 40), into: parent)
+        store.setProperty(.opacity, of: parent, to: .number(0.5))
+        store.setProperty(.opacity, of: child, to: .number(0.5))
+        store.setProperty(.clips, of: parent, to: .bool(true))
+        store.setProperty(.text, of: child, to: .text(String(repeating: "a", count: 300)))
+        let live = Runtime(document: store.document)
+        live.tick(dt: 0)
+        store.runtime = live
+        let width = try inspect(store, "runtime_values", ["patch": child.uuidString, "port": "frameWidth"])
+        let frame = try #require((width["outputs"] as? Row)?["frameWidth"] as? Row)
+        #expect(frame["values"] as? [Double] == [100])
+        let result = try inspect(store, "render_tree")
+        #expect(result["source"] as? String == "viewer")
+        let rows = try #require(result["changed"] as? [Row])
+        let text = try #require(rows.first { $0["id"] as? String == child.uuidString })
+        #expect(text["opacity"] as? Double == 0.25)
+        #expect(text["bounds"] as? [Double] == [30, 45, 100, 40])
+        #expect((text["text"] as? String)?.count == 256)
+        #expect(rows.first { $0["id"] as? String == parent.uuidString }?["clips"] as? Bool == true)
+    }
+
+    @Test func valuesRejectAmbiguityAndClipLongInputs() throws {
+        let store = DocumentStore()
+        let id = store.addPatch("textSize")
+        store.setLiteral(.text(String(repeating: "x", count: 600)), node: id, port: "text")
+        _ = store.addPatch("textSize")
+        let tool = AssistantToolbox(store: store)
+        let result = try inspect(store, "runtime_values", ["patch": id.uuidString, "port": "text"])
+        #expect(result["truncated"] as? Bool == true)
+        let invalid: [Row] = [
+            ["mode": "changes", "frames": 1], ["mode": "render_tree", "since": ""],
+            ["mode": "runtime_values", "patch": "Text Size"],
+            ["mode": "runtime_values", "patch": "missing"],
+            ["mode": "runtime_values", "patch": id.uuidString, "port": "unknown"],
+            ["mode": "runtime_values", "patch": id.uuidString, "row": 20],
+        ]
+        for args in invalid { #expect(tool.call("inspect_prototype", input: args).isError) }
+    }
+
+    @Test func assetsSettingsAndScopeAreTracked() throws {
+        let store = DocumentStore()
+        store.assets["test"] = Data([1])
+        let base = try #require(try inspect(store, "changes")["cursor"] as? String)
+        store.assets["test"] = Data([2])
+        store.addTool(named: "Adjustments")
+        store.apply("Resize") { $0.resizable = true }
+        let delta = try inspect(store, "changes", ["since": base])
+        let keys = try #require(delta["changed"] as? [Row]).compactMap { $0["key"] as? String }
+        #expect(keys.contains("asset/test") && keys.contains("settings") && keys.contains("tools"))
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+        store.selectedLayers = [view]
+        let component = try #require(store.createComponentFromSelection(named: "Card"))
+        store.showScope([component])
+        let mismatch = try inspect(store, "changes", ["since": base])
+        #expect(mismatch["resync_required"] as? Bool == true)
+        let loop = store.addPatch("loop")
+        let report = try inspect(store, "performance", ["frames": 2])
+        let patches = try #require(report["patches"] as? [Row])
+        #expect(patches.contains { $0["id"] as? String == loop.uuidString })
+        let live = Runtime(document: store.runtimeDocument)
+        store.runtime = live
+        live.tick(dt: 0)
+        let values = try inspect(store, "runtime_values", ["patch": loop.uuidString])
+        #expect(values["source"] as? String == "viewer")
+        let tree = try inspect(store, "render_tree")
+        #expect(tree["source"] as? String == "viewer")
+        let index = try #require((values["outputs"] as? Row)?["index"] as? Row)
+        #expect(index["values"] as? [Int] == [0, 1, 2])
+    }
 }

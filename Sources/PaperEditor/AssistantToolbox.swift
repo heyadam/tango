@@ -1155,6 +1155,10 @@ public struct AssistantToolbox {
         throw Problem("No patch or view \"\(key)\". Use an id from get_document or a ref.")
     }
 
+    func inspectionPorts(_ node: PatchNode) -> NodePorts {
+        NodePorts(inputs: inputs(of: node), outputs: outputs(of: node))
+    }
+
     /// The inputs a cable may go into. For a view: the properties its kind has, x, y, width
     /// and height, and a component instance's own inputs.
     private func inputs(of node: PatchNode) -> [PaperEngine.Port] {
