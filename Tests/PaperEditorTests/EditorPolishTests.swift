@@ -72,6 +72,13 @@ import PaperModel
         bench.store.selectedLayers = [id]
         bench.sync()
         let point = bench.at(220, 300)
+        bench.canvas.modifiersChanged(.option, atWindow: point)
+        #expect(bench.canvas.visibleMeasurementCount == 5)
+        let cover = NSView(frame: bench.canvas.bounds)
+        bench.canvas.addSubview(cover)
+        bench.canvas.modifiersChanged(.option, atWindow: point)
+        #expect(bench.canvas.visibleMeasurementCount == 0)
+        cover.removeFromSuperview()
         bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point, flags: .option))
         #expect(bench.canvas.visibleMeasurementCount == 5)
         bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point))
