@@ -138,12 +138,12 @@ struct GraphSearchList<Item: Identifiable>: View {
 
 struct FindInPrototype: View {
     let store: DocumentStore
-    let index: [PrototypeMatch]
+    @State private var index: [PrototypeMatch]?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack {
-            GraphSearchList(prompt: "Find views, patches, connections and values", items: index,
+            GraphSearchList(prompt: "Find views, patches, connections and values", items: index ?? [],
                             title: { $0.title }, detail: { $0.detail(for: $1) }) { match, term in
                 dismiss()
                 store.revealMatch(match, query: term)
@@ -152,6 +152,8 @@ struct FindInPrototype: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding([.horizontal, .bottom])
-        }.frame(width: 520, height: 440)
+        }
+        .frame(width: 520, height: 440)
+        .onAppear { if index == nil { index = store.prototypeIndex() } }
     }
 }

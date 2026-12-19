@@ -110,6 +110,122 @@ import PaperModel
         #expect((runtime.outputValue(PortRef(node: id, port: "width"))?.numberValue ?? 100) <= 60)
     }
 
+    @Test func attachedReplacementStaysInsideItsContainer() throws {
+        let store = DocumentStore()
+        let group = store.addView(.view)
+        let child = try #require(store.addView(.view, into: group))
+        store.open(group)
+        let tap = store.attachPatch("tap", to: child)
+        let snapshot = store.attachPatch("snapshot", to: child)
+        let capture = PortRef(node: snapshot, port: "capture")
+        #expect(store.connect(from: PortRef(node: tap, port: "tapped"), to: capture))
+        store.commitEdit(.replace(tap), kind: PatchKind.button)
+        #expect(store.openView == group)
+        #expect(store.levelGraph.node(tap)?.kind == PatchKind.button)
+        #expect(store.levelGraph.connection(into: capture)?.from == PortRef(node: tap, port: "pressed"))
+        #expect(store.document.levelGraph(of: nil).node(tap) == nil)
+    }
+
+    @Test func replacementMapsBothEndsOfFeedback() {
+        let store = DocumentStore()
+        let id = store.addPatch("abs")
+        let source = PortRef(node: id, port: "result")
+        store.apply("Feedback") { $0.graph.connect(from: source, to: PortRef(node: id, port: "value")) }
+        let edit = DocumentStore.CableEdit.replace(id)
+        #expect(store.compatiblePatches(for: edit).contains { $0.kind == "add" })
+        store.commitEdit(edit, kind: "add")
+        #expect(store.document.graph.connections == [Connection(from: source, to: PortRef(node: id, port: "a"))])
+    }
+
+    @Test func publishedPatchCannotBeBypassed() throws {
+        let store = DocumentStore()
+        let group = store.addView(.view)
+        store.open(group)
+        let left = store.addPatch("round")
+        let middle = store.addPatch("abs")
+        let right = store.addPatch("round")
+        let result = PortRef(node: middle, port: "result")
+        #expect(store.connect(from: PortRef(node: left, port: "result"), to: PortRef(node: middle, port: "value")))
+        #expect(store.connect(from: result, to: PortRef(node: right, port: "value")))
+        #expect(store.bypassing(middle) != nil)
+        _ = try #require(store.publish(result, output: true))
+        #expect(store.bypassing(middle) == nil)
+        #expect(!store.compatiblePatches(for: .replace(middle)).contains { $0.kind == "spring" })
+    }
+
+    @Test func dropOnCableSplicesAndUndoesTheWholeGesture() throws {
+        let store = DocumentStore()
+        let source = PortRef(node: store.addPatch("abs", at: Point2(x: 48, y: 160)), port: "result")
+        let target = PortRef(node: store.addPatch("round", at: Point2(x: 620, y: 160)), port: "value")
+        let id = store.addPatch("abs", at: Point2(x: 324, y: 360))
+        #expect(store.connect(from: source, to: target))
+        let before = store.document.graph
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        let editor = PatchEditorView(store: store)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 650),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = editor
+        editor.update(graph: store.levelGraph, selection: [id], reveal: nil, layers: store.document.screen)
+        let frame = try #require(editor.layoutFrame(of: id))
+        let from = try #require(editor.portPoint(source, output: true))
+        let to = try #require(editor.portPoint(target, output: false))
+        let drop = PatchEditorView.Cable(from: from, to: to).point(at: 0.5)
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ time: TimeInterval) -> NSEvent {
+            let p = CGPoint(x: editor.panOffset.x + point.x * editor.zoomScale,
+                            y: editor.panOffset.y + point.y * editor.zoomScale)
+            return NSEvent.mouseEvent(with: type, location: editor.convert(p, to: nil), modifierFlags: [],
+                timestamp: time, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        undo.beginUndoGrouping()
+        editor.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: frame.midX, y: frame.minY + 8), 1))
+        editor.mouseDragged(with: mouse(.leftMouseDragged, drop, 1.1))
+        editor.mouseUp(with: mouse(.leftMouseUp, drop, 1.2))
+        undo.endUndoGrouping()
+        #expect(store.document.graph.connection(into: target)?.from.node == id)
+        #expect(store.document.graph.connection(into: PortRef(node: id, port: "value"))?.from == source)
+        undo.undo()
+        #expect(store.document.graph == before)
+    }
+
+    @Test func snapshotFailureAndRemovalDiscardPendingWork() throws {
+        let store = DocumentStore()
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 100, height: 80))
+        let tap = store.attachPatch("tap", to: view)
+        let id = store.attachPatch("snapshot", to: view)
+        #expect(store.connect(from: PortRef(node: tap, port: "tapped"), to: PortRef(node: id, port: "capture")))
+        let runtime = Runtime(document: store.document)
+        func request() throws -> Runtime.SnapshotRequest {
+            runtime.send(.touchDown(Point2(x: 25, y: 25)))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(Point2(x: 25, y: 25)))
+            runtime.tick(dt: 1 / 60)
+            return try #require(runtime.snapshotRequests.first)
+        }
+        func read(_ port: String) -> Value? { runtime.outputValue(PortRef(node: id, port: port)) }
+        runtime.tick(dt: 0)
+        runtime.completeSnapshot(try request(), image: "snapshot:previous")
+        runtime.tick(dt: 1 / 60)
+        runtime.completeSnapshot(try request(), image: nil)
+        runtime.tick(dt: 1 / 60)
+        #expect(read("failed") == .pulse(true))
+        #expect(read("captured") == .pulse(false))
+        #expect(read("image") == .text("snapshot:previous"))
+        runtime.tick(dt: 1 / 60)
+        #expect(read("failed") == .pulse(false))
+        let pending = try request()
+        let original = store.document
+        store.deletePatches([id])
+        runtime.update(document: store.document)
+        #expect(runtime.snapshotRequests.isEmpty)
+        runtime.completeSnapshot(pending, image: "snapshot:late")
+        runtime.update(document: original)
+        runtime.tick(dt: 1 / 60)
+        #expect(read("image") == .text(""))
+        #expect(read("captured") == .pulse(false))
+    }
+
     @Test func snapshotAfterRender() throws {
         let store = DocumentStore()
         let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 100, height: 80))

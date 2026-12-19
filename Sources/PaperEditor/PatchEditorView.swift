@@ -61,6 +61,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     private var searchPort: (ref: PortRef, output: Bool)?
     private var spliceTarget: Connection?
+    private var lastSpliceProbe: Connection?
     private var drag: Drag = .none
     private var spaceDown = false
     private var windowObserver: NSObjectProtocol?
@@ -1773,11 +1774,18 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                     document.graph.update(id) { $0.position = free ? moved : PatchGrid.snap(moved) }
                 }
             }
-            spliceTarget = nil
-            if originals.count == 1, let id = originals.keys.first, let node = store.document.graph.node(id),
-               hypot(dx, dy) * zoom > 4, let candidate = cable(at: point, excluding: id),
-               store.spliced(candidate, through: node) != nil {
-                spliceTarget = candidate
+            if originals.count == 1, let id = originals.keys.first, hypot(dx, dy) * zoom > 4,
+               let candidate = cable(at: point, excluding: id) {
+                // Moving a card changes geometry only. Recheck wiring on entering a new cable and on drop.
+                if candidate != lastSpliceProbe {
+                    lastSpliceProbe = candidate
+                    spliceTarget = store.document.graph.node(id).flatMap {
+                        store.spliced(candidate, through: $0) == nil ? nil : candidate
+                    }
+                }
+            } else {
+                lastSpliceProbe = nil
+                spliceTarget = nil
             }
             needsDisplay = true
 
@@ -1835,6 +1843,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         lastMouseUp = event.timestamp
         let point = graphPoint(event)
         spliceTarget = nil
+        lastSpliceProbe = nil
         let finished = drag
         drag = .none
         needsDisplay = true
@@ -1923,9 +1932,13 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         graph.connections.reversed().first { cable in
             guard cable.from.node != id, cable.to.node != id,
                   let from = portPoint(cable.from, output: true), let to = portPoint(cable.to, output: false) else { return false }
-            let path = Cable(from: from, to: to).path
-            guard path.bounds.insetBy(dx: -6 / zoom, dy: -6 / zoom).contains(point) else { return false }
-            return path.cgPath.copy(
+            // Reject distant cables before allocating a path. The control points bound the curve.
+            let curve = Cable(from: from, to: to)
+            let pad = 6 / zoom
+            guard point.y >= min(from.y, to.y) - pad, point.y <= max(from.y, to.y) + pad,
+                  point.x >= min(from.x, curve.control2.x) - pad, point.x <= max(to.x, curve.control1.x) + pad
+            else { return false }
+            return curve.path.cgPath.copy(
                 strokingWithWidth: 12 / zoom, lineCap: .round, lineJoin: .round, miterLimit: 1
             ).contains(point)
         }
@@ -1934,7 +1947,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private func choosePatch(_ edit: DocumentStore.CableEdit, at point: CGPoint) {
         popover?.close()
         guard window != nil else { return }
-        let choices = store.registry.library.filter { store.proposedEdit(edit, kind: $0.kind) != nil }
+        let choices = store.compatiblePatches(for: edit)
             .map { LibraryItem.patch($0) }.sorted { $0.name < $1.name }
         let picker = NSPopover()
         picker.behavior = .transient

@@ -17,7 +17,11 @@ extension DocumentStore {
 
     /// Check both halves on a copy, including generic type adoption. Never steal a wired input.
     func spliced(_ cable: Connection, through node: PatchNode) -> Graph? {
-        let original = document.graph
+        guard canReplacePatch(node) else { return nil }
+        return spliced(cable, through: node, in: document.graph)
+    }
+
+    private func spliced(_ cable: Connection, through node: PatchNode, in original: Graph) -> Graph? {
         guard original.connection(into: cable.to) == cable, node.kind != PatchKind.view,
               node.id != cable.from.node, node.id != cable.to.node else { return nil }
         var base = original
@@ -48,14 +52,22 @@ extension DocumentStore {
         return nil
     }
 
+    // An attached patch inherits its level from the view. A replacement needs an explicit home.
+    private func replacementHome(_ old: PatchNode) -> LayerID? {
+        guard let layer = old.layerID else { return old.home }
+        let doc = document
+        let level = doc.level(showing: [layer])
+        return level == doc.screen.id ? nil : level
+    }
+
     /// Preserve identity and fan-out. Match IDs first, then unused ports of the same type.
-    private func replacing(_ old: PatchNode, with kind: String) -> Graph? {
-        guard old.kind != kind, canReplacePatch(old) else { return nil }
-        var graph = document.graph
+    private func replacing(_ old: PatchNode, with kind: String, in original: Graph, home: LayerID?) -> Graph? {
+        guard old.kind != kind else { return nil }
+        var graph = original
         var node = PatchNode(kind: kind, position: old.position)
         node.id = old.id
         node.name = old.name
-        node.home = old.home
+        node.home = home
         node.source = old.source
         if kind == PatchKind.javascript { node.script = Script.template }
         if let definition = registry.definition(kind), definition.genericTypes.contains(registry.valueType(for: old)) {
@@ -68,7 +80,7 @@ extension DocumentStore {
         graph.update(old.id) { $0 = node }
         let cables = graph.connections.filter { $0.to.node == old.id || $0.from.node == old.id }
         for cable in cables { graph.disconnect(input: cable.to) }
-        for output in [false, true] {
+        func mapping(output: Bool) -> [PortRef: PortRef]? {
             let ports = output ? before.outputs : before.inputs
             var available = output ? after.outputs : after.inputs
             let used = Set(cables.map { output ? $0.from : $0.to })
@@ -84,30 +96,71 @@ extension DocumentStore {
                     } else if published { return nil }
                 }
             }
-            for cable in cables {
-                let ref = output ? cable.from : cable.to
-                guard ref.node == old.id else { continue }
-                guard let mapped = mapping[ref] else { return nil }
-                let from = output ? mapped : cable.from, to = output ? cable.to : mapped
-                guard registry.canConnect(from: from, to: to, in: graph) else { return nil }
-                graph.connect(from: from, to: to)
-            }
+            return mapping
+        }
+        guard let inputs = mapping(output: false), let outputs = mapping(output: true) else { return nil }
+        for cable in cables {
+            guard let from = cable.from.node == old.id ? outputs[cable.from] : cable.from,
+                  let to = cable.to.node == old.id ? inputs[cable.to] : cable.to else { return nil }
+            if from.node == to.node {
+                // Preserve existing feedback even though the editor disallows drawing a new self-cable.
+                guard let source = after.output(from.port), let target = after.input(to.port),
+                      Value.canConnect(from: source.type, to: target.type) else { return nil }
+            } else if !registry.canConnect(from: from, to: to, in: graph) { return nil }
+            graph.connect(from: from, to: to)
         }
         return graph
     }
 
+    /// Probe just the affected neighborhood, once per picker. Commit always rechecks the live document.
+    func compatiblePatches(for edit: CableEdit) -> [PatchDefinition] {
+        let graph = document.graph
+        let cables: [Connection]
+        let home: LayerID?
+        var ids = Set<NodeID>()
+        switch edit {
+        case let .insert(cable, _):
+            guard graph.connection(into: cable.to) == cable else { return [] }
+            cables = [cable]
+            home = openView
+        case let .replace(id):
+            guard let old = graph.node(id), canReplacePatch(old) else { return [] }
+            home = replacementHome(old)
+            ids.insert(id)
+            cables = graph.connections.filter { $0.from.node == id || $0.to.node == id }
+            for holder in graph.nodes where holder.published?.contains(where: { $0.inner.node == id }) == true {
+                ids.insert(holder.id)
+            }
+        }
+        for cable in cables {
+            ids.insert(cable.from.node)
+            ids.insert(cable.to.node)
+        }
+        let local = Graph(nodes: graph.nodes.filter { ids.contains($0.id) }, connections: cables)
+        return registry.library.filter { proposedEdit(edit, kind: $0.kind, in: local, home: home) != nil }
+    }
+
     func proposedEdit(_ edit: CableEdit, kind: String) -> (Graph, NodeID)? {
+        let graph = document.graph
+        if case let .replace(id) = edit {
+            guard let old = graph.node(id), canReplacePatch(old) else { return nil }
+            return proposedEdit(edit, kind: kind, in: graph, home: replacementHome(old))
+        }
+        return proposedEdit(edit, kind: kind, in: graph, home: openView)
+    }
+
+    private func proposedEdit(_ edit: CableEdit, kind: String, in original: Graph, home: LayerID?) -> (Graph, NodeID)? {
         guard !Self.touchPatchKinds.contains(kind), registry.definition(kind) != nil,
               ![PatchKind.view, PatchKind.componentInput, PatchKind.componentOutput].contains(kind) else { return nil }
         switch edit {
         case let .insert(cable, position):
             var node = PatchNode(kind: kind, position: PatchGrid.snap(position))
-            node.home = openView
+            node.home = home
             if kind == PatchKind.javascript { node.script = Script.template }
-            guard let graph = spliced(cable, through: node) else { return nil }
+            guard let graph = spliced(cable, through: node, in: original) else { return nil }
             return (graph, node.id)
         case let .replace(id):
-            guard let old = document.graph.node(id), let graph = replacing(old, with: kind) else { return nil }
+            guard let old = original.node(id), let graph = replacing(old, with: kind, in: original, home: home) else { return nil }
             return (graph, id)
         }
     }

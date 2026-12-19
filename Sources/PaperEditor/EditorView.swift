@@ -319,7 +319,7 @@ public struct EditorView: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
         .sheet(isPresented: $store.findingInPrototype) {
-            FindInPrototype(store: store, index: store.prototypeIndex())
+            FindInPrototype(store: store)
         }
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
