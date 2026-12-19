@@ -467,6 +467,20 @@ public final class DocumentStore {
     /// What the control under the pointer in the Tools panel reaches, lit up in the graph
     /// and the Viewer.
     public var toolHighlight: ToolHighlight?
+    var managingAssets = false
+
+    @discardableResult
+    func changeAsset(_ name: String, data: Data?) -> Bool {
+        guard transactionBase == nil, let original = assets[name], original != data,
+              !AssetEntry.managed(name), data != nil || assetInventory().contains(where: { $0.name == name && $0.uses.isEmpty })
+        else { return false }
+        finishInteractive()
+        registerUndo(restoring: fullDocument, actionName: data == nil ? "Remove Asset" : "Replace Asset", files: assets)
+        assets[name] = data
+        documentRevision &+= 1
+        return true
+    }
+
     public var findingInPrototype = false
     /// Whether the Viewer is being recorded.
     public var isRecording = false
@@ -648,8 +662,26 @@ public final class DocumentStore {
 
     @ObservationIgnored public var undoManager: UndoManager?
     /// The running prototype, owned by the Viewer.
+    public var showPatchPerformance = false {
+        didSet {
+            configureProfiler()
+            for observer in frameObservers.values { observer() }
+            for viewer in viewers { viewer.view.view?.requestProfileFrame() }
+        }
+    }
+
+    private func configureProfiler() {
+        runtime?.patchProfiler = showPatchPerformance ? PatchProfiler(now: { CACurrentMediaTime() }) : nil
+    }
+
     @ObservationIgnored public weak var runtime: Runtime? {
-        didSet { syncRuntimeScope() }
+        didSet {
+            if oldValue !== runtime {
+                oldValue?.patchProfiler = nil
+                configureProfiler()
+            }
+            syncRuntimeScope()
+        }
     }
     @ObservationIgnored private var frameObservers: [ObjectIdentifier: () -> Void] = [:]
     @ObservationIgnored private var framesSinceLiveTick = 0

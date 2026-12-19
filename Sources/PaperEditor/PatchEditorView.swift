@@ -443,8 +443,20 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         )
     }
 
+    private var lastProfileDraw: CFTimeInterval?
+
     private func frameDidTick() {
         guard let runtime = store.runtime else { return }
+        if store.showPatchPerformance {
+            let time = CACurrentMediaTime()
+            if !runtime.needsAnotherFrame || time - (lastProfileDraw ?? 0) > 0.2 {
+                lastProfileDraw = time
+                needsDisplay = true
+            }
+        } else if lastProfileDraw != nil {
+            lastProfileDraw = nil
+            needsDisplay = true
+        }
         // Remember when each output last fired or changed, so its cables can flash and move,
         // and draw again only where that shows: the patch, its cables and labels, and the
         // patches they lead to. Drawing the whole graph on each frame of a running prototype
@@ -1378,7 +1390,17 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             )
         } else {
             let textInset: CGFloat = 24
-            let textWidth = max(0, frame.width - textInset * 2)
+            var textWidth = max(0, frame.width - textInset * 2)
+            if store.showPatchPerformance, let runtime = store.runtime,
+               let sample = runtime.patchProfiler?.samples[runtime.inspectionMap?(node.id) ?? node.id] {
+                let ms = sample.averageMilliseconds
+                let label = ms < 1 ? String(format: "%.0f µs", ms * 1000) : String(format: "%.1f ms", ms)
+                let rect = CGRect(x: frame.maxX - (iconOnRight ? 76 : 58), y: header.midY - 7, width: 52, height: 14)
+                textWidth = max(0, rect.minX - frame.minX - textInset - 2)
+                (ms >= 1 ? NSColor.systemRed : ms >= 0.25 ? .systemOrange : .systemIndigo).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+                PatchStyle.draw(label, in: rect, font: PatchStyle.subtitleFont, color: .white, alignment: .center)
+            }
             if let subtitle = store.subtitle(for: node), layout.hasSubtitle {
                 PatchStyle.draw(
                     store.title(for: node),
@@ -1886,11 +1908,15 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 if target.map({ !store.connect(from: source, to: $0, replacing: rerouting) }) ?? true { NSSound.beep() }
             } else if let rerouting {
                 store.disconnect(input: rerouting)
+            } else if case .empty = hit(at: point) {
+                suggest(at: point, ref: source, output: true)
             }
 
         case let .cableFromInput(input, _):
             if case let .output(source) = hit(at: point) {
                 if !store.connect(from: source, to: input) { NSSound.beep() }
+            } else if case .empty = hit(at: point) {
+                suggest(at: point, ref: input, output: false)
             }
 
         case let .scrub(node, port, _, _, _, moved):
@@ -1942,6 +1968,30 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 strokingWithWidth: 12 / zoom, lineCap: .round, lineJoin: .round, miterLimit: 1
             ).contains(point)
         }
+    }
+
+    private func suggest(at point: CGPoint, ref: PortRef, output: Bool) {
+        let anchor = viewRect(CGRect(origin: point, size: CGSize(width: 1, height: 1)))
+        guard window != nil, bounds.intersects(anchor) else { return }
+        popover?.close()
+        let picker = NSPopover()
+        picker.behavior = .transient
+        let location = store.patchLocation
+        let choices = store.suggestions(at: ref, output: output)
+        picker.contentViewController = NSHostingController(rootView: GraphSearchList(
+            prompt: output ? "Connect to an input" : "Connect from an output", items: choices, title: { $0.name },
+            detail: { item, query in
+                guard query.isEmpty || (item.name + " " + item.label).localizedCaseInsensitiveContains(query) else { return nil }
+                return (item.score >= 28 ? "Suggested  ·  " : "") + item.label
+            }
+        ) { [weak picker, store] item, _ in
+            picker?.close()
+            guard store.patchLocation == location else { return }
+            let position = Point2(x: point.x - (output ? 0 : PatchLayout.width), y: point.y - 48)
+            if store.addSuggestion(item, at: position, ref: ref, output: output) == nil { NSSound.beep() }
+        }.frame(width: 360, height: 380))
+        picker.show(relativeTo: anchor, of: self, preferredEdge: .maxY)
+        popover = picker
     }
 
     private func choosePatch(_ edit: DocumentStore.CableEdit, at point: CGPoint) {

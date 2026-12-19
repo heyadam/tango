@@ -154,6 +154,8 @@ public final class Runtime {
     public private(set) var resolved: ResolvedLayer
     /// The document with its component instances expanded: what actually runs.
     private var expanded: ExpandedDocument
+    /// Opt-in timing for graph inspection.
+    public var patchProfiler: PatchProfiler?
     /// Translates the ids the editor asks about into the ids that are running. Set while
     /// the editor shows the inside of a component, which runs as one instance of it.
     public var inspectionMap: ((UUID) -> UUID)?
@@ -835,6 +837,7 @@ public final class Runtime {
     }
 
     private func compile(keepingState: Bool) {
+        patchProfiler?.reset()
         let graph = expanded.graph
         let previousIndex = indexByID
         let previousNodes = nodes
@@ -1481,6 +1484,8 @@ public final class Runtime {
         for index in nodes.indices {
             let node = nodes[index]
 
+            let start = patchProfiler?.now()
+            var evaluated = true
             // Gathered before this patch's pulses are cleared, so a patch cabled to itself
             // (a field's Submitted into its own Clear) reads its pulse from the last frame,
             // as any back edge does. Cleared after, it never saw it.
@@ -1653,6 +1658,8 @@ public final class Runtime {
                 // Requests for effects run like any patch: when an input changes.
                 if lastInputs[index] != inputs {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
+                } else {
+                    evaluated = false
                 }
                 var row = outputs[index].first ?? node.ports.outputs.map(\.defaultValue)
                 for (slot, key) in keys.enumerated() where slot < row.count {
@@ -1803,6 +1810,8 @@ public final class Runtime {
                 let pulsed = inputs.contains { $0.contains(where: \.pulseValue) }
                 if wantsFrame[index] || pulsed || lastInputs[index] != inputs || scriptReplies[node.id] != nil {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
+                } else {
+                    evaluated = false
                 }
                 if node.kind == PatchKind.button, pressedControls.remove(node.id) != nil {
                     for row in outputs[index].indices where !outputs[index][row].isEmpty { outputs[index][row][0] = .pulse(true) }
@@ -1817,6 +1826,10 @@ public final class Runtime {
             }
 
             lastInputs[index] = inputs
+            if let start {
+                patchProfiler?.record(node.id, kind: node.kind, since: start, evaluated: evaluated,
+                                      rows: outputs[index].count, active: wantsFrame[index])
+            }
             if wantsFrame[index] { stillActive = true }
             if outputs[index].contains(where: { row in node.pulseOutputs.contains { row[$0].pulseValue } }) {
                 stillActive = true

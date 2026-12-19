@@ -318,6 +318,9 @@ public struct EditorView: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
+        .sheet(isPresented: $store.managingAssets) {
+            AssetManager(store: store)
+        }
         .sheet(isPresented: $store.findingInPrototype) {
             FindInPrototype(store: store)
         }
@@ -1053,6 +1056,11 @@ struct EditorCommands: Commands {
                 .disabled(store?.scope == nil)
         }
         CommandMenu("Patch") {
+            Button("Asset Manager…") { store?.managingAssets = true }.disabled(store == nil)
+            Toggle("Show Patch Performance", isOn: Binding(
+                get: { store?.showPatchPerformance ?? false },
+                set: { store?.showPatchPerformance = $0 }
+            )).disabled(store == nil)
             Button("Find in Prototype…") { store?.findingInPrototype = true }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(store == nil)

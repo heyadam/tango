@@ -787,6 +787,8 @@ public final class ViewerView: NSView {
         }
     }
 
+    func requestProfileFrame() { wake() }
+
     private func wake() {
         guard !inspectionFrozen, isActive, window != nil else { return }
         if link == nil {

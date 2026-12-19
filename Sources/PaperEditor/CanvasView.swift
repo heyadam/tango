@@ -51,6 +51,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     /// Where each arrow's label is, for picking the arrow by it.
     private var flowLabelFrames: [(flow: NodeID, frame: CGRect)] = []
     /// What the pointer is over, for the highlight and the cursor.
+    private var measuring = false
+    private var modifierMonitor: Any?
+    private let measurements = (0..<5).map { _ in CanvasPill() }
     private var hovered: Spot = .outside
     /// Where the pointer last was on the board during a drag.
     private var pointer: CGPoint = .zero
@@ -252,6 +255,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         plusLayer.lineWidth = 1.5
         plusLayer.lineCap = .round
         startMarkLayer.lineWidth = 0
+        for pill in measurements {
+            pill.isHidden = true
+            overlay.addSublayer(pill.layer)
+        }
         overlay.addSublayer(badge.layer)
         overlay.addSublayer(viewerPill.layer)
         // A font or an icon that arrived is laid out and drawn with at once.
@@ -268,6 +275,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
+        modifierMonitor = nil
+        measuring = false
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         // What the renderers drew is no longer drawn by anyone here.
         for renderer in renderers { store.forgetDrawnWebAssets(by: ObjectIdentifier(renderer)) }
@@ -296,9 +306,17 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             letGoOfSpace()
             return
         }
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            guard let self, let window = self.window, window.isKeyWindow else { return event }
+            let cursor = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            if self.visibleRect.contains(cursor) {
+                self.hover(self.hovered, measuring: event.modifierFlags.contains(.option))
+            }
+            return event
+        }
         // A space bar let go of in another window never says so here.
         windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.letGoOfSpace() }
+            MainActor.assumeIsolated { self?.letGoOfSpace(); self?.hover(.outside) }
         }
     }
 
@@ -1096,6 +1114,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
                 lines.addLines(between: [CGPoint(x: left.x, y: pixel(left.y) + odd), CGPoint(x: right.x, y: pixel(right.y) + odd)])
             }
         }
+        drawMeasurements(lines)
         guideLayer.lineWidth = hairline
         guideLayer.path = lines
 
@@ -1490,9 +1509,56 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
+    static func distances(from a: CGRect, to b: CGRect) -> [(CGPoint, CGPoint)] {
+        func gaps(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, _ v: CGFloat) -> [(CGFloat, CGFloat)] {
+            if y <= u { return [(y, u)] }
+            if v <= x { return [(v, x)] }
+            return [(x, u), (y, v)]
+        }
+        let x = min(a.maxX, max(a.minX, b.midX)), y = min(a.maxY, max(a.minY, b.midY))
+        var lines: [(CGPoint, CGPoint)] = []
+        for (i, j) in gaps(a.minX, a.maxX, b.minX, b.maxX) where abs(i - j) >= 0.5 {
+            lines.append((CGPoint(x: i, y: y), CGPoint(x: j, y: y)))
+        }
+        for (i, j) in gaps(a.minY, a.maxY, b.minY, b.maxY) where abs(i - j) >= 0.5 {
+            lines.append((CGPoint(x: x, y: i), CGPoint(x: x, y: j)))
+        }
+        return lines
+    }
+
+    private func drawMeasurements(_ lines: CGMutablePath) {
+        for pill in measurements { pill.isHidden = true }
+        guard measuring, case .none = drag, selection.count == 1, let id = selection.first,
+              let box = boardRect(of: id) else { return }
+        let index = frameIndex(of: id)
+        let target: CGRect?
+        switch hovered {
+        case let .view(other, frame) where frame == index:
+            target = other == id ? shown.screen.parent(of: id).flatMap { boardRect(of: $0.id) } : boardRect(of: other)
+        case let .room(frame) where frame == index: target = board.frames[index].rect
+        default: return
+        }
+        func label(_ slot: Int, _ text: String, _ center: CGPoint) {
+            let pill = measurements[slot]
+            pill.set(text, scale: pixelScale, text: .white, fill: .systemPink, border: nil)
+            pill.center(at: center, scale: pixelScale)
+            pill.isHidden = false
+        }
+        let rect = overlayRect(box)
+        label(4, "\(Self.badgeNumber(box.width)) × \(Self.badgeNumber(box.height))",
+              CGPoint(x: rect.midX, y: rect.midY))
+        guard let target else { return }
+        for (slot, pair) in Self.distances(from: box, to: target).enumerated() {
+            let (a, b) = pair
+            lines.addLines(between: [overlayPoint(a), overlayPoint(b)])
+            label(slot, Self.badgeNumber(hypot(a.x - b.x, a.y - b.y)),
+                  overlayPoint(CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)))
+        }
+    }
+
     public override func mouseMoved(with event: NSEvent) {
         let spot = spot(board: boardPoint(event), cursor: viewPoint(event), deepest: event.modifierFlags.contains(.command))
-        hover(spot)
+        hover(spot, measuring: event.modifierFlags.contains(.option))
     }
 
     public override func mouseExited(with event: NSEvent) {
@@ -1501,9 +1567,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     /// Shows what the pointer is over: an outline round what a click would select, and
     /// a cursor that says what a press would do.
-    func hover(_ spot: Spot) {
+    func hover(_ spot: Spot, measuring: Bool = false) {
         cursor(for: spot).set()
-        guard spot != hovered else { return }
+        guard spot != hovered || self.measuring != measuring else { return }
+        self.measuring = measuring
         hovered = spot
         toolTip = help(for: spot)
         drawOverlays()
