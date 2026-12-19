@@ -474,7 +474,7 @@ The bundled gallery includes the following scenes (spec 7.11 and 8).
 
 ## Icons, fonts and photos
 
-**Clone View** (§7.8) is attached to the source and emits a live Image reference per repeated view. Wire it to an Image view to give the mirror its own frame, transforms and styling. LayerRenderer draws visible source subtrees after synchronizing the frame and shares a capture across destinations. To prevent recursive feedback the capture omits mirrors inside a source. This is a live rendering reference, not an asset for export. Bitmap readback may wait for the GPU. The longest side is capped at 2,048 pixels and all mirrors share a 16-megapixel budget per frame.
+**Clone View** (§7.8) is attached to the source and emits a live Image reference per repeated view. An empty source loop produces no copies and resumes when rows return. Wire it to an Image view to give the mirror its own frame, transforms and styling. LayerRenderer draws visible source subtrees after synchronizing the frame and shares a capture across destinations. To prevent recursive feedback the capture omits mirrors inside a source. This is a live rendering reference, not an asset for export. Bitmap readback may wait for the GPU. The longest side is capped at 2,048 pixels and all mirrors share a 16-megapixel budget per frame.
 
 **Image Info** (§7.7) reads a decoded picture through the host’s PictureStore. Width and height are points, with scale inferred from an @2x or @3x filename suffix, otherwise 1. Dominant Color samples a 24 × 24 sRGB thumbnail and averages the most common RGB bucket. The bounded cache holds weak image identities so replacing a picture refreshes its metadata. Missing pictures report Ready off and zero dimensions.
 

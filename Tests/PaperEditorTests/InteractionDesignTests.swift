@@ -164,6 +164,25 @@ import PaperHost
         #expect(runtime.outputValue(PortRef(node: id, port: "valid")) == .bool(false))
     }
 
+    @Test func cloneFollowsAnEmptyLoopAndRecovers() throws {
+        let store = DocumentStore()
+        let source = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let image = store.addLayer(.image, frame: CGRect(x: 50, y: 0, width: 20, height: 20))
+        let loop = store.addPatch("loop")
+        let clone = store.attachPatch("cloneView", to: source)
+        let ref = PortRef(node: clone, port: "image")
+        #expect(store.connect(from: PortRef(node: loop, port: "index"), to: ViewInput(.x), of: source))
+        #expect(store.connect(from: ref, toProperty: .image, of: image))
+        let runtime = Runtime(document: store.document)
+        for count in [3, 0, 2] {
+            store.setLiteral(.number(Double(count)), node: loop, port: "count")
+            runtime.update(document: store.document)
+            #expect(runtime.settle(within: 1))
+            #expect(runtime.outputValues(ref).count == count)
+            #expect(runtime.resolved.children.count { $0.id == image } == count)
+        }
+    }
+
     @Test func liveMirrorAndImageMetadata() throws {
         let store = DocumentStore()
         let image = store.addLayer(.image, frame: CGRect(x: 100, y: 100, width: 50, height: 50))

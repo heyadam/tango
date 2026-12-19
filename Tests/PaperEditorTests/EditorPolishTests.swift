@@ -120,6 +120,22 @@ import PaperModel
         #expect(canvas.pictureGeneration > generation)
     }
 
+    @Test func extensionViewInputsKeepNestedAssetReferences() throws {
+        let store = DocumentStore()
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+        store.assets["icon.png"] = Data([1])
+        store.apply("Use extension view") { document in
+            document.screen.update(view) { layer in
+                layer.custom = CustomViewUse(kind: "example/card", inputs: [
+                    "icons": .array([.object(["name": .text("icon.png")])])
+                ])
+            }
+        }
+        let node = try #require(store.viewNode(for: view))
+        #expect(store.assetInventory().first?.uses.first?.id == node.id)
+        #expect(!store.changeAsset("icon.png", data: nil))
+    }
+
     @Test func fileChangesKeepReferencesAndUndo() throws {
         let store = DocumentStore()
         let image = store.addLayer(.image, frame: .zero)
