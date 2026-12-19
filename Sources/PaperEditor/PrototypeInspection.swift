@@ -38,7 +38,7 @@ extension AssistantToolbox {
         }
         var allowed: Set<String> = ["mode", "document", "variation"]
         switch mode {
-        case .changes, .render_tree: allowed.insert("since")
+        case .changes, .render_tree: allowed.formUnion(["since", "baseline_only"])
         case .runtime_values: allowed.formUnion(["patch", "port", "row"])
         case .performance: allowed.insert("frames")
         }
@@ -55,17 +55,25 @@ extension AssistantToolbox {
         if let scope = store.scope { answer["component"] = scope.uuidString }
         func reply(_ detail: Row) -> AssistantToolResult {
             let text = Self.json(answer.merging(detail) { _, new in new })
-            guard text != "{}", text.utf8.count <= 128 * 1024 else {
+            guard text.utf8.count <= 128 * 1024 else {
                 return error("Result too large. Narrow the port or row, or refresh with get_document.")
             }
             return AssistantToolResult(text: text, summary: "Inspected " + mode.rawValue.replacingOccurrences(of: "_", with: " "))
         }
         let since = input["since"] as? String
+        var baseline = false
+        if let raw = input["baseline_only"] {
+            guard let flag = raw as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else {
+                return error("baseline_only must be a boolean.")
+            }
+            baseline = flag.boolValue
+            if baseline && since != nil { return error("Omit since when saving a baseline.") }
+        }
         let previous = store.inspectionHistory.previous(since, mode: mode.rawValue, scope: store.scope)
         if since != nil && previous == nil {
             return reply(["resync_required": true, "reason": "Unknown or expired cursor. Repeat without since."])
         }
-        if mode == .changes { return reply(delta(mode, previous: previous, runtime: nil)) }
+        if mode == .changes { return reply(delta(mode, previous: previous, runtime: nil, baseline: baseline)) }
         if mode == .performance {
             guard let frames = input["frames"] == nil ? 12 : integer("frames", 1...60) else { return error("frames must be an integer from 1 to 60.") }
             return reply(profile(frames))
@@ -87,7 +95,7 @@ extension AssistantToolbox {
             answer["source"] = "isolated"
         }
         answer["frame"] = runtime.frameCount
-        if mode == .render_tree { return reply(delta(mode, previous: previous, runtime: runtime)) }
+        if mode == .render_tree { return reply(delta(mode, previous: previous, runtime: runtime, baseline: baseline)) }
         guard let key = input["patch"] as? String else { return error("Supply patch with an id or unique name from get_document.") }
         let row = integer("row", 0...9999)
         if input["row"] != nil && row == nil { return error("row must be an integer from 0 to 9999.") }
@@ -148,14 +156,14 @@ extension AssistantToolbox {
         return runtime
     }
 
-    private func delta(_ mode: Mode, previous: [String: Int]?, runtime: Runtime?) -> Row {
+    private func delta(_ mode: Mode, previous: [String: Int]?, runtime: Runtime?, baseline: Bool) -> Row {
         var stamps: [String: Int] = [:], changed: [Row] = []
         var remaining = 96 * 1024, clipped = false
         func record(_ key: String, _ stamp: Int, _ details: () -> Row) {
             guard !clipped else { return }
-            guard stamps[key] == nil else { clipped = true; return }
+            guard stamps.count < 50_000 else { clipped = true; return }
             stamps[key] = stamp
-            guard previous?[key] != stamp else { return }
+            guard !baseline, previous?[key] != stamp else { return }
             guard changed.count < 500, remaining > 0 else { clipped = true; return }
             var entry = details()
             entry["key"] = key
@@ -163,9 +171,13 @@ extension AssistantToolbox {
             if remaining >= 0 { changed.append(entry) } else { clipped = true }
         }
         if let runtime {
+            var copies: [String: Int] = [:]
             func visit(_ layer: ResolvedLayer, _ transform: CGAffineTransform, _ parent: String, _ order: Int, _ alpha: Double) {
                 guard !clipped else { return }
-                let key = layer.id.uuidString + "#" + String(layer.instance)
+                let base = layer.id.uuidString + "#" + String(layer.instance)
+                let occurrence = copies[base, default: 0]
+                copies[base] = occurrence + 1
+                let key = occurrence == 0 ? base : base + "/" + String(occurrence)
                 let opacity = layer.opacity * alpha
                 let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
                 var row: Row = ["id": layer.id.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
@@ -235,26 +247,29 @@ extension AssistantToolbox {
         guard !clipped, removed.count + changed.count <= 500, Self.json(removed).utf8.count <= remaining else {
             return ["changed": changed, "removed": [String](), "full": false,
                     "resync_required": true, "truncated": true,
-                    "reason": "Incomplete inventory. Refresh with get_document. No cursor was saved."]
+                    "reason": stamps.count >= 50_000 ? "More than 50000 entries. Inspect a smaller component."
+                        : "Incomplete inventory. Use baseline_only:true without since to track subsequent changes."]
         }
         let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope, stamps: stamps)
         store.inspectionHistory.remember(snapshot)
-        return ["changed": changed, "removed": removed, "full": previous == nil,
+        return ["changed": changed, "removed": removed, "full": previous == nil && !baseline,
+                "baseline_only": baseline, "entry_count": stamps.count,
                 "cursor": snapshot.cursor, "resync_required": false, "truncated": false]
     }
 
     private func profile(_ count: Int) -> Row {
+        let start = CACurrentMediaTime()
         let runtime = freshRuntime()
+        let construction = CACurrentMediaTime() - start
         let profiler = PatchProfiler(now: { CACurrentMediaTime() })
         runtime.patchProfiler = profiler
-        let start = CACurrentMediaTime()
         var frames = 0, peak = 0.0
         for _ in 0..<count {
             let before = CACurrentMediaTime()
+            if before - start >= 0.25 { break }
             runtime.tick(dt: 1 / 60)
             frames += 1
             peak = max(peak, (CACurrentMediaTime() - before) * 1000)
-            if CACurrentMediaTime() - start > 0.25 { break }
         }
         let ranked = profiler.samples.sorted { $0.value.totalMilliseconds > $1.value.totalMilliseconds }
         let total = ranked.reduce(0) { $0 + $1.value.averageMilliseconds }
@@ -263,6 +278,7 @@ extension AssistantToolbox {
         }, uniquingKeysWith: { first, _ in first })
         func label(_ id: NodeID) -> String { Self.short(editingIDs[id] ?? id) }
         var findings: [String] = []
+        if frames == 0 { findings.append("Runtime construction exhausted the sample budget. Try a smaller component.") }
         if peak > 1000 / 60 { findings.append("A tick exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
         if let (id, top) = ranked.first, top.averageMilliseconds >= 0.25 {
             findings.append("Inspect \(top.kind) \(label(id)) first. It had the highest average patch cost.")
@@ -278,7 +294,7 @@ extension AssistantToolbox {
              "peak_ms": sample.peakMilliseconds, "evaluations": sample.evaluations, "max_rows": sample.maxRows,
              "requested_frames": sample.activeFrames]
         }
-        return ["source": "isolated", "frames": frames, "time_limited": frames < count, "peak_tick_ms": peak,
+        return ["source": "isolated", "construction_ms": construction * 1000, "frames": frames, "time_limited": frames < count, "peak_tick_ms": peak,
                 "mean_patch_total_ms": total, "patches": patches, "findings": findings,
                 "scope": "Fresh engine ticks at 60 Hz including startup. No rendering, device or network I/O."]
     }

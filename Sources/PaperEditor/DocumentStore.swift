@@ -222,12 +222,22 @@ public final class DocumentStore {
             // Track replacement on write so inspection never scans large files per query.
             assetRevision &+= 1
             for name in oldValue.keys where assets[name] == nil { assetStamps[name] = nil }
-            for (name, data) in assets where oldValue[name] != data { assetStamps[name] = assetRevision }
+            for (name, data) in assets {
+                if let old = oldValue[name], Self.sameAsset(old, data) { continue }
+                assetStamps[name] = assetRevision
+            }
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
             modelProblems = [:]
             onPackageChange?(package)
         }
+    }
+
+    /// Dictionary copies share the backing store of unchanged large files.
+    static func sameAsset(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        let shared = a.withUnsafeBytes { lhs in b.withUnsafeBytes { rhs in lhs.baseAddress == rhs.baseAddress } }
+        return shared || a == b
     }
 
     /// The fetched fonts and icons each Viewer or Canvas renderer drew in its last render,

@@ -134,7 +134,7 @@ public enum AssistantPrompt {
         # How a prototype is made
 
         - Use `inspect_prototype` with mode `changes` or `render_tree` to track edits or resolved \
-        screen bounds. Pass the returned cursor as `since` for a delta. Refresh on resync_required. \
+        screen bounds. Pass the returned cursor as `since` for a delta. On truncation use baseline_only:true for a new cursor. \
         Use `runtime_values` with a patch id to check actual inputs and outputs. Check whether the \
         source is the Viewer or an isolated run. Use `performance` to diagnose expensive patches and loops.
         - Views are what is drawn: a tree under one screen (the phone screen). Later siblings \

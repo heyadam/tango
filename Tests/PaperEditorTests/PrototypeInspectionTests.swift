@@ -90,6 +90,25 @@ import PaperModel
         #expect((report["changed"] as? [Row])?.isEmpty == true)
     }
 
+    @Test func aLargeDocumentCanSaveABaselineAndReadASmallDelta() throws {
+        let store = DocumentStore()
+        store.apply("Comments") { $0.graph.comments = (0...500).map {
+            GraphComment(text: String($0), origin: .zero, size: .zero)
+        } }
+        let large = Data(repeating: 3, count: 4 * 1024 * 1024)
+        store.assets["large.mov"] = large
+        let version = store.assetStamps["large.mov"]
+        let baseline = try inspect(store, "changes", ["baseline_only": true])
+        let cursor = try #require(baseline["cursor"] as? String)
+        #expect((baseline["entry_count"] as? Int ?? 0) > 500)
+        #expect((baseline["changed"] as? [Row])?.isEmpty == true)
+        store.assets["small"] = Data([2])
+        #expect(store.assetStamps["large.mov"] == version)
+        let delta = try inspect(store, "changes", ["since": cursor])
+        #expect((delta["changed"] as? [Row])?.compactMap { $0["key"] as? String } == ["asset/small"])
+        #expect(delta["truncated"] as? Bool == false)
+    }
+
     @Test func liveTreeComposesOpacityAndGeometry() throws {
         let store = DocumentStore()
         let parent = store.addLayer(.view, frame: CGRect(x: 20, y: 30, width: 200, height: 200))
@@ -123,7 +142,7 @@ import PaperModel
         let result = try inspect(store, "runtime_values", ["patch": id.uuidString, "port": "text"])
         #expect(result["truncated"] as? Bool == true)
         let invalid: [Row] = [
-            ["mode": "changes", "frames": 1], ["mode": "render_tree", "since": ""],
+            ["mode": "changes", "frames": 1], ["mode": "changes", "baseline_only": 1], ["mode": "render_tree", "since": ""],
             ["mode": "runtime_values", "patch": "Text Size"],
             ["mode": "runtime_values", "patch": "missing"],
             ["mode": "runtime_values", "patch": id.uuidString, "port": "unknown"],
