@@ -52,6 +52,18 @@ private func picture() -> CGImage {
         #expect(store.picture(named: "capture:99", assets: [:], registry: nil) != nil)
     }
 
+    @Test func metadataKeepsRecentlyUsedPicturesAndRechecksReplacement() {
+        let store = PictureStore()
+        let image = picture()
+        for i in 0..<128 { _ = store.info(for: image, named: String(i)) }
+        _ = store.info(for: image, named: "0")
+        _ = store.info(for: image, named: "new")
+        _ = store.info(for: image, named: "0")
+        #expect(store.metadataSamples == 129)
+        _ = store.info(for: picture(), named: "0")
+        #expect(store.metadataSamples == 130)
+    }
+
     @Test func aPictureShownAgainIsDecodedOnce() {
         let store = PictureStore()
         let assets = ["photo.png": png()]

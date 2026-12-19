@@ -139,6 +139,10 @@ import PaperHost
         runtime.update(document: store.document)
         #expect(runtime.settle(within: 1))
         #expect(runtime.outputValue(PortRef(node: id, port: "position")) == .point(Point2(x: -10, y: -20)))
+        store.setProperty(.scale, of: a, to: .number(0))
+        runtime.update(document: store.document)
+        #expect(runtime.settle(within: 1))
+        #expect(runtime.outputValue(PortRef(node: id, port: "valid")) == .bool(false))
     }
 
     @Test func conversionUsesParentTransformsAndDestinationAnchor() {

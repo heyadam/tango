@@ -25,14 +25,27 @@ public final class PictureStore {
         init(_ image: CGImage, _ info: PictureInfo) { self.image = image; self.info = info }
     }
     private var samples: [String: Sample] = [:]
+    private var sampleOrder: [String] = []
+    private(set) var metadataSamples = 0
 
     func info(for image: CGImage, named name: String) -> PictureInfo {
-        if let sample = samples[name], sample.image === image { return sample.info }
+        // The decoded, kept and camera caches own these images. Identity also catches
+        // a new camera frame or a same-name replacement of exactly the same dimensions.
+        if let sample = samples[name], sample.image === image {
+            Self.touch(name, in: &sampleOrder)
+            return sample.info
+        }
+        metadataSamples += 1
         let stem = (name as NSString).deletingPathExtension.lowercased()
         let scale = stem.hasSuffix("@3x") ? 3.0 : stem.hasSuffix("@2x") ? 2.0 : 1.0
         let info = PictureInfo(width: Double(image.width) / scale, height: Double(image.height) / scale,
                                scale: scale, color: dominantColor(image))
-        if samples.count >= 128 { samples.removeAll(keepingCapacity: true) }
+        if samples[name] != nil {
+            Self.touch(name, in: &sampleOrder)
+        } else {
+            if sampleOrder.count >= 128 { samples[sampleOrder.removeFirst()] = nil }
+            sampleOrder.append(name)
+        }
         samples[name] = Sample(image, info)
         return info
     }
