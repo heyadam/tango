@@ -49,7 +49,10 @@ extension DocumentStore {
                 if node.kind == PatchKind.view, let id = node.layerID, var layer = layers[id] {
                     layer.children = []
                     label = layer.name
-                    found = DocumentFragment.assetNames(in: [layer], among: names)
+                    found.formUnion(DocumentFragment.assetNames(in: [layer], among: names))
+                    if let custom = layer.custom {
+                        for value in custom.inputs.values { collect(value, into: &found) }
+                    }
                     if let use = layer.component {
                         for value in use.inputs.values { collect(value, into: &found) }
                     }
