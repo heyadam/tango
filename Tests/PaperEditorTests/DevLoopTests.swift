@@ -47,6 +47,7 @@ import Testing
             "--select-patch", "Spring",
             "--shader-code",
             "--quick-prompt",
+            "--fit-graph",
             "--assistant", "Make it springier",
             "--chat", "Earlier message",
             "--attach", "/tmp/a.png,/tmp/b.png",
@@ -69,6 +70,7 @@ import Testing
         #expect(launch.selectPatch == "Spring")
         #expect(launch.shaderCode)
         #expect(launch.quickPrompt)
+        #expect(launch.fitGraph)
         #expect(launch.assistant == "Make it springier")
         #expect(launch.chat == "Earlier message")
         #expect(launch.attach == ["/tmp/a.png", "/tmp/b.png"])
@@ -128,6 +130,44 @@ import Testing
             try await launch.prepareEditor()
         }
         #expect(prepared.chats?.current.waitingQuestion != nil)
+    }
+
+    @Test func fitGraphWinsOverAgentPaneSelectionFocus() async throws {
+        let launch = DevLaunch(
+            surface: .editor,
+            doc: "forecast",
+            agentPane: "patches",
+            selectLayer: "Forecast Sheet",
+            fitGraph: true
+        )
+        let prepared = try await PreviewCatalog.withOfflineStubs {
+            try await launch.prepareEditor()
+        }
+        #expect(prepared.store.agentPane?.surface == .patches)
+        #expect(!prepared.store.selectedNodes.isEmpty)
+        #expect(prepared.store.revealNode == nil)
+        #expect(!prepared.store.patchFocusIsLatest)
+        #expect(prepared.store.fitRequest > 0)
+        #expect(prepared.store.takeGraphOpensFitted())
+    }
+
+    @Test func fitGraphRevealsPatchesAndConsumesFittedFlagAcrossModes() async throws {
+        // Default Design mode: first PatchEditorView mount consumes the fitted flag even though showsPatches starts true.
+        let designLaunch = DevLaunch(surface: .editor, doc: "forecast", fitGraph: true)
+        let designPrepared = try await PreviewCatalog.withOfflineStubs {
+            try await designLaunch.prepareEditor()
+        }
+        #expect(designPrepared.store.showsPatches)
+        _ = PatchEditorView(store: designPrepared.store)
+        #expect(!designPrepared.store.takeGraphOpensFitted())
+
+        // Agent mode with no explicit --agent-pane: brings patches pane into view so the mount consumes the flag.
+        let agentLaunch = DevLaunch(surface: .editor, doc: "forecast", agentMode: true, fitGraph: true)
+        let agentPrepared = try await PreviewCatalog.withOfflineStubs {
+            try await agentLaunch.prepareEditor()
+        }
+        #expect(agentPrepared.store.agentPane?.surface == .patches)
+        #expect(agentPrepared.store.takeGraphOpensFitted())
     }
 
     @Test func settingsPreviewDoesNotMutateUserSettingsPane() async throws {
