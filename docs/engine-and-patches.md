@@ -314,6 +314,8 @@ The rules:
 
 ## Text fields, scroll views and layout
 
+**Text Size** (`textSize`) uses `TextMeasurer` just like layout. Set Text, Font Size, Weight, Font Family and Italic. Max Width wraps the text and Max Height caps the reported height. A zero limit leaves that axis unconstrained. Both outputs are in points.
+
 ### Text fields
 
 `LayerKind.textField`: a tap on one gives it focus, a tap elsewhere or Return takes it away.

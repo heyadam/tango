@@ -109,7 +109,7 @@ public final class PictureStore {
         // Photos taken by the Camera patch live with the host, not in the document.
         if name.hasPrefix("capture:") { return photos[name] ?? captured?(name) }
         // So do pictures a Network Request fetched or an AI patch made.
-        if name.hasPrefix("fetched:") || name.hasPrefix("ai:") { return kept(named: name) }
+        if name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("snapshot:") { return kept(named: name) }
         if name.hasPrefix("library:") {
             if let cached = kept(named: name) { return cached }
             guard let image = libraryPhoto?(name) else { return nil }

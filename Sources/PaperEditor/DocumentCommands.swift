@@ -933,7 +933,7 @@ extension DocumentStore {
     /// Patch kinds that attach to a layer and report touches on it.
     static let scenePatchKinds = ["scenePick", "sceneObject", "project3D", "unproject3D", "surfaceSample", "drag3D"]
     public static let touchPatchKinds = scenePatchKinds + [
-        PatchKind.interaction, "scroll", "layerSize", PatchKind.videoTime, "textInput",
+        PatchKind.interaction, "scroll", "layerSize", "snapshot", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
     ]
@@ -1102,7 +1102,7 @@ extension DocumentStore {
         return true
     }
 
-    private func adoptType(of from: PortRef, for to: PortRef, in graph: inout Graph) {
+    func adoptType(of from: PortRef, for to: PortRef, in graph: inout Graph) {
         guard let destination = graph.node(to.node),
               let definition = registry.definition(destination.kind), definition.isGeneric,
               registry.ports(for: destination).input(to.port)?.type == registry.valueType(for: destination),

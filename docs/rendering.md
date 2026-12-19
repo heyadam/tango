@@ -474,6 +474,8 @@ The bundled gallery includes the following scenes (spec 7.11 and 8).
 
 ## Icons, fonts and photos
 
+**Snapshot** (`snapshot`) attaches to a view. A Capture pulse queues the view and loop row in the runtime. After drawing, `PrototypeHost.renderCurrent` renders that layer’s bounds and children into an RGBA bitmap at the renderer’s scale. The next tick publishes a temporary `snapshot:` picture name on Image and pulses Captured. A missing or oversized layer pulses Failed and leaves the previous name intact. Pictures share the bounded in-memory cache with fetched images. They are local to the host and are never written to the document.
+
 Not in the product spec. Icon sets, typefaces and stock photos from outside the app, as patches and as values a view stores. What is shipped and what is fetched follows each one's licence and terms:
 
 | | Ships in the app | Fetched | Kept in the document |

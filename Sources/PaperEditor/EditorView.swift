@@ -318,6 +318,9 @@ public struct EditorView: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
+        .sheet(isPresented: $store.findingInPrototype) {
+            FindInPrototype(store: store, index: store.prototypeIndex())
+        }
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
         }
@@ -1050,6 +1053,9 @@ struct EditorCommands: Commands {
                 .disabled(store?.scope == nil)
         }
         CommandMenu("Patch") {
+            Button("Find in Prototype…") { store?.findingInPrototype = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(store == nil)
             Button("Library…") { store?.requestPatchLibrary() }
                 .keyboardShortcut(.space, modifiers: .option)
                 .disabled(store == nil)
