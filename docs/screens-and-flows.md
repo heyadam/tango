@@ -196,3 +196,5 @@ Scrolling pans, and a pinch or Command-scroll zooms. The space bar held makes a 
 - `RandomizedTests` adds, moves and unmakes screens and draws flows.
 - **The example** is `Gallery` item `flow` (`ScreenFlow.tango`, Screens and Flows): four screens with Push, Morph, Modal, shelf Navigation Bars, back, and swiping back.
 - **Limits**: every screen has the device's size; frames cannot be placed freely on the board; swipe back is from the left edge of a pushed screen only (no edge gestures of a person's own); the Canvas does not play the prototype.
+
+With one view selected, hold Option over another view on the same screen to measure the gaps or differences between corresponding edges. Hover the selection for its parent, or empty room for the screen. Labels use the axis-aligned bounds after transforms, in document points independent of Canvas zoom. Dragging hides measurements.

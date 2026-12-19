@@ -50,6 +50,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private let badge = CanvasPill()
     /// Where each arrow's label is, for picking the arrow by it.
     private var flowLabelFrames: [(flow: NodeID, frame: CGRect)] = []
+    private var measuring = false
+    private var modifierMonitor: Any?
+    private let measurements = (0..<5).map { _ in CanvasPill() }
     /// What the pointer is over, for the highlight and the cursor.
     private var hovered: Spot = .outside
     /// Where the pointer last was on the board during a drag.
@@ -65,6 +68,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private var trees: [ResolvedLayer] = []
     private var board: Board
     private var shown: PaperModel.Document
+    private var shownAssetRevision = -1
     private var shownRevision = -1
     private var selection: Set<LayerID> = []
     private var chosenNodes: Set<NodeID> = []
@@ -252,6 +256,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         plusLayer.lineWidth = 1.5
         plusLayer.lineCap = .round
         startMarkLayer.lineWidth = 0
+        for pill in measurements {
+            pill.isHidden = true
+            overlay.addSublayer(pill.layer)
+        }
         overlay.addSublayer(badge.layer)
         overlay.addSublayer(viewerPill.layer)
         // A font or an icon that arrived is laid out and drawn with at once.
@@ -268,6 +276,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         // What the renderers drew is no longer drawn by anyone here.
         for renderer in renderers { store.forgetDrawnWebAssets(by: ObjectIdentifier(renderer)) }
@@ -282,7 +291,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     /// Counts the pictures made of the document, so what is worked out from one is kept
     /// until the next.
-    private var pictureGeneration = 0
+    private(set) var pictureGeneration = 0
 
     // MARK: Losing the keyboard
 
@@ -290,16 +299,31 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
+        modifierMonitor = nil
+        clearWindowInteraction()
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         windowObserver = nil
-        guard let window else {
-            letGoOfSpace()
-            return
+        guard let window else { return }
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            guard let self, let window = self.window, window.isKeyWindow else { return event }
+            self.modifiersChanged(event.modifierFlags, atWindow: window.mouseLocationOutsideOfEventStream)
+            return event
         }
         // A space bar let go of in another window never says so here.
         windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.letGoOfSpace() }
+            MainActor.assumeIsolated { self?.clearWindowInteraction() }
         }
+    }
+
+    /// The next window owns the cursor. Only clear this canvas's local state.
+    private func clearWindowInteraction() {
+        spaceDown = false
+        guard measuring || hovered != .outside else { return }
+        measuring = false
+        hovered = .outside
+        toolTip = nil
+        drawOverlays()
     }
 
     public override func resignFirstResponder() -> Bool {
@@ -364,7 +388,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     func update(
         document: PaperModel.Document, selection: Set<LayerID>, selectedNodes: Set<NodeID> = [],
-        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, focusRequest: Int = 0,
+        tool: CanvasTool, registryRevision: Int = 0, assetRevision: Int = 0, fitRequest: Int = 0, focusRequest: Int = 0,
         viewerScreen: LayerID? = nil, startScreen: LayerID? = nil, openView: LayerID? = nil
     ) {
         // Stepping into or out of a view dims and marks another level.
@@ -389,11 +413,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
         // The picture is made again only when what it shows changed, not for a selection.
         var pictureChanged = false
-        if document != shown || registryRevision != shownRevision {
+        if document != shown || registryRevision != shownRevision || assetRevision != shownAssetRevision {
             let before = board
-            let moved = registryRevision == shownRevision ? CanvasView.movedViews(from: shown, to: document) : nil
+            let moved = registryRevision == shownRevision && assetRevision == shownAssetRevision ? CanvasView.movedViews(from: shown, to: document) : nil
             shown = document
             shownRevision = registryRevision
+            shownAssetRevision = assetRevision
             if let moved, document.screen.flattened.contains(where: { $0.kind == .component }) {
                 // Only free views moved: what components inside them run to show is as it
                 // was, so the picture is moved rather than run again for every step of a drag.
@@ -1096,6 +1121,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
                 lines.addLines(between: [CGPoint(x: left.x, y: pixel(left.y) + odd), CGPoint(x: right.x, y: pixel(right.y) + odd)])
             }
         }
+        drawMeasurements(lines)
         guideLayer.lineWidth = hairline
         guideLayer.path = lines
 
@@ -1490,20 +1516,84 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
+    static func distances(from a: CGRect, to b: CGRect) -> [(CGPoint, CGPoint)] {
+        func gaps(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, _ v: CGFloat) -> [(CGFloat, CGFloat)] {
+            if y <= u { return [(y, u)] }
+            if v <= x { return [(v, x)] }
+            return [(x, u), (y, v)]
+        }
+        let x = min(a.maxX, max(a.minX, b.midX)), y = min(a.maxY, max(a.minY, b.midY))
+        var lines: [(CGPoint, CGPoint)] = []
+        for (i, j) in gaps(a.minX, a.maxX, b.minX, b.maxX) where abs(i - j) >= 0.5 {
+            lines.append((CGPoint(x: i, y: y), CGPoint(x: j, y: y)))
+        }
+        for (i, j) in gaps(a.minY, a.maxY, b.minY, b.maxY) where abs(i - j) >= 0.5 {
+            lines.append((CGPoint(x: x, y: i), CGPoint(x: x, y: j)))
+        }
+        return lines
+    }
+
+    var visibleMeasurementCount: Int { measurements.count { !$0.isHidden } }
+
+    private func drawMeasurements(_ lines: CGMutablePath) {
+        for pill in measurements { pill.isHidden = true }
+        guard measuring, case .none = drag, selection.count == 1, let id = selection.first,
+              let box = boardRect(of: id) else { return }
+        let index = frameIndex(of: id)
+        let target: CGRect?
+        switch hovered {
+        case let .view(other, frame) where frame == index:
+            target = other == id ? shown.screen.parent(of: id).flatMap { boardRect(of: $0.id) } : boardRect(of: other)
+        case let .room(frame) where frame == index: target = board.frames[index].rect
+        default: return
+        }
+        func label(_ slot: Int, _ text: String, _ center: CGPoint) {
+            let pill = measurements[slot]
+            pill.set(text, scale: pixelScale, text: .white, fill: .systemPink, border: nil)
+            pill.center(at: center, scale: pixelScale)
+            pill.isHidden = false
+        }
+        let rect = overlayRect(box)
+        label(4, "\(Self.badgeNumber(box.width)) × \(Self.badgeNumber(box.height))",
+              CGPoint(x: rect.midX, y: rect.midY))
+        guard let target else { return }
+        for (slot, pair) in Self.distances(from: box, to: target).enumerated() {
+            let (a, b) = pair
+            lines.addLines(between: [overlayPoint(a), overlayPoint(b)])
+            label(slot, Self.badgeNumber(hypot(a.x - b.x, a.y - b.y)),
+                  overlayPoint(CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)))
+        }
+    }
+
+    func modifiersChanged(_ flags: NSEvent.ModifierFlags, atWindow point: CGPoint) {
+        // Scrolling can move the board under a stationary pointer. A text editor
+        // or another pane can also cover the last hovered view.
+        guard let content = window?.contentView, visibleRect.contains(convert(point, from: nil)),
+              content.hitTest(content.superview?.convert(point, from: nil) ?? point) === self else {
+            if measuring {
+                measuring = false
+                drawOverlays()
+            }
+            return
+        }
+        hover(spot(atWindow: point, deepest: flags.contains(.command)), measuring: flags.contains(.option))
+    }
+
     public override func mouseMoved(with event: NSEvent) {
         let spot = spot(board: boardPoint(event), cursor: viewPoint(event), deepest: event.modifierFlags.contains(.command))
-        hover(spot)
+        hover(spot, measuring: event.modifierFlags.contains(.option))
     }
 
     public override func mouseExited(with event: NSEvent) {
-        hover(.outside)
+        hover(.outside, measuring: false)
     }
 
     /// Shows what the pointer is over: an outline round what a click would select, and
     /// a cursor that says what a press would do.
-    func hover(_ spot: Spot) {
+    func hover(_ spot: Spot, measuring: Bool) {
         cursor(for: spot).set()
-        guard spot != hovered else { return }
+        guard spot != hovered || self.measuring != measuring else { return }
+        self.measuring = measuring
         hovered = spot
         toolTip = help(for: spot)
         drawOverlays()
@@ -2220,6 +2310,7 @@ struct CanvasRepresentable: NSViewRepresentable {
     /// What extensions draw is drawn from their definitions, so a change of those
     /// redraws the Canvas too, as it does the Patch Editor.
     var registryRevision = 0
+    var assetRevision = 0
     var fitRequest = 0
     var focusRequest = 0
     /// Whether `focusRequest` is newer than the last fit (`DocumentStore.canvasFocusIsLatest`).
@@ -2235,7 +2326,7 @@ struct CanvasRepresentable: NSViewRepresentable {
     func updateNSView(_ view: CanvasView, context: Context) {
         view.update(
             document: document, selection: selection, selectedNodes: selectedNodes, tool: tool,
-            registryRevision: registryRevision, fitRequest: fitRequest, focusRequest: focusRequest,
+            registryRevision: registryRevision, assetRevision: assetRevision, fitRequest: fitRequest, focusRequest: focusRequest,
             viewerScreen: viewerScreen, startScreen: startScreen, openView: openView
         )
     }

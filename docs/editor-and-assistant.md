@@ -729,3 +729,11 @@ A screen that lives in code (SwiftUI, React Native) can be sketched here, played
 - AppKit can re-deliver a `mouseDown` after its `mouseUp`; the canvas and patch editor guard with `event.timestamp > lastMouseUp`.
 - Camera, microphone and location start only when the open prototype needs them, and macOS prompts for access then. Microphone starts continuous metering. Transcribe alone waits for Record. Both use one `VoiceInput` per Viewer, shared by `DeviceServices` and `AIService` (see [voice design](voice-design.md)). `ViewerView.usesDevice` is off for snapshots and tests so they never prompt.
 - Creating a `ViewerView` makes it the store's `runtime` (`DocumentStore.attach`). With two Viewers of one document the newest feeds the patch graph and plays replays, every one hears of new patch definitions, and closing one (`stop()`, `detach`) hands that back to the one before. For a picture of the prototype use `ViewerSnapshot`, which runs on a host of its own, so the open Viewer keeps feeding live values to the patch graph.
+
+### Connecting and inspecting a prototype
+
+Drop a new cable from either port onto empty graph space for a searchable list of compatible patches. Suggestions rank common pairs and matching connections already in this graph, preferring exact types and specializing generic patches. Choosing one adds and wires the indicated port in one undo step. Rerouting an existing connection retains its disconnect gesture.
+
+Patch → Asset Manager shows file sizes, identical files and stored references across the document and component definitions. Select a reference to reveal its patch. Export writes a copy. Replace preserves the name everywhere. No references filters to candidates for individual confirmed removal. Scripts and computed names can still refer to these files at runtime. Managed web assets and fonts are protected. Removal and replacement support Undo.
+
+Patch → Show Patch Performance adds average graph processing time per frame to patch headers. The average includes input gathering on frames that skip evaluation, so an occasional spike may be much higher. Orange starts at 0.25 ms and red at 1 ms. Measurements follow the inspected Viewer, including its current component preview. Disable and re-enable to reset.

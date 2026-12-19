@@ -420,6 +420,8 @@ In a running prototype, connect a Tap or Button pulse to the Photo Library patch
 - Patch positions in `Sources/PaperFixtures/*.swift` and `Sources/PaperGallery/Library/ComponentLibrary.swift` are snapped by the builders. A patch added there without a builder needs `PatchGrid.snap`, or `PatchGridTests` fails. The editor snaps what a person places, so the gallery's files stay on the grid.
 - The app autosaves in place: opening a file from `Sources/PaperGallery/Examples/` and touching it rewrites that file, which is how an example is changed. Open the copy from the gallery window to try one without changing it.
 
+An optional PatchProfiler samples input gathering and patch work with a host-supplied monotonic clock. It tracks frame and evaluation counts, peak rows, requests for another frame, and total and peak time. A skipped ordinary evaluation still incurs input checking. Recompilation resets samples. No clock is consulted when profiling is disabled. Layout, host work and rendering are outside these measurements.
+
 Momentum gives Stop precedence over Tracking and Tracking over Launch. A stationary hold expires measured velocity after 60 ms, without keeping the Viewer active indefinitely. An explicit launch with zero velocity can still snap. Convert Position repeats to the longer of the source, destination and input rows. Duplicate names require a View ID. The coordinate lookup is reused across unchanged layouts.
 
 With a Convert Position reader, each tick compares the resolved geometry in tree order, linear in the number of resolved views even on a static frame. A change rebuilds the coordinate maps. Without a reader there is no comparison.

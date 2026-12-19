@@ -318,6 +318,9 @@ public struct EditorView: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
+        .sheet(isPresented: $store.managingAssets) {
+            AssetManager(store: store)
+        }
         .sheet(isPresented: $store.findingInPrototype) {
             FindInPrototype(store: store)
         }
@@ -578,7 +581,7 @@ struct CanvasPane: View {
             store: store, document: store.document, selection: store.selectedLayers,
             selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
             viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
-            registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest,
+            registryRevision: store.registryRevision, assetRevision: store.assetRevision, fitRequest: store.canvasFitRequest,
             focusRequest: focusRequest, focusIsLatest: focusIsLatest
         )
     }
@@ -1053,6 +1056,11 @@ struct EditorCommands: Commands {
                 .disabled(store?.scope == nil)
         }
         CommandMenu("Patch") {
+            Button("Asset Manager…") { store?.managingAssets = true }.disabled(store == nil)
+            Toggle("Show Patch Performance", isOn: Binding(
+                get: { store?.showPatchPerformance ?? false },
+                set: { store?.showPatchPerformance = $0 }
+            )).disabled(store == nil)
             Button("Find in Prototype…") { store?.findingInPrototype = true }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(store == nil)
