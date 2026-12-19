@@ -2001,6 +2001,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         picker.behavior = .transient
         let location = store.patchLocation
         let choices = store.suggestions(at: ref, output: output)
+        guard !choices.isEmpty else { return }
         picker.contentViewController = NSHostingController(rootView: GraphSearchList(
             prompt: output ? "Connect to an input" : "Connect from an output", items: choices, title: { $0.name },
             detail: { item, query in

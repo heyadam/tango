@@ -50,10 +50,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private let badge = CanvasPill()
     /// Where each arrow's label is, for picking the arrow by it.
     private var flowLabelFrames: [(flow: NodeID, frame: CGRect)] = []
-    /// What the pointer is over, for the highlight and the cursor.
     private var measuring = false
     private var modifierMonitor: Any?
     private let measurements = (0..<5).map { _ in CanvasPill() }
+    /// What the pointer is over, for the highlight and the cursor.
     private var hovered: Spot = .outside
     /// Where the pointer last was on the board during a drag.
     private var pointer: CGPoint = .zero

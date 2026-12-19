@@ -39,10 +39,14 @@ import PaperModel
         undo.undo()
         #expect(store.document.graph.node(id) == nil)
         undo.redo()
+        #expect(store.suggestions(at: target, output: false).isEmpty)
+        store.undoManager = nil
+        store.disconnect(input: target)
         let reverse = try #require(store.suggestions(at: target, output: false).first)
         #expect(reverse.kind == "spring")
+        // A cable added while the picker was open must survive a stale choice.
+        #expect(store.connect(from: ref, to: target))
         #expect(store.addSuggestion(reverse, at: .zero, ref: target, output: false) == nil)
-        store.undoManager = nil
         store.disconnect(input: target)
         let source = try #require(store.addSuggestion(reverse, at: .zero, ref: target, output: false))
         #expect(store.document.graph.connection(into: target)?.from.node == source)
