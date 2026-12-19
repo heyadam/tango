@@ -212,8 +212,10 @@ public final class DocumentStore {
         scope.flatMap { fullDocument.inside(of: $0) } ?? fullDocument
     }
 
+    private(set) var assetRevision = 0
     public var assets: [String: Data] {
         didSet {
+            assetRevision &+= 1
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
             modelProblems = [:]

@@ -1,7 +1,6 @@
-import AppKit
 import PaperEngine
 import PaperModel
-import SwiftUI
+import Foundation
 
 struct PatchSuggestion: Identifiable {
     let kind: String
@@ -10,6 +9,9 @@ struct PatchSuggestion: Identifiable {
     let label: String
     let valueType: PortType?
     let score: Int
+    static let exactMatch = 20
+    static let exampleWeight = 8
+    var recommended: Bool { score >= Self.exactMatch + Self.exampleWeight }
     var id: String { kind }
 }
 
@@ -53,8 +55,8 @@ extension DocumentStore {
             for port in output ? concrete.inputs : concrete.outputs {
                 guard Value.canConnect(from: output ? selected.type : port.type, to: output ? port.type : selected.type) else { continue }
                 let key = kind + "." + port.id
-                let score = (selected.type == port.type ? 20 : 0) + (preferred.contains(key) ? 50 : 0)
-                    + min(10, examples[key] ?? 0) * 8 + (port.id == ref.port ? 3 : 0)
+                let score = (selected.type == port.type ? PatchSuggestion.exactMatch : 0) + (preferred.contains(key) ? 50 : 0)
+                    + min(10, examples[key] ?? 0) * PatchSuggestion.exampleWeight + (port.id == ref.port ? 3 : 0)
                 if let best, best.score >= score { continue }
                 best = PatchSuggestion(kind: kind, name: definition.name, port: port.id,
                     label: port.name + " · " + port.type.displayName, valueType: type, score: score)

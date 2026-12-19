@@ -34,6 +34,50 @@ import PaperModel
         #expect(store.document.graph.connection(into: target)?.from.node == source)
     }
 
+    @Test func colorsSpecializeGenericPortsAndPulsesSuggestAPair() throws {
+        let store = DocumentStore()
+        let button = store.addPatch(PatchKind.button)
+        let pulse = PortRef(node: button, port: "pressed")
+        #expect(store.suggestions(at: pulse, output: true).contains { $0.kind == "eitherPulse" })
+        let color = store.addPatch("makeColor")
+        let source = PortRef(node: color, port: "color")
+        let transition = try #require(store.suggestions(at: source, output: true).first { $0.kind == "transition" })
+        #expect(transition.valueType == .color)
+        let id = try #require(store.addSuggestion(transition, at: .zero, ref: source, output: true))
+        #expect(store.document.graph.node(id)?.valueType == .color)
+    }
+
+    @Test func measuringAppearsAndClearsOnMouseAndWindowChanges() {
+        let store = DocumentStore()
+        let id = store.addLayer(.view, frame: CGRect(x: 25, y: 25, width: 100, height: 100))
+        let bench = CanvasInteractionTests.Bench(store.document)
+        bench.store.selectedLayers = [id]
+        bench.sync()
+        let point = bench.at(220, 300)
+        bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point, flags: .option))
+        #expect(bench.canvas.visibleMeasurementCount == 5)
+        bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point))
+        #expect(bench.canvas.visibleMeasurementCount == 0)
+        bench.canvas.mouseMoved(with: bench.event(.mouseMoved, at: point, flags: .option))
+        bench.window.contentView = nil
+        #expect(bench.canvas.visibleMeasurementCount == 0)
+    }
+
+    @Test func componentAndScriptReferencesPreventRemoval() throws {
+        let store = DocumentStore()
+        store.assets = ["card.png": Data([1]), "icon.png": Data([2])]
+        let image = store.addLayer(.image, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+        store.setProperty(.image, of: image, to: .text("card.png"))
+        store.selectedLayers = [image]
+        let component = try #require(store.createComponentFromSelection(named: "Card"))
+        let script = store.addPatch(PatchKind.javascript)
+        store.setScript(Script.template + "\n// icon.png", node: script)
+        #expect(store.assetInventory().first?.uses.contains { $0.component == component } == true)
+        #expect(!store.changeAsset("card.png", data: nil))
+        #expect(!store.changeAsset("icon.png", data: nil))
+        #expect(store.changeAsset("card.png", data: Data([3])))
+    }
+
     @Test func distancesUseDocumentUnits() {
         let box = CGRect(x: 10, y: 10, width: 50, height: 30)
         let outer = CGRect(x: 0, y: 0, width: 100, height: 100)
@@ -42,6 +86,24 @@ import PaperModel
         let adjacent = CanvasView.distances(from: box, to: box.offsetBy(dx: 65, dy: 0))
         #expect(adjacent.count == 1)
         #expect(adjacent.first?.1.x == 75)
+    }
+
+    @Test func replacingBytesInvalidatesCanvasWithoutAViewEdit() {
+        let store = DocumentStore()
+        let image = store.addLayer(.image, frame: CGRect(x: 20, y: 20, width: 80, height: 80))
+        store.setProperty(.image, of: image, to: .text("test.png"))
+        store.assets = ["test.png": Data([1])]
+        let original = store.document
+        let canvas = CanvasView(store: store)
+        func refresh() {
+            canvas.update(document: store.document, selection: [], tool: .select, assetRevision: store.assetRevision)
+        }
+        refresh()
+        let generation = canvas.pictureGeneration
+        #expect(store.changeAsset("test.png", data: Data([2])))
+        refresh()
+        #expect(store.document == original)
+        #expect(canvas.pictureGeneration > generation)
     }
 
     @Test func fileChangesKeepReferencesAndUndo() throws {
