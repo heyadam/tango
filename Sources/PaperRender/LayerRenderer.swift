@@ -96,8 +96,15 @@ public final class LayerRenderer {
     /// Finds the file or web address a Video view's `video` names. Without one, or for a
     /// name it does not know, the view shows a placeholder.
     public var videoURL: ((String) -> URL?)?
-    /// Finds the file of a model a scene shows, by the name of its asset. Without one a
-    /// model draws nothing.
+    /// Only live playback can choose a cheaper moving frame for Automatic.
+    public var movingPreview = false
+    public private(set) var needsRefinement = false
+    /// A live Viewer may defer file models. Snapshots keep the synchronous default.
+    public var loadsModelsInBackground = false
+    public private(set) var sceneModels: [String: SceneSpace.Model] = [:]
+    private var currentModels: [URL: SceneModels.Model] = [:]
+    private var usedModels: Set<URL> = []
+    /// Looks up a file model by asset name.
     public var modelURL: ((String) -> URL?)?
     /// Finds the HDRI a scene's Environment names when it is not a preset: a Poly Haven
     /// HDRI or a `.hdr` asset. Without one, or until its file is here, the scene stands in
@@ -204,6 +211,10 @@ public final class LayerRenderer {
     }
 
     public func render(_ tree: ResolvedLayer) {
+        needsRefinement = false
+        sceneModels.removeAll(keepingCapacity: true)
+        usedModels.removeAll(keepingCapacity: true)
+        defer { currentModels = currentModels.filter { usedModels.contains($0.key) } }
         let timing = beginSample()
         defer { timing?.finishIfReady() }
         CATransaction.begin()
@@ -254,8 +265,17 @@ public final class LayerRenderer {
         // same queue. Give the compositor the surfaces submitted this frame.
         let waits = waitsForGPU || !blurred.isEmpty || (!usesMetalBackdrop && !behind.isEmpty)
         var latest: [ObjectIdentifier: Any] = [:]
+        // A host lookup may check the filesystem. Share it across instances and
+        // views for this frame only, including a missing file that might arrive later.
+        var modelFiles: [String: URL?] = [:]
+        func resolveModel(_ name: String) -> URL? {
+            if let known = modelFiles[name] { return known }
+            let url = modelURL?(name)
+            modelFiles.updateValue(url, forKey: name)
+            return url
+        }
         for item in staged {
-            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits)
+            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, resolveModel: resolveModel)
             if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
         }
         for item in plain {
@@ -339,8 +359,12 @@ public final class LayerRenderer {
     /// What reads model files: one for the device, so a file is read once.
     private var models: SceneModels? { SceneRendering.shared?.models }
 
-    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?, synchronous: Bool) {
-        let scene = scene.applyingMaterials()
+    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?,
+                      synchronous: Bool, resolveModel: (String) -> URL?) {
+        var scene = scene.applyingMaterials()
+        let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
+        if automatic { scene.values["rayQuality"] = .text("Reflections") }
+        let scale = automatic ? min(contentsScale, 1.5) : contentsScale
         // The Poly Haven files it shows are web assets the document keeps, as fonts are.
         if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
         for object in scene.objects {
@@ -353,7 +377,20 @@ public final class LayerRenderer {
         var files: [String: URL] = [:]
         var stamp = Hasher()
         for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
-            guard let name = object.modelName, let url = modelURL?(name) else { continue }
+            guard let name = object.modelName else { continue }
+            guard let url = resolveModel(name) else {
+                if object.shape == .model { sceneModels[name] = .empty }
+                continue
+            }
+            usedModels.insert(url)
+            if currentModels[url] == nil {
+                currentModels[url] = models?.model(at: url, waits: !loadsModelsInBackground)
+            }
+            guard let loaded = currentModels[url] else {
+                sceneModels[name] = .empty
+                continue
+            }
+            if object.shape == .model { sceneModels[name] = loaded.surface ?? .empty }
             files[object.id] = url
             stamp.combine(object.id)
             stamp.combine(url)
@@ -394,22 +431,24 @@ public final class LayerRenderer {
             // Drawn again once it has been read in the background.
             stamp.combine(environment != nil)
         }
-        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
+        surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
+            refine: !waitsForGPU && !movingPreview,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
-        ) { [models] object in
-            files[object.id].flatMap { models?.model(at: $0).parts } ?? []
+        ) { [currentModels] object in
+            files[object.id].flatMap { currentModels[$0]?.parts } ?? []
         }
+        if surface.needsRefinement { needsRefinement = true }
     }
 
     /// Why a model's file shows nothing in a scene, in words for the person, or nil when
     /// it can be drawn. `name` is the asset's name.
-    public func modelProblem(_ name: String) -> String? {
+    public func modelProblem(_ name: String, waits: Bool = true) -> String? {
         guard let url = modelURL?(name) else { return "There is no file called “\(name)” in the document." }
         guard let models else { return nil }
-        return models.model(at: url).problem
+        return models.model(at: url, waits: waits)?.problem
     }
 
-    /// Posted when an HDRI a frame did not wait for is ready: whatever shows scenes draws
+    /// Posted when a model or HDRI loaded in the background is ready: whatever shows scenes draws
     /// again (the Viewer and the player do).
     public static let sceneEnvironmentDidLoad = SceneEnvironments.didLoad
 

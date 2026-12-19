@@ -164,11 +164,31 @@ vec3 scene_surroundings(vec3 direction, float roughness) {
     vec3 sky = mix(u_horizon.rgb, u_zenith.rgb, pow(clamp(up, 0.0, 1.0), mix(0.45, 1.0, roughness)));
     vec3 floor_ = mix(u_horizon.rgb, u_ground.rgb, pow(clamp(-up, 0.0, 1.0), mix(0.35, 1.0, roughness)));
     vec3 color = mix(floor_, sky, smoothstep(-soft, soft, up));
+    if (u_zenith.w == 2.0) {
+        // Angular distance squared keeps the solar disc round across the frame.
+        float d = max(0.0, 2.0 - 2.0 * dot(direction, u_lightDirection.xyz));
+        float width = 0.00019 + roughness * roughness;
+        float disk = (1.0 - smoothstep(width * 0.8, width, d)) * 0.003 / width;
+        float halo = 0.0025 / (0.0014 + d + roughness * roughness);
+        color = mix(color, u_zenith.rgb, smoothstep(0.0, 0.34, up) * (1.0 - roughness));
+        vec3 sun = u_lightColor.rgb * (disk + halo) * smoothstep(-0.06, 0.02, up);
+        return (color + sun) * u_environment.z;
+    }
     for (int index = 0; index < 3; index++) {
         float tight = max(u_lampDirection[index].w, 1.0);
         float wide = tight / (1.0 + tight * roughness * roughness * 0.5);
         float toward = dot(direction, u_lampDirection[index].xyz);
-        color += u_lampColor[index].rgb * (wide / tight) * exp(wide * (toward - 1.0));
+        float lobe = exp(wide * (toward - 1.0));
+        if (u_zenith.w == 1.0 && roughness < 0.55 && toward > 0.0) {
+            vec3 axis = u_lampDirection[index].xyz;
+            vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+            vec2 q = abs(vec2(dot(direction, right), dot(direction, cross(axis, right))));
+            vec2 size = index == 1 ? vec2(0.10, 0.42) : vec2(0.44, 0.16);
+            float blur = 0.015 + roughness * 0.7;
+            vec2 panel = 1.0 - smoothstep(size - blur, size + blur, q);
+            lobe = mix(panel.x * panel.y, lobe, smoothstep(0.1, 0.55, roughness));
+        }
+        color += u_lampColor[index].rgb * (wide / tight) * lobe;
     }
     return color * u_environment.z;
 }
@@ -238,7 +258,7 @@ void main() {
             normal = scene_unit(-t * scale * m.x + b * scale * m.y + normal * m.z, normal);
         }
     }
-    vec3 toEye = scene_unit(u_camera.xyz - v_world, normal);
+    vec3 toEye = u_camera.w < 0.5 ? -normalize(u_inverseViewProjection[2].xyz) : scene_unit(u_camera.xyz - v_world, normal);
     vec3 base = u_color.rgb * texture(u_picture, uv).rgb;
     float metalness = clamp(u_material.x, 0.0, 1.0);
     float roughness = clamp(u_material.y, 0.045, 1.0);
@@ -372,7 +392,12 @@ uint cloud_hash(uint x) {
 
 void main() {
     mat4 toBox = transpose(u_normalMatrix);
-    vec3 eye = (toBox * vec4(u_camera.xyz, 1.0)).xyz;
+    vec3 rayOrigin = u_camera.xyz;
+    if (u_camera.w < 0.5) {
+        vec3 forward = normalize(u_inverseViewProjection[2].xyz);
+        rayOrigin = v_world - forward * dot(v_world - rayOrigin, forward);
+    }
+    vec3 eye = (toBox * vec4(rayOrigin, 1.0)).xyz;
     vec3 entry = (toBox * vec4(v_world, 1.0)).xyz;
     vec3 way = scene_unit(entry - eye, vec3(0.0, 0.0, -1.0));
     vec3 tiny = vec3(way.x < 0.0 ? -1e-6 : 1e-6, way.y < 0.0 ? -1e-6 : 1e-6, way.z < 0.0 ? -1e-6 : 1e-6);
@@ -466,7 +491,13 @@ ${SURROUNDINGS}
 void main() {
     vec4 far = u_inverseViewProjection * vec4(v_clip, 1.0, 1.0);
     vec3 way = scene_unit(far.xyz / max(abs(far.w), 1e-6) * sign(far.w) - u_camera.xyz, vec3(0.0, 0.0, -1.0));
-    fragColor = vec4(scene_surroundings(way, 0.0) * u_settings.x, 1.0);
+    vec3 background = scene_surroundings(way, 0.0);
+    if (u_zenith.w == 1.0 && u_environment.x < 0.5) {
+        // A seamless sweep behind the subject keeps the panels out of shot.
+        vec2 delta = v_clip - vec2(-0.42, 0.35);
+        background = (vec3(0.009, 0.014, 0.029) + vec3(0.07, 0.102, 0.16) * exp(-1.45 * dot(delta, delta))) * u_environment.z;
+    }
+    fragColor = vec4(background * u_settings.x, 1.0);
 }
 `;
 

@@ -330,19 +330,19 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         return result
     }
 
-    #if canImport(simd)
-    func scenePick(_ hit: Hit, at point: Point2) -> (SceneUse, SceneSpace.Hit)? {
-        let local = placement.inverted().applying(to: point)
-        if id == hit.layer, instance == hit.instance, let scene {
-            let surface = scene.applyingMaterials()
-            return SceneSpace(surface).pick(local, size: size).map { (surface, $0) }
-        }
+    func sceneView(_ hit: Hit) -> (layer: ResolvedLayer, local: Affine2)? {
+        let local = placement.inverted()
+        if id == hit.layer, instance == hit.instance, scene != nil { return (self, local) }
         for child in children {
-            if let found = child.scenePick(hit, at: local) { return found }
+            if let result = child.sceneView(hit) { return (result.layer, local.concatenating(result.local)) }
         }
         return nil
     }
-    #endif
+
+    func scenePick(_ hit: Hit, at point: Point2, models: [String: SceneSpace.Model]) -> (SceneUse, SceneSpace.Hit)? {
+        guard let view = sceneView(hit), let scene = view.layer.scene?.applyingMaterials() else { return nil }
+        return SceneSpace(scene).pick(view.local.applying(to: point), size: view.layer.size, models: models).map { (scene, $0) }
+    }
 
     private func collectHits(_ pointInParent: Point2, options: HitOptions, into result: inout [Hit]) {
         if options.interactiveOnly, !isEnabled || opacity <= 0 { return }

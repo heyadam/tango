@@ -71,7 +71,7 @@ float4 shader(Frame frame, Inputs in) {
 
 ### GPU timing
 
-When `LayerRenderer.onGPUTiming` is set, it samples at most four frames a second. `GPUTimingSample` listens for completion of each submitted scene and shader command buffer without waiting or requesting more frames. GPU time is the union of those execution intervals. The readout lists the three longest passes. Unavailable timestamps show as n/a. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. A cached scene submits no new pass.
+When `LayerRenderer.onGPUTiming` is set, it samples at most four frames a second. `GPUTimingSample` listens for completion of each submitted scene and shader command buffer without waiting or requesting more frames. GPU time is the union of those execution intervals. The readout lists the three longest passes. Unavailable timestamps show as n/a. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. A cached scene submits no new pass. For the first two sampled scenes the overlay lists main color draws, triangles (including instanced copies and water), pixel dimensions and allocated target megabytes. These counts exclude extra passes, spray triangles, the output ring, geometry buffers, acceleration structures and asset memory. They are useful for comparing two frames on the same device.
 
 ### Editing and agents
 
@@ -100,12 +100,12 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
   - a `scale`, with `scaleX`/`scaleY`/`scaleZ` that follow it until stored (`SceneObject.follows`; `SceneMath.size(of:)`). Normals go through the inverse transpose, so a squashed shape is lit as its shape is;
   - `color`, `metalness`, `roughness` and `visible`;
   - the material inputs described below (emission, opacity and transmission, softness, texture).
-- **The scene's own inputs**: `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `exposure`, `rayTracing`, `rayQuality`, `bloom`.
+- **The scene's own inputs**: `cameraOrthographic`, `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, Softbox, Alpenglow or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `exposure`, `rayTracing`, `rayQuality`, `bloom`, `bloomThreshold`, `toneMap`, `saturation`, `contrast`, `vignette`, `contactShade`, `bounceLight`, `edgeSmoothing` and `refineStill`.
 - y is up; the camera circles its target (the origin by default); the field of view is across the view's shorter side (`SceneMath`, pure and tested: `screenPoint` says where a point of the scene lands).
 - **Inputs are ports on the view's patch**, ids `scene.<input>` and `scene.<object id>.<input>` (`SceneUse.portID`, `SceneUse.key(port:)`).
   - An object's id is short, never changes and names its ports, so a rename keeps cables; the port's name is "<Object> Rotation Y".
-  - `normalize` mirrors the objects (`SceneEntry`: id and name) onto `PatchNode.scene`, which is how `PatchRegistry.ports(for:)` (`scenePorts`) knows them without the layer; `settlePublished` drops a cable whose object is gone.
-  - Every object has over forty ports, so unlike a shader's they **show only when chosen or cabled** (`store.shownScenePorts`, `setScenePort`; `ViewType.scene.preset` starts with Camera Yaw and Pitch). No new `PortType`.
+  - `normalize` mirrors the objects (`SceneEntry` with id, name and shape, rebuilt on open for older files) onto `PatchNode.scene`, which is how `PatchRegistry.ports(for:)` (`scenePorts`) knows them without the layer; `settlePublished` drops a cable whose object is gone.
+  - Object ports depend on the shape. They **show only when chosen or cabled** (`store.shownScenePorts`, `setScenePort`; `ViewType.scene.preset` starts with Camera Yaw and Pitch). Runtime compilation requests connected scene ports in declaration order. The editor requests visible ones. A value-only change to a root scene can reuse the compiled graph when the object entries, expansion and all other document data match. Geometry preparation also survives a camera-only edit.
 - **At run time** cabled `scene.` ports go to `ResolvedLayer.scene`, which is simply the `SceneUse` with what cables bring written over it (`setSceneInputs`). A scene has no clock: it asks for no frame, and `SceneSurface` draws again only when the scene, the size, the scale or a model's file changed. As with a shader's inputs, a loop into one does not repeat the view.
 
 ### Groups, materials and picking
@@ -115,18 +115,25 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - **Group** is a pivot with local position, rotation, uniform scale and visibility. Set **Parent** on any spatial object. The stored transform becomes local to that group. Groups can nest. A hidden or zero-scale group hides its branch. Removing a group releases direct children to the root with their local values unchanged. Duplicate Object on a group copies its subtree with fresh IDs and keeps links to shared materials. Cables stay on the original objects.
 - **Material** stores a shared surface finish, including texture maps and UV controls, for primitives, models and particles. Choose **Make Shared Material** to move an object's stored finish to a new material, or add one directly. Assign it using **Material** on another object. Local stored values and cables take precedence. Reset a single override from the row menu or use **Reset Material Overrides** to clear stored overrides together. Cables remain. Removing a material clears its references.
 - Group and material nodes use ordinary scene input ports. Both are invisible. The document stores optional scene-local `parentID` and `materialID` references. Normalization drops invalid links and breaks cycles. `SceneUse.applyingMaterials()` merges sparse values after cables arrive. `SceneSpace` computes inherited visibility and world matrices, including for local lights, emitters and water. Light range stays in world units.
-- **Scene Pick** casts from the rendered camera through the touch, filters the closest hit by Target and reports the hit position in world units. Turn off **Pickable** on decorative objects to pass touches through them. The editor can still select these objects. Primitives use their triangles, models use the normalized unit box, and water and displaced planes use their flat footprints. Texture alpha and holes in a model are not tested. Light sources, clouds and particles are skipped.
+- **Scene Pick** casts from the rendered camera through the touch, filters the closest hit by Target and reports the hit position in world units. Turn off **Pickable** on decorative objects to pass touches through them. The editor can still select these objects. Primitives and loaded models use triangles. File meshes have bounds per block of 32 triangles, evaluated at the same animated pose as rendering. Models with no file assigned pass touches through. Live hosts skip models still loading and refresh hover under a stationary pointer when geometry arrives. A host without file information uses a unit box for a named model. Water and displaced planes use flat footprints. Texture alpha is ignored. Light sources, clouds and particles are skipped.
 - In `set_scene` use `shape: "group"` or `shape: "material"`. Set `parent` and `material` by name or ID, including objects defined later in the same operation. An empty string unlinks a reference. Send null for an input to drop its stored override.
 
 ### Drawing
 
 - **`SceneRenderer.swift`**: `SceneRendering.shared` (one a device, on `ShaderCompiler.shared`'s device and queue) holds the pipelines, made from the shaders compiled when Tango is built (below), the shapes as `SceneGeometry`, and the surroundings.
 - `SceneSurface.draw` renders with a depth buffer and four samples a pixel into one of three IOSurface textures in turn (`SurfaceRing`). That is the `contents` of a layer under the view's children, as a shader view's result is: pictures, recordings and the Canvas need nothing special.
+- Apple GPUs keep the four color and depth samples per pixel in tile memory for a single pass. When clouds need a separate pass to read solid depth, the two multisample textures use private storage so the next pass can reload them. Changing between these paths at a fixed size preserves the three output surfaces. The GPU readout counts backed render targets and excludes memoryless attachments.
+- Mesh loading packs vertices and indexed ray-hit attributes directly into Metal buffers. For each view, the renderer projects each mesh’s local bounds through the current object and camera matrices. It skips camera draws wholly outside the clip volume, keeps emitters and displaced surfaces whose vertices can move beyond the source bounds, and sorts visible draws by depth. Shadow maps and ray tracing still see geometry outside the camera.
 - `LayerRenderer` draws scenes right after the frame's transaction, before shader views and blurs, so those see them.
-- Every object has one physically based material (Cook-Torrance with GGX for the directional and local lights; Karis's fit for the surroundings), tone-mapped (ACES) and written as sRGB, clear where nothing is.
-- **A scene is drawn as light, then toned.** The scene pass renders into a 16-bit float picture (`SceneRendering.lightFormat`, four samples, resolved), light times coverage, so what is brighter than white stays brighter. `post_tone` (`Shaders/ScenePost.metal`) then applies the exposure's ACES curve and the sRGB curve into the IOSurface. Clear pixels stay clear.
+- Every object has one physically based material (Cook-Torrance with GGX for the directional and local lights; Karis's fit for the surroundings), tone-mapped (ACES by default) and written as sRGB, clear where nothing is.
+- **A scene is drawn as light, then toned.** The scene pass renders into a 16-bit float picture (`SceneRendering.lightFormat`, four samples, resolved), light times coverage, so what is brighter than white stays brighter. `post_tone` (`Shaders/ScenePost.metal`) then applies the selected tone curve and sRGB conversion into the IOSurface. Clear pixels stay clear.
 
 ### Framing, focus and atmosphere
+
+- Orthographic cameras use the same framing at the target plane as perspective. Distance changes the visible extent. A top view looks straight down. The engine offsets the pick origin and uses parallel rays for Screen to World and Scene Pick. Lens blur is disabled in this projection.
+- Rendering controls add a threshold for bloom, saturation and contrast multipliers (neutral at 1), corner darkening with Vignette, and ACES, Reinhard or Linear tone mapping. Edge Smoothing filters high-contrast edges along their tangent after the four-sample resolve. Contact Shade uses eight paired depth samples to approximate occlusion from nearby surfaces in the image. Bounce Light (0…1) uses the same depth pairs to gather a limited amount of nearby foreground color on the receiving surface. All three strengths default to zero. Contact Shade and Bounce Light need resolved depth and miss objects outside the view.
+- Softbox reflects three rectangular studio panels that soften with roughness. Backdrop shows a dark sweep behind the subject. Alpenglow places a sun disc and halo along the directional light and blends a warm horizon into blue sky. With either preset, Shadow Span enables a four-tap shadow filter for surfaces. The shader adjusts sample depths for the slope of the receiving plane. The 24 air samples in Sun Shafts keep their single shadow lookup.
+- Clearcoat and Coat Roughness control a glossy second layer. Sheen adds a fabric rim. Anisotropy stretches the highlight. The extended shader variant in `SceneFinish.metal` keeps these options and traced local shadows out of the ordinary traced pipeline.
 
 - Move the orbit center with `cameraTargetX`, `cameraTargetY` and `cameraTargetZ`. The camera and target move together. `SceneMath.screenPoint` uses the same projection as the renderer.
 - `aperture` is a lens diameter in scene units. Zero skips the depth-of-field pass. Try 0.08 with the camera at 3. A positive `focusDistance` puts the focus plane that far along the viewing direction. Zero follows the target. Cable both to Transitions to pull focus while moving.
@@ -187,7 +194,7 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - It covers what is behind by `opacity × (1 − transmission)`, and what it mirrors is added over whatever shows through.
 - **With rays**, a refracted ray (`refract` by `1/ior`) finds the solid thing behind and shows it tinted by the thing's color (`scene_found`); one that finds nothing lets the view behind show through unbent. Without rays transmission only makes a thing clearer.
 - **Ray masks.** Rays tell solid things (instance mask 1) from clear and soft ones (mask 2): shadow rays stop at mask 1 and are dimmed by the first mask 2 thing they meet (`scene_passing`), occlusion rays see only mask 1, mirror rays see both.
-- **Not order-independent.** Clear things are sorted whole, by their middles, so two that cross or one inside another can blend in the wrong order where they overlap. A clear thing does not blend with itself: only its side toward the eye is drawn (back faces culled), so a glass sphere shows no inner back wall.
+- **Not order-independent.** Clear things are sorted whole, by the camera-space depth of their middles, so two that cross or one inside another can blend in the wrong order where they overlap. A clear thing does not blend with itself: only its side toward the eye is drawn (back faces culled), so a glass sphere shows no inner back wall.
 - Tests: `SceneViewTests` (a half-clear ball, back to front whatever the order, glass tinting, a lighter shadow).
 
 ### Soft things
@@ -199,12 +206,12 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 
 ### Clouds
 
-- **`SceneObject.Shape.cloud`** ("Cloud"): vapor raymarched through the object's box (its size is `scaleX/Y/Z`), in `cloud_fragment`, drawn on the box's near faces with the clear things.
+- **`SceneObject.Shape.cloud`** ("Cloud"): vapor raymarched through the object's box (its size is `scaleX/Y/Z`), in `cloud_fragment`, drawn on the box’s far faces so the camera can enter the volume.
 - **The density** is a cumulus (`cloud_sdf`: a long base and five billows joined with small fillets, flattened beneath) grown or shrunk by `coverage`.
   - It is worn by the red channel of a 64³ noise texture (`SceneRendering.cloudNoise`, Perlin-Worley, made once on the GPU by `cloud_noise`, wrapping, so the same every time) read at cumulus-billow size.
   - At its thin edge, finer Worley (green, blue, alpha) wears it into wisps above and ragged wisps below, by `fluffiness`.
   - `drift` moves the noise, `seed` picks another cloud.
-- **The march**: 56 steps across the box with a hashed start per pixel, stopping where vapor has let through under 1% (Beer-Lambert, by `density`), or at the depth of the solid things in front. With clouds, solids are drawn in a pass of their own whose depth is resolved one sample a pixel (`solidDepth`), and the rest in a second pass.
+- **The march**: 56 steps across the box with a hashed start per pixel, stopping where vapor has let through under 1% (Beer-Lambert, by `density`), or at the depth of the solid things in front. The shader reuses the distance at each step for density, skipping empty space and ambient shading. Clouds only need a second pass when a solid draw or the ocean writes depth. In that case the first pass resolves depth to one sample per pixel (`solidDepth`). Zero-density clouds submit no draw.
 - **Lighting each sample**: the light through six longer and longer hops toward it (self-shadow), the powder term, a two-lobe Henyey-Greenstein phase (forward for the silver lining, back for the lit side), the surroundings from above to the top and reflected sky to the base (less of both deeper inside), the scene's glows (lightning inside a cloud lights it), and its own emission.
 - Rays do not see clouds (no ray-traced shadow from or onto them), and clouds draw the same without rays.
 - Inputs only a cloud has: `SceneObject.cloudInputs` (`density`, `coverage`, `fluffiness`, `drift`) and `seed`.
@@ -214,7 +221,7 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 
 Choose **Add to Scene → Light**. Set Position, Color, Intensity and Range. Beam Angle 360° gives a point source. Narrow it for a spotlight. Aim Yaw 0 points along +Z and 90 toward +X, with negative Aim Pitch pointing down. Haze integrates light along the eye ray up to the visible surface. A visible fixture can be an independent emissive object.
 
-- `SceneLight` binds the first 12 visible sources with positive power and usable range in scene order. Falloff is inverse square with a finite core and fades out at Range. The main material shader, secondary hits and water share the local lighting calculation. These sources do not cast shadows. For point lights the haze integral is analytic, with fog evaluated at the closest point. Spots use 20 samples.
+- `SceneLight` binds the first 12 visible sources with positive power and usable range in scene order. Falloff is inverse square with a finite core and fades out at Range. The main material shader, secondary hits and water share the local lighting calculation. Enable Cast Shadows on individual sources for traced shadows in Full and Interactive on the main surface pass. For point lights the haze integral is analytic, with fog evaluated at the closest point. Spots use 20 samples.
 - **Lighting → Shadow Span** enables a 1536² directional depth map centered on the camera target. Set the width in scene units. Zero (default) disables the pass. The extent snaps to texels and fades at the edges. Sun Shafts uses the same map for 24 visibility samples on the view ray. These work without hardware ray tracing.
 - `SceneShadows` draws solid geometry with the same vertex programs and cutout threshold as the color pass, including moving instances. Transparent objects, clouds and the ocean do not cast into the map. Water can receive mapped shadows. The main directional light uses the darker of mapped and traced shadows where both are present.
 
@@ -236,7 +243,7 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 ### Emitters
 
 - **`SceneObject.Shape.particles`** ("Particles"): many copies of the shape named by `particle` (`Shape.particleShapes`) or of the object's `model`, in one instanced draw (`particle_vertex`, `SceneRendering.particles`/`particlesBlended`).
-- **Inputs only an emitter has** are `SceneObject.particleInputs` (`inputs(for:)` keeps them off other objects in the Inspector and `get_document`; every object still has their ports): `count` (held to `mostParticles`, 20,000), `time`, `spreadX/Y/Z` (the box, in the object's own space, so the object's place, turn and scale move and size it), `velocityX/Y/Z`, `size`, `sizeRange`, `stretch` (along the way it moves), `sway`, `seed`.
+- **Inputs only an emitter has** are `SceneObject.particleInputs` (`inputs(for:)` keeps them off other objects in the Inspector and `get_document`): `count` (held to `mostParticles`, 20,000), `time`, `spreadX/Y/Z` (the box, in the object's own space, so the object's place, turn and scale move and size it), `velocityX/Y/Z`, `size`, `sizeRange`, `stretch` (along the way it moves), `sway`, `seed`.
 - **Volume placement (default).** Each copy is placed by a hash of its number and the seed, moved by velocity × time and wrapped inside the box, shrunk near the box's ends along its way so wrapping never pops, and turned to point along its way.
 - So the picture is a function of the inputs: the scene has no clock, and an emitter moves only when a cable moves its `time` (a Time patch).
 - Copies are lit like everything else (surroundings, the light, glows; untraced shading) but are not in the ray structure: they can cast mapped shadows, are not mirrored and are not seen through glass.
@@ -247,11 +254,11 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 - **`rayTracing`, on by default.** Where `device.supportsRaytracing`, a second pipeline (`scene_fragment_traced`: `Shaders/SceneTraced.metal`, which is `Scene.metal` with `TANGO_TRACED`) is given an instance acceleration structure over ordinary mesh parts (`SceneSurface.trace`; each `SceneGeometry` builds its triangles' structure once, with corner normals and UVs as primitive data).
 - In `rayQuality` Full (the default) the fragment shader traces up to 24 rays to the light for a soft shadow, up to 16 for the shade where things meet, and one mirror ray (for a roughness under 0.5) whose hit is shaded with its own material and a shadow ray.
-- Interactive keeps one hard shadow ray and the reflection and transmission rays. It skips the ambient occlusion rays. Material occlusion still comes from ARM. Reflections skips traced shadows and occlusion, including on secondary hits. It traces reflections below roughness 0.32 and keeps transmission. All three modes use the same resolution. The quality input can be cabled like any other text choice.
+- Interactive keeps one hard shadow ray and the reflection and transmission rays. It skips the ambient occlusion rays. Material occlusion still comes from ARM. Reflections skips traced shadows and occlusion, including on secondary hits. It traces reflections below roughness 0.32 and keeps transmission. All three modes use the same resolution. Automatic uses Reflections at up to 1.5 pixels per point while a live host needs another frame. It returns to Full at rest by default. A host waiting for a snapshot or recording always gets the regular single frame at the requested quality (Full for Automatic). A continuously animated scene stays at preview quality during playback. The quality input can be cabled like any other text choice.
+- Refine Still is opt-in for live scenes. Once the runtime rests, the host draws the same pose five times at full resolution with subpixel offsets without advancing prototype time between samples. On tracing devices Automatic keeps the glossy preview reflections and samples a different ambient occlusion direction each frame. It reuses the directional shadow map when present, otherwise it samples a different part of the light each frame. Explicit Full retains its full ray count per sample. A single temporary RGBA16Float target holds the running average of premultiplied linear light before bloom and tone mapping. A change of pose, model revision, size or scale invalidates the average. Motion cancels it, and the last sample releases the target and lets the display link sleep. A replay still ticks for the requested number of frames.
 - The rays' places come from a hash of the pixel, so **the same scene is the same picture every time** (`theSamePictureEveryTime`).
 - A GPU that traces no rays (the iOS Simulator's) draws the scene without them: `LayerRenderer.tracesRays`, and the Inspector's footer says so.
-- Mirrors and refracted rays interpolate UVs from barycentric coordinates. Each `TracedInstance` includes texture handles, with resources declared resident for the pass. Secondary rays sample level zero and do not apply normal maps.
-- A picture's pixels in a mirror carry the object's color, not a model's texture.
+- Mirrors and refracted rays interpolate UVs from barycentric coordinates. Each `TracedInstance` includes texture handles, with resources declared resident for the pass. Reflection and transmission use roughness to select a mip level. Secondary hits skip normal maps.
 - `TANGO_NO_RAY_TRACING=1` draws every scene without rays (`SceneRendering.init`), as a GPU without them does: what a shared page draws, so its pictures can be compared.
 
 ### On the web
@@ -264,7 +271,7 @@ A shared page draws scene views with WebGL2 without rays (`Web/SCENES.md`, `Web/
 
 - **A traced frame is kept cheap four ways:**
   - Six of the shadow rays and five of the others are sent first, and the rest only where those disagree (a shadow's edge) or find something near, since most of a picture is wholly lit or wholly shaded.
-  - The structure rays are sent through is kept while nothing in the scene moves (`SceneSurface.built`), so a camera, a light or a color changing builds nothing.
+  - The renderer reuses the acceleration structure while geometry, transforms and opacity classification hold steady. Camera and scene lighting adjustments also reuse the material buffer and the list of resources the GPU needs. Object edits and new asset versions invalidate those bindings.
   - Things are drawn nearest first, so what is hidden fails the depth test before it is shaded.
   - A traced scene is drawn with at most two pixels a point (`tracedScale`) and shown larger on a 3x phone or a zoomed Canvas.
 - **What that bought** on an M4 Max: the Product example went from 7.1 ms a frame to 3.5, and with 32 more mirror balls from 17.4 to 6.0. Without rays it is under a millisecond.
@@ -275,7 +282,25 @@ A shared page draws scene views with WebGL2 without rays (`Web/SCENES.md`, `Web/
   - of a clear or soft thing only the side toward the eye is drawn (culled back faces).
 - With its clouds as raymarched volumes it measured 7 to 12 ms, with another program using the GPU at the time (a quiet run would be at the low end).
 
+#### Measuring a scene edit and a moving camera
+
+Run `SCENE_PERF=1 swift test --filter SceneVignetteTests` on an idle Mac. An Apple M4 Debug run averaged these times over 60 synchronous frames after warmup. The Automatic column measures the moving preview. These examples leave Refine Still off. At rest the full-size render costs the same as Full, then the scene can reuse it.
+
+| Scene | Automatic, 1080×720 | Interactive, 1440×960 | Full, 1440×960 |
+| --- | ---: | ---: | ---: |
+| Afterlight | 7.45 ms | 19.17 ms | 66.93 ms |
+| Meridian | 7.95 ms | 17.47 ms | 101.95 ms |
+
+The same command alternates exposure in Greenhouse and Velocity, taking the median of 15 `Runtime.update(document:)` calls. Greenhouse took 0.053 ms and Velocity took 0.051 ms on this machine. The edit measurement excludes undo, evaluation and drawing. Neither benchmark predicts a phone’s frame rate.
+
+`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the seven new studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
+
+Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure the five live frames after motion stops in Mountain Drive, Product Studio and Mechanical Keyboard. It reports 50 frames after one warm-up cycle and excludes asset loading and synchronous resets. Set `SCENE_TEST_PICTURES` to an existing directory to save each final frame.
+
 ### Model files
+
+- Live Viewer and player hosts can show the scene while a serial background queue loads meshes and prepares Metal buffers. Completion wakes idle hosts. Each renderer resolves a model filename once per frame across all views and retries missing files on the next render. A renderer retains the models in its active frame and the device cache keeps the last 12 files. Explicit diagnostics, snapshots and recordings can load synchronously.
+- Model I/O supplies base color, normal and emission pictures. A material map assigned on the object takes precedence. For a USD file with rigid animation, mesh transforms are sampled across the asset timeline, up to 30 samples per second, 1,800 intervals per mesh and 60,000 poses per file. The rest bounds set the scale. Translation and scale interpolate linearly, rotation by quaternion. Scrub with Animation Progress, or crossfade to Second Pose with Pose Blend. All three inputs use 0…1. The Model Animation patch drives them. Particle copies share the same pose.
 
 - **`SceneModels`** (one for the device on `SceneRendering.shared`, so a file is read once however many renderers show it) reads USDZ, USD and OBJ through Model I/O, from the document's assets by way of `LayerRenderer.modelURL`. Hosts give `SceneAssetClient`, which reads the document's assets and Poly Haven's files, never a web address.
 - **Which model.** The model an object shows is `SceneObject.modelName`: its `model` input (stored or cabled: a Poly Haven model, `polyhaven:<id>@<res>`, or an asset's name), else the file chosen in the Inspector (the stored `model` field, which old documents keep).
@@ -294,7 +319,9 @@ A shared page draws scene views with WebGL2 without rays (`Web/SCENES.md`, `Web/
 
 ### The examples
 
-Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
+Run `scripts/scene-studies.sh` to install optional developer fixtures under `.build/scene-studies/Examples/`.
+
+The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
 
 - [Afterlight](../Examples/Afterlight.tango) uses an animated water normal map, packed ARM, atmospheric perspective, glowing strips and 1,400 drifting sparks. The same easing curve moves the camera and offsets the ripples.
 - [Meridian](../Examples/Meridian.tango) moves from a turned brass compass to a macro shot. The enamel dial and its luminous markings use separate maps. The faceted OBJ needle turns as the focus shifts. The fluted edge stresses repeated geometry.
@@ -304,7 +331,24 @@ Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs
 - [Greenhouse](../Examples/Greenhouse.tango) opens when you tap the illuminated gate lock. The gate, brasswork and light turn around one hinge. Try the Glass slider on the shared panes.
 - [Velocity](../Examples/Velocity.tango) changes camera angle when you tap the car. Speed drives an animated road, wheels and sparks in a looping chase shot. The landscape stays fixed. Lacquer changes the shared finish across the body panels.
 - [Sanctum](../Examples/Sanctum.tango) raises and rotates a nested mechanism when you tap its glowing center. A cutout dial lets touches pass through. Fire controls a shared emissive material.
-- `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
+- `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, moving Automatic (1080×720), Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
+
+[Compare the Viewer renders before and after the lighting changes](https://github.com/heyadam/tango/blob/d661f796b353b131566c8ec5c46183394100425b/docs/assets/scene-lighting.jpg), including Cloudline at dawn, 10 seconds and 19 seconds. The captures use synchronous 2× rendering. The five-sample refinement runs in live previews only.
+
+Six more offline studies (spec 6.4–6.5, 7.2, 7.11 and 8) have commented graphs. Open a package directly and select Stage to inspect its objects. Each package keeps its Blender meshes in `assets/` as OBJ files. The scene sets their materials and reuses meshes for repeated parts such as keycaps, bumpers and trees.
+
+| Document | Try it | Follow in the graph |
+| --- | --- | --- |
+| [Product Studio](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/ProductStudio.tango) | Drag the camera, pinch to zoom and tap for mint enamel | Pan and Pinch into Orbit Camera, then the finish and key light. A textured face and coated lens reflect Softbox panels |
+| [Interactive Globe](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/InteractiveGlobe.tango) | Tap an orange pin, then turn the globe | Scene Pick and Sample & Hold remember the city. Project to Screen pins labels. Atlas.png is derived from Flight Tracker’s Natural Earth map |
+| [Mechanical Keyboard](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MechanicalKeyboard.tango) | Hold a key, then tap it for a click | Each key has a pick filter and spring for the dished cap and mark. A normal map adds grain to the keys |
+| [Marble Playground](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MarblePlayground.tango) | Tilt to steer or tap to drop again | Eight colliders feed a spherical body. Impacts trigger haptics |
+| [Mountain Drive](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/MountainDrive.tango) | Tap to drive, then tap to rewind | Path 3D moves the van. Camera Follow eases the shot past eroded sandstone and spruces under Alpenglow |
+| [Exploded View](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/ExplodedView.tango) | Tap to open the speaker | One easing curve separates the parts and a projected label follows the driver |
+
+[Cloudline](https://github.com/heyadam/tango/tree/d661f796b353b131566c8ec5c46183394100425b/Examples/Cloudline.tango) is a standalone alpine weather study (spec 6.4–6.5, 7.2 and 8). Leave **Now** selected for about 18 seconds to see the morning inversion burn off. The sun climbs, the temperature rises and humidity falls as the glacier emerges. Tap **Now** to replay or choose another hour for showers or moonlight. Alpine forecast uses sample data and integrates wind speed so switching hours preserves cloud motion.
+
+The Sky shader draws cirrus above the Massif texture and samples Inversion at six depths, with nearer billows traveling faster. The view eases into the pass as the deck lifts. Gaps in the moving layer cast shadows across the snow and reveal shafts of light that weaken as the mist clears. Both textures are generated interpretations of Chamonix. The `clearing` input opens gaps according to local moisture and exposure to sunlight. Eight 3D cloud volumes thin at different rates, leaving mist on the valley floor after the higher wisps disappear. Four travel across the valley and wrap offscreen, while the others roll along its edges.
 
 The bundled gallery includes the following scenes (spec 7.11 and 8).
 
@@ -327,8 +371,8 @@ The bundled gallery includes the following scenes (spec 7.11 and 8).
 
 ### Limits
 
-- **Light**: one directional source casts shadows. An HDRI does not aim that source automatically. Local lights, environment lamps and emissive spill are unshadowed.
-- **Models**: no animation inside a model; a model file's own maps other than its color are not read (a Poly Haven model's come from its texture maps); an OBJ's `.mtl` and pictures are not found (assets are single files: use USDZ); a model is read on the main thread the first time it is drawn; Model I/O reads what a document carries, so a hostile file is Model I/O's to survive.
+- **Light**: one directional source casts shadows. An HDRI does not aim that source automatically. Environment lamps and emissive spill are unshadowed. Local shadow rays require a capable GPU.
+- **Models** support rigid mesh animation on a single timeline. Skeletal skinning, morph targets, shear interpolation and named clip selection remain open. An OBJ asset has no sidecar files. Use USDZ to bundle pictures. Model I/O reads the supplied file.
 - **HDRIs**: only Radiance `.hdr` (not EXR).
 - **Rays**: secondary rays skip normal maps; traced and untraced devices draw different pictures of the same scene; the traced grain is per pixel, fine at 2x and visible at 1x in a soft shadow.
 - **Effects**: one picture of the scene, so bloom spills only within the scene view and a glow lights nothing outside it; refraction sees only solid things, and what it misses shows the views behind unbent; clear things are sorted whole (see [Clear things](#clear-things)); emitter copies cast only mapped shadows and are absent from mirrors; a soft thing is a surface that thins at its rim, not a volume (it does not fill with light inside or cast a soft volume shadow).

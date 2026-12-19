@@ -41,6 +41,24 @@ test("the camera and placements are the Mac's", () => {
   close(placement(scene.objects[0]!), MAC.placement.matrix, 1e-5, "placement");
 });
 
+test("an orthographic camera shows the target's plane as the perspective does, and can look straight down", () => {
+  const scene = (more: object): NonNullable<ReturnType<typeof parseScene>> =>
+    parseScene(JSON.stringify({ objects: [], values: { cameraPitch: { type: "number", value: 0 }, ...more } }))!;
+  const flat = { cameraOrthographic: { type: "bool", value: true } };
+  const at = (m: Float32Array, p: number[]): number[] => {
+    const row = (i: number): number => m[i]! * p[0]! + m[4 + i]! * p[1]! + m[8 + i]! * p[2]! + m[12 + i]!;
+    return [row(0) / row(3), row(1) / row(3)];
+  };
+  const along = [0.3, 0.2, -3];
+  close(at(projectionMatrix(scene(flat), 0.75), along), at(projectionMatrix(scene({}), 0.75), along), 1e-6, "on the target's plane");
+  close(at(projectionMatrix(scene(flat), 0.75), [0.3, 0.2, -9]), at(projectionMatrix(scene(flat), 0.75), along), 1e-6, "further away");
+  const down = scene({ ...flat, cameraPitch: { type: "number", value: 90 } });
+  close(cameraPosition(down), [0, 3, 0], 1e-6, "above");
+  assert.ok(viewMatrix(down).every(Number.isFinite));
+  assert.equal(surroundings("Softbox").profile, 1);
+  assert.equal(surroundings("Alpenglow").profile, 2);
+});
+
 test("a scene reads from the frame's JSON with its defaults", () => {
   assert.equal(parseScene("not json"), null);
   const scene = parseScene('{"objects":[{"id":"x","name":"X","shape":"spaceship","values":{"scale":{"type":"number","value":2}}}],"values":{}}')!;

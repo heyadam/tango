@@ -18,6 +18,7 @@ import {
   environmentFile,
   identity,
   invert,
+  isOrthographic,
   isFiniteMatrix,
   linear,
   modelName,
@@ -44,10 +45,23 @@ export interface Surroundings {
   horizon: Vec3;
   ground: Vec3;
   lamps: Array<{ direction: Vec3; color: Vec3; tightness: number }>;
+  /** 1 Softbox, 2 Alpenglow: drawn in a way of their own (`scene_surroundings`). */
+  profile?: number;
 }
 
 export function surroundings(name: string): Surroundings {
   switch (name.toLowerCase()) {
+    case "softbox":
+      return {
+        zenith: [0.48, 0.56, 0.74], horizon: [0.11, 0.13, 0.22], ground: [0.07, 0.055, 0.09], profile: 1,
+        lamps: [
+          { direction: [-0.58, 0.78, 0.52], color: [5.8, 5.5, 5.2], tightness: 18 },
+          { direction: [0.83, 0.26, 0.36], color: [2.8, 3.6, 5.3], tightness: 34 },
+          { direction: [-0.04, 0.52, -0.85], color: [6.4, 4.8, 3.9], tightness: 24 },
+        ],
+      };
+    case "alpenglow":
+      return { zenith: [0.085, 0.25, 0.53], horizon: [1.2, 0.62, 0.34], ground: [0.2, 0.095, 0.06], lamps: [], profile: 2 };
     case "daylight":
       return { zenith: [0.22, 0.42, 0.9], horizon: [0.75, 0.85, 1], ground: [0.3, 0.28, 0.25], lamps: [{ direction: [0.4, 0.8, 0.4], color: [10, 9.5, 8.5], tightness: 200 }] };
     case "sunset":
@@ -186,10 +200,11 @@ export function sceneUniforms(scene: SceneUse, aspect: number, hasEnvironment: b
   return {
     viewProjection,
     inverseViewProjection: inverse && isFiniteMatrix(inverse) ? inverse : identity(),
-    camera: [eye[0], eye[1], eye[2], 1],
+    // w 0: an orthographic camera, which sees everything from the one direction.
+    camera: [eye[0], eye[1], eye[2], isOrthographic(scene) ? 0 : 1],
     lightDirection: [toLight[0], toLight[1], toLight[2], 0],
     lightColor: [tint[0] * strength, tint[1] * strength, tint[2] * strength, 0],
-    zenith: [...around.zenith, 0],
+    zenith: [...around.zenith, around.profile ?? 0],
     horizon: [...around.horizon, 0],
     ground: [...around.ground, 0],
     lampDirection,

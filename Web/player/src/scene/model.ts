@@ -65,7 +65,7 @@ const SCENE_DEFAULTS: Record<string, SceneValue> = {
   lightIntensity: num(3), lightColor: color(1, 1, 1), environment: { type: "text", value: "Studio" }, environmentRotation: num(0),
   environmentIntensity: num(1), backdrop: { type: "bool", value: false }, exposure: num(1), rayTracing: { type: "bool", value: true }, bloom: num(0),
 };
-export const ENVIRONMENTS = ["Studio", "Daylight", "Sunset", "Night"];
+export const ENVIRONMENTS = ["Studio", "Daylight", "Sunset", "Night", "Softbox", "Alpenglow"];
 
 /** Reads the frame's JSON; null when it is not a scene. */
 export function parseScene(json: string): SceneUse | null {
@@ -323,9 +323,18 @@ export function direction(yawDegrees: number, pitchDegrees: number): Vec3 {
   return [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
 }
 
+export const isOrthographic = (scene: SceneUse): boolean => boolOf(sceneValue(scene, "cameraOrthographic"));
+
+/** From the orbit target to the camera. With no perspective it can look straight down or up. */
+export function cameraDirection(scene: SceneUse): Vec3 {
+  const pitch = sceneNumber(scene, "cameraPitch");
+  if (isOrthographic(scene) && Math.abs(pitch) >= 90) return [0, pitch < 0 ? -1 : 1, 0];
+  return direction(sceneNumber(scene, "cameraYaw"), pitch);
+}
+
 export function cameraPosition(scene: SceneUse): Vec3 {
   const distance = Math.min(Math.max(finite(sceneNumber(scene, "cameraDistance"), 3), 0.05), 1000);
-  const d = direction(sceneNumber(scene, "cameraYaw"), sceneNumber(scene, "cameraPitch"));
+  const d = cameraDirection(scene);
   const target = (axis: string): number => finite(sceneNumber(scene, "cameraTarget" + axis));
   return [target("X") + d[0] * distance, target("Y") + d[1] * distance, target("Z") + d[2] * distance];
 }
@@ -340,9 +349,10 @@ const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 /** From the scene's space to the camera's, which looks at its orbit target. */
 export function viewMatrix(scene: SceneUse): Mat4 {
   const eye = cameraPosition(scene);
-  const toEye = direction(sceneNumber(scene, "cameraYaw"), sceneNumber(scene, "cameraPitch"));
+  const toEye = cameraDirection(scene);
+  const level = direction(sceneNumber(scene, "cameraYaw"), 0);
   const forward: Vec3 = [-toEye[0], -toEye[1], -toEye[2]];
-  const right = normalize(cross(forward, [0, 1, 0]));
+  const right = normalize(cross([-level[0], -level[1], -level[2]], [0, 1, 0]));
   const up = cross(right, forward);
   return fromRows([
     [right[0], right[1], right[2], -dot(right, eye)],
@@ -360,6 +370,16 @@ export function projectionMatrix(scene: SceneUse, aspect: number): Mat4 {
   const half = Math.tan(field / 2);
   const vertical = a >= 1 ? half : half / a;
   const near = 0.05, far = 2000;
+  if (isOrthographic(scene)) {
+    // As wide as the perspective is at the orbit target.
+    const span = vertical * Math.min(Math.max(finite(sceneNumber(scene, "cameraDistance"), 3), 0.05), 1000);
+    return fromRows([
+      [1 / (span * a), 0, 0, 0],
+      [0, 1 / span, 0, 0],
+      [0, 0, 1 / (near - far), near / (near - far)],
+      [0, 0, 0, 1],
+    ]);
+  }
   return fromRows([
     [1 / (vertical * a), 0, 0, 0],
     [0, 1 / vertical, 0, 0],

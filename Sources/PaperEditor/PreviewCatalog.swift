@@ -172,6 +172,30 @@ public struct PreviewScene: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Resolve the same initial cable snapshot as the sheet gets from a running Viewer.
+struct SceneEditorPreview: View {
+    let store: DocumentStore
+    @State private var selection: String?
+    @State private var runtime: Runtime?
+
+    var body: some View {
+        Group {
+            if let layer = store.document.screen.flattened.first(where: { $0.scene != nil }) {
+                if runtime != nil { SceneViewport(store: store, id: layer.id, selection: $selection) }
+                else { ProgressView("Preparing Scene…") }
+            } else {
+                ContentUnavailableView("No Scene", systemImage: "cube")
+            }
+        }
+        .onAppear {
+            let engine = Runtime(document: store.runtimeDocument, registry: store.runtimeRegistry)
+            engine.tick(dt: 0)
+            store.runtime = engine
+            runtime = engine
+        }
+    }
+}
+
 /// Central catalog of UI preview scenes, offline stubs, and file-to-scene mappings.
 public enum PreviewCatalog {
     /// Core scenes covering Tango's highest-churn Editor UI and AI Assistant surfaces.
@@ -199,6 +223,12 @@ public enum PreviewCatalog {
             launch: DevLaunch(surface: .editor, doc: "flow", canvas: true, viewerPlacement: .docked),
             defaultWidth: 1440,
             defaultHeight: 900
+        ),
+        PreviewScene(
+            id: "scene-editor",
+            group: "ide",
+            title: "3D Scene Editor",
+            launch: DevLaunch(surface: .sceneEditor, doc: "product")
         ),
         PreviewScene(
             id: "ide-assistant",
@@ -324,6 +354,11 @@ public enum PreviewCatalog {
         "EditorView.swift": ["ide", "agent-chat"],
         "WorkspaceSplitView.swift": ["ide", "agent-pane"],
         "CanvasView.swift": ["ide-canvas"],
+        "SceneViewport.swift": ["scene-editor"],
+        "SceneBrowser.swift": ["scene-editor"],
+        "SceneObjectInspector.swift": ["scene-editor"],
+        "SceneInspector.swift": ["scene-editor"],
+        "SceneGuides.swift": ["scene-editor"],
         "PatchEditorView.swift": ["ide", "agent-pane"],
         "PatchStyle.swift": ["ide"],
         "InspectorView.swift": ["ide", "agent-pane"],
@@ -505,6 +540,12 @@ public enum PreviewRenderer {
         let size = launch.resolvedSize
         let rootView: AnyView
         switch launch.surface {
+        case .sceneEditor:
+            let prepared = try await launch.prepareEditor(extensions: extensions)
+            rootView = AnyView(SceneEditorPreview(store: prepared.store)
+                .frame(width: size.width, height: size.height)
+                .background(.windowBackground)
+                .preferredColorScheme(resolvedAppearance.colorScheme))
         case .editor:
             let prepared = try await launch.prepareEditor(extensions: extensions)
             rootView = AnyView(

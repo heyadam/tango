@@ -1,9 +1,13 @@
-// Only the scene renderer (PaperRender, Metal) uses these meshes; the portable engine
-// builds without simd.
-#if canImport(simd)
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// Triangles a scene view draws: plain arrays, so the shapes are made and tested with no
 /// GPU. Every shape made here fits a box one unit across, centered on the origin, y up,
@@ -261,17 +265,26 @@ public enum SceneMath {
         SIMD3(finite(scene.number("cameraTargetX")), finite(scene.number("cameraTargetY")), finite(scene.number("cameraTargetZ")))
     }
 
+    public static func cameraDirection(of scene: SceneUse) -> SIMD3<Float> {
+        let pitch = scene.number("cameraPitch")
+        if scene.value("cameraOrthographic").boolValue, abs(pitch) >= 90 {
+            return SIMD3(0, pitch < 0 ? -1 : 1, 0)
+        }
+        return direction(yaw: scene.number("cameraYaw"), pitch: pitch)
+    }
+
     /// Where the camera stands.
     public static func cameraPosition(of scene: SceneUse) -> SIMD3<Float> {
         let distance = min(max(finite(scene.number("cameraDistance"), 3), 0.05), 1000)
-        return cameraTarget(of: scene) + direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch")) * distance
+        return cameraTarget(of: scene) + cameraDirection(of: scene) * distance
     }
 
     /// From the scene's space to the camera's: the camera looks at its orbit target.
     public static func view(of scene: SceneUse) -> simd_float4x4 {
         let eye = cameraPosition(of: scene)
-        let forward = -direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch"))
-        let right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
+        let forward = -cameraDirection(of: scene)
+        let horizontal = -direction(yaw: scene.number("cameraYaw"), pitch: 0)
+        let right = simd_normalize(simd_cross(horizontal, SIMD3(0, 1, 0)))
         let up = simd_cross(right, forward)
         return simd_float4x4(rows: [
             SIMD4(right.x, right.y, right.z, -simd_dot(right, eye)),
@@ -290,6 +303,16 @@ public enum SceneMath {
         // The tangent of half the vertical angle.
         let vertical = aspect >= 1 ? half : half / aspect
         let near: Float = 0.05, far: Float = 2000
+        if scene.value("cameraOrthographic").boolValue {
+            // Match the perspective camera at the target plane.
+            let span = vertical * min(max(finite(scene.number("cameraDistance"), 3), 0.05), 1000)
+            return simd_float4x4(rows: [
+                SIMD4(1 / (span * aspect), 0, 0, 0),
+                SIMD4(0, 1 / span, 0, 0),
+                SIMD4(0, 0, 1 / (near - far), near / (near - far)),
+                SIMD4(0, 0, 0, 1),
+            ])
+        }
         return simd_float4x4(rows: [
             SIMD4(1 / (vertical * aspect), 0, 0, 0),
             SIMD4(0, 1 / vertical, 0, 0),
@@ -321,11 +344,10 @@ public enum SceneMath {
     public static func screenPoint(_ point: SIMD3<Float>, in scene: SceneUse, size: Size2) -> Point2? {
         let aspect = Float(size.width / max(size.height, 1e-6))
         let clip = projection(of: scene, aspect: aspect) * view(of: scene) * SIMD4(point.x, point.y, point.z, 1)
-        guard clip.w > 0 else { return nil }
+        guard clip.w > 0, !scene.value("cameraOrthographic").boolValue || clip.z >= 0 else { return nil }
         return Point2(
             x: Double((clip.x / clip.w + 1) / 2) * size.width,
             y: Double((1 - clip.y / clip.w) / 2) * size.height
         )
     }
 }
-#endif
