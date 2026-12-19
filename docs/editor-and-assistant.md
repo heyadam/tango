@@ -754,3 +754,5 @@ For a large document or render tree, pass `baseline_only: true` without `since` 
 Profiling reports construction separately from the first tick. The budget starts before constructing the runtime and is checked before each tick. A single synchronous construction or tick can exceed the budget. A live component preview is matched by its generated screen and definitions. Frame outputs that the engine normally skips are measured from the resolved view on demand.
 
 A render-tree cursor must stay on the same source. Opening or closing the Viewer can require a fresh baseline. Attached Viewers match by document revision and preview root. Headless test and preview hosts fall back to comparing their document inputs.
+
+Render-tree text and image previews are limited to 256 characters. A row that omits the rest has `content_truncated` set. Change detection uses the complete value, including edits beyond that limit.

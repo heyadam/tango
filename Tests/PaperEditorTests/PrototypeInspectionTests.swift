@@ -35,6 +35,21 @@ import PaperModel
         #expect(expired["resync_required"] as? Bool == true)
     }
 
+    @Test func treeDetectsChangesBeyondThePreviewLimit() throws {
+        let store = DocumentStore()
+        let text = store.addLayer(.text, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+        let prefix = String(repeating: "a", count: 256)
+        store.setProperty(.text, of: text, to: .text(prefix + "before"))
+        let baseline = try inspect(store, "render_tree", ["baseline_only": true])
+        let cursor = try #require(baseline["cursor"] as? String)
+        store.setProperty(.text, of: text, to: .text(prefix + "after"))
+        let delta = try inspect(store, "render_tree", ["since": cursor])
+        let rows = try #require(delta["changed"] as? [Row])
+        #expect(rows.count == 1)
+        #expect(rows.first?["text"] as? String == prefix)
+        #expect(rows.first?["content_truncated"] as? Bool == true)
+    }
+
     @Test func treeTracksRowsAndPosition() throws {
         let store = DocumentStore()
         let view = store.addLayer(.view, frame: CGRect(x: 30, y: 40, width: 50, height: 60))

@@ -191,17 +191,41 @@ extension AssistantToolbox {
                 copies[base] = occurrence + 1
                 let key = occurrence == 0 ? base : base + "/" + String(occurrence)
                 let opacity = layer.opacity * alpha
-                let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
-                var row: Row = ["id": layer.id.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
-                                "instance": layer.instance, "parent": parent, "order": order, "opacity": Self.coordinate(opacity),
-                                "bounds": [bounds.minX, bounds.minY, bounds.width, bounds.height].map(Self.coordinate),
-                                "transform": [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty].map(Self.coordinate)]
-                row["clips"] = layer.clips
-                row["enabled"] = layer.isEnabled
-                row["fill"] = Self.plain(layer.value(.fill))
-                if layer.kind == .text { row["text"] = String(layer.value(.text).textValue.prefix(256)) }
-                if layer.kind == .image { row["image"] = String(layer.value(.image).textValue.prefix(256)) }
-                record(key, Self.json(row).hashValue) { row }
+                // Fingerprint the full values before shortening previews.
+                // Saving a baseline or revisiting unchanged rows needs no JSON encoding.
+                let matrix: [Double] = [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty]
+                let content: String? = switch layer.kind {
+                case .text: layer.value(.text).textValue
+                case .image: layer.value(.image).textValue
+                default: nil
+                }
+                let fill = layer.value(.fill)
+                var stamp = Hasher()
+                stamp.combine(layer.name)
+                stamp.combine(layer.kind)
+                stamp.combine(parent)
+                stamp.combine(order)
+                stamp.combine(opacity)
+                stamp.combine(matrix)
+                stamp.combine(layer.size)
+                stamp.combine(layer.clips)
+                stamp.combine(layer.isEnabled)
+                stamp.combine(fill)
+                stamp.combine(content)
+                record(key, stamp.finalize()) {
+                    let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
+                    var row: Row = ["id": layer.id.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
+                                    "instance": layer.instance, "parent": parent, "order": order, "opacity": Self.coordinate(opacity),
+                                    "bounds": [bounds.minX, bounds.minY, bounds.width, bounds.height].map(Self.coordinate),
+                                    "transform": matrix.map(Self.coordinate), "clips": layer.clips, "enabled": layer.isEnabled,
+                                    "fill": Self.plain(fill)]
+                    if let content {
+                        let preview = String(content.prefix(256))
+                        row[layer.kind == .text ? "text" : "image"] = preview
+                        if preview != content { row["content_truncated"] = true }
+                    }
+                    return row
+                }
                 for (index, child) in layer.children.enumerated() {
                     visit(child, child.transformToParent.concatenating(transform), key, index, opacity)
                 }
