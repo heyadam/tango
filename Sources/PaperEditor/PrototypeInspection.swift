@@ -118,6 +118,9 @@ extension AssistantToolbox {
         let ports = inspectionPorts(node)
         let measured = node.kind == PatchKind.view ? runtime.inspectionOutputs(of: node.id) : [:]
         var found = false, hasRow = false, clipped = false
+        // Share a byte budget across inputs and outputs, including JSON escaping.
+        // Leave room for the envelope and keep port counts even for oversized rows.
+        var remaining = 120 * 1024
         func read(_ list: [PaperEngine.Port], output: Bool) -> Row {
             var result: Row = [:]
             for p in list where port == nil || port == p.id {
@@ -129,8 +132,18 @@ extension AssistantToolbox {
                 if start < values.count { hasRow = true }
                 let sample = values.dropFirst(start).prefix(row == nil ? 16 : 1)
                 if row == nil && sample.count < values.count { clipped = true }
-                result[p.id] = ["type": p.type.rawValue, "count": values.count,
-                                "values": sample.map { Self.previewValue($0, clipped: &clipped) }] as Row
+                let header = Self.json([p.id: ["type": p.type.rawValue, "count": values.count, "values": [Any]()] as Row])
+                guard header.utf8.count <= remaining else { clipped = true; break }
+                remaining -= header.utf8.count
+                var previews: [Any] = []
+                for value in sample {
+                    let preview = Self.previewValue(value, clipped: &clipped)
+                    let size = Self.json([preview]).utf8.count
+                    guard size <= remaining else { clipped = true; break }
+                    remaining -= size
+                    previews.append(preview)
+                }
+                result[p.id] = ["type": p.type.rawValue, "count": values.count, "values": previews] as Row
             }
             return result
         }
@@ -300,13 +313,15 @@ extension AssistantToolbox {
         let construction = CACurrentMediaTime() - start
         let profiler = PatchProfiler(now: { CACurrentMediaTime() })
         runtime.patchProfiler = profiler
-        var frames = 0, peak = 0.0
+        var frames = 0, peak = 0.0, warmPeak = 0.0
         for _ in 0..<count {
             let before = CACurrentMediaTime()
             if before - start >= budget { break }
             runtime.tick(dt: 1 / 60)
             frames += 1
-            peak = max(peak, (CACurrentMediaTime() - before) * 1000)
+            let elapsed = (CACurrentMediaTime() - before) * 1000
+            peak = max(peak, elapsed)
+            if frames > 1 { warmPeak = max(warmPeak, elapsed) }
         }
         let ranked = profiler.samples.sorted { $0.value.totalMilliseconds > $1.value.totalMilliseconds }
         let total = ranked.reduce(0) { $0 + $1.value.averageMilliseconds }
@@ -316,7 +331,7 @@ extension AssistantToolbox {
         func label(_ id: NodeID) -> String { Self.short(editingIDs[id] ?? id) }
         var findings: [String] = []
         if frames == 0 { findings.append("Runtime construction exhausted the sample budget. Try a smaller component.") }
-        if peak > 1000 / 60 { findings.append("A tick exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
+        if warmPeak > 1000 / 60 { findings.append("A tick after startup exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
         if let (id, top) = ranked.first, top.averageMilliseconds >= 0.25 {
             findings.append("Inspect \(top.kind) \(label(id)) first. It had the highest average patch cost.")
         }
@@ -332,7 +347,7 @@ extension AssistantToolbox {
              "requested_frames": sample.activeFrames]
         }
         return ["source": "isolated", "construction_ms": construction * 1000, "frames": frames,
-                "budget_ms": budget * 1000, "time_limited": frames < count, "requested_frames": count, "peak_tick_ms": peak,
+                "budget_ms": budget * 1000, "time_limited": frames < count, "requested_frames": count, "peak_tick_ms": peak, "post_startup_peak_ms": warmPeak,
                 "mean_patch_total_ms": total, "patches": patches, "findings": findings,
                 "scope": "Fresh engine ticks at 60 Hz including startup. No rendering, device or network I/O."]
     }

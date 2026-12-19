@@ -171,6 +171,20 @@ import PaperModel
         #expect(rows.first { $0["id"] as? String == parent.uuidString }?["clips"] as? Bool == true)
     }
 
+    @Test func oversizedEscapedValuesKeepPortMetadata() throws {
+        let store = DocumentStore()
+        let id = store.addPatch("momentum")
+        let text = Value.text(String(repeating: "\u{1}", count: 512))
+        let row = Value.array(Array(repeating: text, count: 8))
+        store.setLiteral(.array(Array(repeating: row, count: 8)), node: id, port: "snap")
+        let result = try inspect(store, "runtime_values", ["patch": id.uuidString, "port": "snap"])
+        #expect(result["truncated"] as? Bool == true)
+        let inputs = try #require(result["inputs"] as? Row)
+        let snap = try #require(inputs["snap"] as? Row)
+        #expect(snap["count"] as? Int == 1)
+        #expect((snap["values"] as? [Any])?.isEmpty == true)
+    }
+
     @Test func valuesRejectAmbiguityAndClipLongInputs() throws {
         let store = DocumentStore()
         let id = store.addPatch("textSize")
