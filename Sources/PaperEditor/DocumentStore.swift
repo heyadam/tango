@@ -663,7 +663,7 @@ public final class DocumentStore {
     }
 
     @ObservationIgnored public var undoManager: UndoManager?
-    /// The running prototype, owned by the Viewer.
+    /// Profile the currently inspected Viewer. Re-enabling starts a fresh sample.
     public var showPatchPerformance = false {
         didSet {
             configureProfiler()
@@ -676,6 +676,7 @@ public final class DocumentStore {
         runtime?.patchProfiler = showPatchPerformance ? PatchProfiler(now: { CACurrentMediaTime() }) : nil
     }
 
+    /// The running prototype, owned by the Viewer.
     @ObservationIgnored public weak var runtime: Runtime? {
         didSet {
             if oldValue !== runtime {
