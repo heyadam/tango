@@ -77,6 +77,7 @@ extension DocumentStore {
 
 struct AssetManager: View {
     let store: DocumentStore
+    @State private var all: [AssetEntry] = []
     @State private var selection: String?
     @State private var search = ""
     @State private var unused = false
@@ -87,7 +88,6 @@ struct AssetManager: View {
     private func size(_ count: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file) }
 
     var body: some View {
-        let all = store.assetInventory()
         let visible = all.filter { (!unused || $0.removable) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -117,6 +117,9 @@ struct AssetManager: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
+        }
+        .onChange(of: [store.assetRevision, store.documentRevision], initial: true) {
+            all = store.assetInventory()
         }
         .padding().frame(width: 700, height: 460)
         .alert("Remove this asset?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { name in

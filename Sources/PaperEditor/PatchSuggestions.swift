@@ -3,6 +3,16 @@ import PaperModel
 import Foundation
 
 struct PatchSuggestion: Identifiable {
+    // Common pairs from the bundled examples also work in an empty graph.
+    static let pairs = [
+        ("spring.value", "transition.progress"), ("easing.value", "transition.progress"),
+        ("if.value", "spring.target"), ("pan.panning", "spring.hold"), ("tap.tapped", "eitherPulse.a"),
+        ("pan.translation", "splitPoint.point"), ("splitPoint.x", "momentum.value"),
+        ("makeColor.color", "view.fill"), ("momentum.position", "view.x"),
+        ("transition.value", "view.opacity"), ("snapshot.image", "imageInfo.image"),
+        ("cloneView.image", "view.image"), ("textSize.height", "view.height"),
+    ]
+
     let kind: String
     let name: String
     let port: String
@@ -30,17 +40,8 @@ extension DocumentStore {
                 examples[kind + "." + other.port, default: 0] += 1
             }
         }
-        // Common pairs from the bundled examples also work in an empty graph.
-        let pairs = [
-            ("spring.value", "transition.progress"), ("easing.value", "transition.progress"),
-            ("if.value", "spring.target"), ("pan.panning", "spring.hold"), ("tap.tapped", "eitherPulse.a"),
-            ("pan.translation", "splitPoint.point"), ("splitPoint.x", "momentum.value"),
-            ("makeColor.color", "view.fill"), ("momentum.position", "view.x"),
-            ("transition.value", "view.opacity"), ("snapshot.image", "imageInfo.image"),
-            ("cloneView.image", "view.image"), ("textSize.height", "view.height"),
-        ]
         let fixed = endpoint.kind + "." + ref.port
-        let preferred = Set(pairs.compactMap { pair in
+        let preferred = Set(PatchSuggestion.pairs.compactMap { pair in
             (output ? pair.0 : pair.1) == fixed ? (output ? pair.1 : pair.0) : nil
         })
         var results: [PatchSuggestion] = []
