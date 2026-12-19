@@ -87,6 +87,16 @@ extension AssistantToolbox {
             guard let frames = input["frames"] == nil ? 12 : integer("frames", 1...60) else { return error("frames must be an integer from 1 to 60.") }
             return reply(profilePrototype(frames))
         }
+        let row = integer("row", 0...9999)
+        if input["row"] != nil && row == nil { return error("row must be an integer from 0 to 9999.") }
+        let requested: PatchNode?
+        if mode == .runtime_values {
+            guard let key = input["patch"] as? String else { return error("Supply patch with an id or unique name from get_document.") }
+            do { requested = try inspectionNode(key) }
+            catch let problem { return error(String(describing: problem)) }
+        } else {
+            requested = nil
+        }
         let runtime: Runtime
         func matches(_ live: Runtime) -> Bool {
             let document = live.document
@@ -115,13 +125,7 @@ extension AssistantToolbox {
             answer["needs_another_frame"] = runtime.needsAnotherFrame
         }
         answer["frame"] = runtime.frameCount
-        if mode == .render_tree { return reply(delta(mode, previous: previous, runtime: runtime, baseline: baseline)) }
-        guard let key = input["patch"] as? String else { return error("Supply patch with an id or unique name from get_document.") }
-        let row = integer("row", 0...9999)
-        if input["row"] != nil && row == nil { return error("row must be an integer from 0 to 9999.") }
-        let node: PatchNode
-        do { node = try inspectionNode(key) }
-        catch let problem { return error(String(describing: problem)) }
+        guard let node = requested else { return reply(delta(mode, previous: previous, runtime: runtime, baseline: baseline)) }
         let port = input["port"] as? String
         let ports = inspectionPorts(node)
         let measured = node.kind == PatchKind.view ? runtime.inspectionOutputs(of: node.id) : [:]
