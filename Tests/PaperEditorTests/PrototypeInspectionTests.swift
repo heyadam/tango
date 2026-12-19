@@ -35,6 +35,15 @@ import PaperModel
         #expect(expired["resync_required"] as? Bool == true)
     }
 
+    @Test func repeatedFrameReadsPreserveTheDocumentCursor() throws {
+        let store = DocumentStore()
+        let cursor = try #require(try inspect(store, "changes")["cursor"] as? String)
+        for _ in 0..<10 { _ = try inspect(store, "render_tree") }
+        _ = store.addPatch("spring")
+        let report = try inspect(store, "changes", ["since": cursor])
+        #expect((report["changed"] as? [Row])?.first?["kind"] as? String == "spring")
+    }
+
     @Test func treeDetectsChangesBeyondThePreviewLimit() throws {
         let store = DocumentStore()
         let text = store.addLayer(.text, frame: CGRect(x: 0, y: 0, width: 50, height: 50))

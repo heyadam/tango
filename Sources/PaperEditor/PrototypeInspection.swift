@@ -20,7 +20,14 @@ final class InspectionHistory {
 
     func remember(_ snapshot: Snapshot) {
         snapshots.append(snapshot)
-        if snapshots.count > 8 { snapshots.removeFirst() }
+        guard snapshots.count > 8 else { return }
+        // A burst of frame reads should not evict the only document cursor.
+        // Preserve the latest snapshot per mode and scope within the global cap.
+        let redundant = snapshots.indices.first { index in
+            let older = snapshots[index]
+            return snapshots.dropFirst(index + 1).contains { $0.mode == older.mode && $0.scope == older.scope }
+        }
+        snapshots.remove(at: redundant ?? 0)
     }
 }
 
@@ -105,6 +112,7 @@ extension AssistantToolbox {
             runtime = freshRuntime()
             for _ in 0..<3 where runtime.needsAnotherFrame { runtime.tick(dt: 1 / 60) }
             answer["source"] = "isolated"
+            answer["needs_another_frame"] = runtime.needsAnotherFrame
         }
         answer["frame"] = runtime.frameCount
         if mode == .render_tree { return reply(delta(mode, previous: previous, runtime: runtime, baseline: baseline)) }

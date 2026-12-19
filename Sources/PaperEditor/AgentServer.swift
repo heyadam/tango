@@ -958,7 +958,7 @@ public final class AgentServer {
             ],
             required: ["steps"], readOnly: true
         ),
-        tool("inspect_prototype", "Read-only. changes returns edited entities in the current scope. render_tree returns resolved screen bounds and repetitions. For either, pass the last cursor as since for a delta. runtime_values reads a patch or view by id or exact name. performance diagnoses patch costs in an isolated run. No GPU timing.",
+        tool("inspect_prototype", "Read-only. changes returns edited entities in the current scope. render_tree returns resolved screen bounds and repetitions. For either, pass the last cursor as since for a delta. runtime_values reads a patch or view by id or exact name. Isolated previews sample up to three ticks and may still be moving. performance diagnoses CPU costs with a 100 ms soft budget checked between ticks. Startup and individual ticks can exceed it.",
              [
                 "mode": ["type": "string", "enum": ["changes", "render_tree", "runtime_values", "performance"]] as [String: Any],
                 "baseline_only": ["type": "boolean", "description": "For changes or render_tree, save a cursor without listing entries. If a delta exceeds 500 entries or the byte limit, resync_required means no new cursor. Re-read the document as needed. Omit since and set baseline_only to track future changes only."],
