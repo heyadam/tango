@@ -961,7 +961,7 @@ public final class AgentServer {
         tool("inspect_prototype", "Read-only. changes returns edited entities in the current scope. render_tree returns resolved screen bounds and repetitions. For either, pass the last cursor as since for a delta. runtime_values reads a patch or view by id or exact name. performance diagnoses patch costs in an isolated run. No GPU timing.",
              [
                 "mode": ["type": "string", "enum": ["changes", "render_tree", "runtime_values", "performance"]] as [String: Any],
-                "baseline_only": ["type": "boolean", "description": "For changes or render_tree, save a cursor without listing entries. Useful for large inventories. Omit since."],
+                "baseline_only": ["type": "boolean", "description": "For changes or render_tree, save a cursor without listing entries. If a delta exceeds 500 entries or the byte limit, resync_required means no new cursor. Re-read the document as needed. Omit since and set baseline_only to track future changes only."],
                 "since": ["type": "string", "description": "Cursor from this mode, document and editing scope."],
                 "patch": ["type": "string", "description": "For runtime_values, a patch or view id from get_document, or a unique name."],
                 "port": ["type": "string", "description": "Optional port id for runtime_values."],

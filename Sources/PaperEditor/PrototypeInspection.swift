@@ -78,7 +78,7 @@ extension AssistantToolbox {
         if mode == .changes { return reply(delta(mode, previous: previous, runtime: nil, baseline: baseline)) }
         if mode == .performance {
             guard let frames = input["frames"] == nil ? 12 : integer("frames", 1...60) else { return error("frames must be an integer from 1 to 60.") }
-            return reply(profile(frames))
+            return reply(profilePrototype(frames))
         }
         let runtime: Runtime
         func matches(_ live: Runtime) -> Bool {
@@ -201,17 +201,15 @@ extension AssistantToolbox {
                 }
                 let fill = layer.value(.fill)
                 var stamp = Hasher()
-                stamp.combine(layer.name)
-                stamp.combine(layer.kind)
+                // Hash each resolved view once, including styles, scene and shader inputs.
+                // Children have their own keys and must not invalidate their parent.
+                var leaf = layer
+                leaf.children = []
+                stamp.combine(leaf)
                 stamp.combine(parent)
                 stamp.combine(order)
                 stamp.combine(opacity)
                 stamp.combine(matrix)
-                stamp.combine(layer.size)
-                stamp.combine(layer.clips)
-                stamp.combine(layer.isEnabled)
-                stamp.combine(fill)
-                stamp.combine(content)
                 record(key, stamp.finalize()) {
                     let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
                     var row: Row = ["id": layer.id.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
@@ -294,10 +292,9 @@ extension AssistantToolbox {
                 "cursor": snapshot.cursor, "resync_required": false, "truncated": false]
     }
 
-    private func profile(_ count: Int) -> Row {
+    func profilePrototype(_ count: Int, budget: Double = 0.1) -> [String: Any] {
         // This synchronous chat/MCP entry point shares the editor's main actor.
         // Include startup in the deadline and never begin another tick after it.
-        let budget = 0.1
         let start = CACurrentMediaTime()
         let runtime = freshRuntime()
         let construction = CACurrentMediaTime() - start

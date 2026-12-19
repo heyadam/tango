@@ -50,6 +50,25 @@ import PaperModel
         #expect(rows.first?["content_truncated"] as? Bool == true)
     }
 
+    @Test func treeDetectsStyleOnlyChanges() throws {
+        let store = DocumentStore()
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+        let baseline = try inspect(store, "render_tree", ["baseline_only": true])
+        let cursor = try #require(baseline["cursor"] as? String)
+        store.setProperty(.cornerRadius, of: view, to: .number(8))
+        let delta = try inspect(store, "render_tree", ["since": cursor])
+        let rows = try #require(delta["changed"] as? [Row])
+        #expect(rows.compactMap { $0["id"] as? String } == [view.uuidString])
+    }
+
+    @Test func exhaustedProfileBudgetSkipsAllTicks() {
+        let store = DocumentStore()
+        let report = AssistantToolbox(store: store).profilePrototype(12, budget: 0)
+        #expect(report["time_limited"] as? Bool == true)
+        #expect(report["frames"] as? Int == 0)
+        #expect((report["patches"] as? [Row])?.isEmpty == true)
+    }
+
     @Test func treeTracksRowsAndPosition() throws {
         let store = DocumentStore()
         let view = store.addLayer(.view, frame: CGRect(x: 30, y: 40, width: 50, height: 60))
