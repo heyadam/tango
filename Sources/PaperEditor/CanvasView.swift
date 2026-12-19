@@ -301,7 +301,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         super.viewDidMoveToWindow()
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
         modifierMonitor = nil
-        if measuring { hover(.outside) }
+        if measuring { hover(.outside, measuring: false) }
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         windowObserver = nil
         guard let window else {
@@ -318,7 +318,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
         // A space bar let go of in another window never says so here.
         windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.letGoOfSpace(); self?.hover(.outside) }
+            MainActor.assumeIsolated { self?.letGoOfSpace(); self?.hover(.outside, measuring: false) }
         }
     }
 
@@ -1567,12 +1567,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     public override func mouseExited(with event: NSEvent) {
-        hover(.outside)
+        hover(.outside, measuring: false)
     }
 
     /// Shows what the pointer is over: an outline round what a click would select, and
     /// a cursor that says what a press would do.
-    func hover(_ spot: Spot, measuring: Bool = false) {
+    func hover(_ spot: Spot, measuring: Bool) {
         cursor(for: spot).set()
         guard spot != hovered || self.measuring != measuring else { return }
         self.measuring = measuring

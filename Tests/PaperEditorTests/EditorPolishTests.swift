@@ -92,11 +92,24 @@ import PaperModel
         #expect(store.changeAsset("card.png", data: Data([3])))
     }
 
+    @Test func scriptsMatchWholeFilenames() {
+        let store = DocumentStore()
+        store.assets = ["a.png": Data([1]), "data.png": Data([1]), "data.png.bak": Data([2])]
+        let script = store.addPatch(PatchKind.javascript)
+        store.setScript(Script.template + "\n// data.png.bak and 'data.png'", node: script)
+        let inventory = store.assetInventory()
+        #expect(inventory.filter(\.removable).map(\.name) == ["a.png"])
+        #expect(inventory.first?.duplicates == ["data.png"])
+    }
+
     @Test func distancesUseDocumentUnits() {
         let box = CGRect(x: 10, y: 10, width: 50, height: 30)
         let outer = CGRect(x: 0, y: 0, width: 100, height: 100)
         let lines = CanvasView.distances(from: box, to: outer)
         #expect(lines.map { hypot($0.0.x - $0.1.x, $0.0.y - $0.1.y) } == [10, 40, 10, 60])
+        // Overlap shows offsets between corresponding edges for alignment.
+        let overlap = CanvasView.distances(from: box, to: box.offsetBy(dx: 20, dy: 0))
+        #expect(overlap.map { $0.1.x - $0.0.x } == [20, 20])
         let adjacent = CanvasView.distances(from: box, to: box.offsetBy(dx: 65, dy: 0))
         #expect(adjacent.count == 1)
         #expect(adjacent.first?.1.x == 75)

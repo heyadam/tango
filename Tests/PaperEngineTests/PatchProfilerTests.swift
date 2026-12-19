@@ -6,6 +6,7 @@ import Testing
     @Test func capturesWorkAndResetsOnRecompile() throws {
         var graph = Graph()
         let loop = graph.add(PatchNode(kind: "loop"))
+        let missing = graph.add(PatchNode(kind: "missing.extension"))
         let time = graph.add(PatchNode(kind: "time"))
         let runtime = Runtime(document: PaperModel.Document(graph: graph))
         var clock = 0.0
@@ -13,6 +14,7 @@ import Testing
         runtime.patchProfiler = profiler
         for _ in 0..<5 { runtime.tick(dt: 1 / 60) }
         let sample = try #require(profiler.samples[loop])
+        #expect(profiler.samples[missing]?.evaluations == 0)
         #expect(sample.frames == 5)
         #expect(sample.evaluations == 1)
         #expect(sample.maxRows == 3)

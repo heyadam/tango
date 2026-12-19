@@ -1831,7 +1831,7 @@ public final class Runtime {
                     repeats[layer] = (known == 0 || count == 0) ? 0 : max(known ?? 1, count)
                 }
             case .unknown:
-                break
+                evaluated = false
             }
 
             lastInputs[index] = inputs
