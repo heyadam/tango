@@ -460,11 +460,14 @@ public final class Runtime {
         case pan(LayerID)
         case rotation(LayerID)
         case hover(LayerID)
+        /// Maps points through the previous layout.
+        case convertPosition(LayerID)
+        /// Emits a renderer reference and the previous size per row.
+        case cloneView(LayerID)
+        /// Queries the host on each tick, even if the name has not changed.
+        case imageInfo
         /// Reads the laid-out size of a layer from the previous frame, as view patches read
         /// their frame outputs (`laidOut`).
-        case convertPosition(LayerID)
-        case cloneView(LayerID)
-        case imageInfo
         case layerSize(LayerID)
         /// Reads where a video's playhead was at the end of the previous frame.
         case videoTime(LayerID)
@@ -534,9 +537,11 @@ public final class Runtime {
         var x = 0.0, y = 0.0, width = 0.0, height = 0.0
     }
 
-    /// The layers whose frame is read by a View Size patch or a view's frame outputs.
+    /// Built only for graphs with coordinate readers.
     private var coordinates: ViewCoordinates?
+    /// Host lookup for pictures that may arrive between frames.
     public var pictureInfo: ((String) -> PictureInfo?)?
+    /// The layers whose frame is read by a View Size patch or a view's frame outputs.
     private var framedLayers: Set<LayerID> = []
     /// Their frames in the last layout, one per repetition. Patches read them on the next
     /// frame, since layout runs after every patch: a view's outputs can feed its own inputs
@@ -1926,7 +1931,7 @@ public final class Runtime {
         }
         // View Size patches and views' frame outputs report this frame's layout on the next
         // one. Only a frame that changed asks for that frame, so a still prototype idles.
-        if coordinates != nil {
+        if coordinates?.matches(resolved) == false {
             coordinates = ViewCoordinates(resolved)
             for (index, node) in nodes.enumerated() where !stillActive {
                 if case let .convertPosition(layer) = node.role, let inputs = lastInputs[index],

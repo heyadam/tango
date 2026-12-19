@@ -34,7 +34,7 @@ import PaperHost
         #expect(values(5) == [2, 4, 8])
         #expect(values(6) == [16])
         let shuffled = values(7)
-        #expect(shuffled.sorted() == [2, 2, 4, 8])
+        #expect(shuffled == [8, 2, 4, 2])
         runtime.restart()
         runtime.tick(dt: 0)
         #expect(values(7) == shuffled)
@@ -76,6 +76,62 @@ import PaperHost
         #expect(read("position") == .number(20))
     }
 
+    @Test func trackingExpiresAndStopWins() {
+        let store = DocumentStore()
+        let id = store.addPatch("momentum")
+        let stop = store.addPatch(PatchKind.button)
+        #expect(store.connect(from: PortRef(node: stop, port: "pressed"), to: PortRef(node: id, port: "stop")))
+        store.setLiteral(.bool(true), node: id, port: "tracking")
+        store.setLiteral(.number(100), node: id, port: "min")
+        store.setLiteral(.number(-100), node: id, port: "max")
+        store.setLiteral(.number(0), node: id, port: "rubber")
+        let runtime = Runtime(document: store.document)
+        func frame(_ port: String, _ value: Value) {
+            store.setLiteral(value, node: id, port: port)
+            runtime.update(document: store.document)
+            runtime.tick(dt: 1 / 60)
+        }
+        func read(_ key: String) -> Value? { runtime.outputValue(PortRef(node: id, port: key)) }
+        runtime.tick(dt: 1 / 60)
+        frame("value", .number(10))
+        #expect(read("velocity") == .number(600))
+        #expect(runtime.settle(within: 0.2))
+        frame("tracking", .bool(false))
+        #expect(read("position") == .number(10))
+        #expect(read("velocity") == .number(0))
+        frame("tracking", .bool(true))
+        frame("value", .number(20))
+        frame("tracking", .bool(false))
+        #expect((read("position")?.numberValue ?? 0) > 20)
+        frame("tracking", .bool(true))
+        frame("value", .number(200))
+        #expect(read("position") == .number(100))
+        runtime.press(control: stop)
+        runtime.tick(dt: 1 / 60)
+        #expect(read("moving") == .bool(false))
+        #expect(read("velocity") == .number(0))
+    }
+
+    @Test func ambiguousNamesRequireAnID() {
+        let store = DocumentStore()
+        let a = store.addLayer(.view, frame: CGRect(x: 10, y: 20, width: 10, height: 10), name: "Same")
+        let b = store.addLayer(.view, frame: CGRect(x: 30, y: 40, width: 10, height: 10), name: "Same")
+        let id = store.attachPatch("convertPosition", to: a)
+        store.setLiteral(.text("Same"), node: id, port: "to")
+        let runtime = Runtime(document: store.document)
+        #expect(runtime.settle(within: 1))
+        #expect(runtime.outputValue(PortRef(node: id, port: "valid")) == .bool(false))
+        store.setLiteral(.text(b.uuidString), node: id, port: "to")
+        store.setLiteral(.bool(true), node: id, port: "reverse")
+        runtime.update(document: store.document)
+        #expect(runtime.settle(within: 1))
+        #expect(runtime.outputValue(PortRef(node: id, port: "position")) == .point(Point2(x: 20, y: 20)))
+        store.setLiteral(.text(""), node: id, port: "to")
+        runtime.update(document: store.document)
+        #expect(runtime.settle(within: 1))
+        #expect(runtime.outputValue(PortRef(node: id, port: "position")) == .point(Point2(x: -10, y: -20)))
+    }
+
     @Test func conversionUsesParentTransformsAndDestinationAnchor() {
         let store = DocumentStore()
         let group = store.addLayer(.view, frame: CGRect(x: 100, y: 200, width: 100, height: 100))
@@ -112,6 +168,17 @@ import PaperHost
             return contents as! CGImage
         }
         let first = try picture()
+        let late = "fetched:late@3x.png"
+        store.setLiteral(.text(late), node: info, port: "image")
+        host.update(document: store.document, assets: [:])
+        host.step(dt: 1 / 60)
+        #expect(read("ready") == .bool(false))
+        host.pictures.keep(first, named: late)
+        host.step(dt: 1 / 60)
+        #expect(read("ready") == .bool(true))
+        #expect(read("scale") == .number(3))
+        #expect(try picture() === first)
+        store.setLiteral(.text("test@2x.png"), node: info, port: "image")
         #expect(NSBitmapImageRep(cgImage: first).colorAt(x: 1, y: 1)?.redComponent == 0)
         store.setProperty(.fill, of: source, to: .color(.white))
         let png = try #require(NSBitmapImageRep(cgImage: first).representation(using: .png, properties: [:]))

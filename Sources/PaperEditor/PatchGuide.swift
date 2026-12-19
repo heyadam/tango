@@ -171,7 +171,7 @@ public struct PatchGuide: Sendable {
         var guides: [String: PatchGuide] = [
             "momentum": PatchGuide(
                 "Follow a drag while Tracking is on. On release, coast with friction and spring back at the edges. Snap Points chooses the point nearest the predicted stopping position.",
-                tip: "Connect Pan’s Panning to Tracking and one axis of its Translation to Value. Use Launch to fling from Value.",
+                tip: "Connect Pan’s Panning to Tracking and one axis of its Translation to Value. Stop takes priority over Tracking, which takes priority over Launch. Launch starts at Value. Zero velocity gives no coast, but can still snap.",
                 inputs: ["value": "Dragged position, or the start for Launch.", "tracking": "On during a drag.",
                          "velocity": "Points per second. Zero on release uses the measured speed.", "launch": "Start with Velocity now.",
                          "min": "First boundary.", "max": "Second boundary.", "friction": "Rate of speed loss per second.",
@@ -182,7 +182,7 @@ public struct PatchGuide: Sendable {
                           "settled": "Pulses when movement ends."], tags: ["inertia", "scroll", "fling", "glide", "snap"]),
             "convertPosition": PatchGuide(
                 "Attach to the source view. Each anchor is a fraction of that view’s size. Coordinates use the previous layout, including parent transforms and scrolling.",
-                tip: "Use a second Convert Position patch’s View ID to select a destination unambiguously.",
+                tip: "Duplicate names turn Valid off. Use a second Convert Position patch’s View ID to specify which view.",
                 inputs: ["position": "Offset from the source anchor.", "to": "Destination view name or ID. Empty means screen.",
                          "fromAnchor": "Anchor in the attached view.", "toAnchor": "Anchor in the other view.",
                          "reverse": "Convert from the other view back to this one."],
