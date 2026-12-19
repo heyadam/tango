@@ -1118,6 +1118,15 @@ extension DocumentStore {
             (connection.to.node == to.node && isGenericInput(connection.to.port, of: definition) && connection.to != to)
                 || (connection.from.node == to.node && genericOutputs.contains(connection.from.port))
         }
+        // A published generic port is part of the enclosing view's interface. Changing
+        // its type implicitly can cause settling to drop cables one or more levels up.
+        guard !graph.nodes.contains(where: { holder in
+            holder.published?.contains { port in
+                port.inner.node == to.node && (port.isOutput
+                    ? genericOutputs.contains(port.inner.port)
+                    : isGenericInput(port.inner.port, of: definition))
+            } == true
+        }) else { return }
         if !hasOtherGenericCables {
             graph.update(to.node) { $0.valueType = output.type }
         }

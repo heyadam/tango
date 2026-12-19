@@ -1947,6 +1947,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private func choosePatch(_ edit: DocumentStore.CableEdit, at point: CGPoint) {
         popover?.close()
         guard window != nil else { return }
+        let location = store.patchLocation
         let choices = store.compatiblePatches(for: edit)
             .map { LibraryItem.patch($0) }.sorted { $0.name < $1.name }
         let picker = NSPopover()
@@ -1960,6 +1961,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             }
         ) { [weak picker, store] item, _ in
             picker?.close()
+            guard store.patchLocation == location else { return }
             if case let .patch(definition) = item { store.commitEdit(edit, kind: definition.kind) }
         }.frame(width: 360, height: 380))
         picker.show(relativeTo: viewRect(CGRect(origin: point, size: CGSize(width: 1, height: 1))), of: self, preferredEdge: .maxY)
