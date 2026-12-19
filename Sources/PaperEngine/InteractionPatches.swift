@@ -38,7 +38,14 @@ extension StandardPatches {
             transform("Reverse", "Reverse", "Read the loop from last to first.") { items, _ in items.reverse() },
             transform("Unique", "Unique", "Keep the first occurrence of each value.") { items, _ in
                 var seen = Set<Value>()
-                items = items.filter { seen.insert($0).inserted }
+                var sawNaN = false
+                items = items.filter { value in
+                    if case let .number(n) = value, n.isNaN {
+                        defer { sawNaN = true }
+                        return !sawNaN
+                    }
+                    return seen.insert(value).inserted
+                }
             },
             transform("Shuffle", "Shuffle", "Mix the loop deterministically. Change Seed for a different order.",
                       [PortSpec("seed", "Seed", .number)]) { items, ctx in
