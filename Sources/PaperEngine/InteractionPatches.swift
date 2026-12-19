@@ -58,6 +58,7 @@ extension StandardPatches {
         var position: Double
         var velocity = 0.0
         var last = 0.0
+        var stationary = 0.0
         var tracking = false
         var target: Double?
         var moving = false
@@ -91,8 +92,19 @@ extension StandardPatches {
         } else if ctx.bool(1) {
             let edge = value.clampedFinite(bounds), extra = value - edge
             s.position = edge + (rubber > 0 ? extra / (1 + abs(extra) / rubber) : 0)
-            if !s.tracking { s.velocity = 0 }
-            else if dt > 0 { s.velocity = ((value - s.last) / dt).clampedFinite(-1e6...1e6) }
+            // Let a release between input samples retain speed, but expire it after a hold.
+            if !s.tracking {
+                s.velocity = 0
+                s.stationary = 0
+            } else if value != s.last {
+                let elapsed = dt + s.stationary
+                s.velocity = elapsed > 0 ? ((value - s.last) / elapsed).clampedFinite(-1e6...1e6) : 0
+                s.stationary = 0
+            } else {
+                s.stationary += dt
+                if s.stationary >= 0.06 { s.velocity = 0; s.stationary = 0 }
+            }
+            ctx.wantsNextFrame = s.velocity != 0
             s.last = value
             s.tracking = true
             s.target = nil

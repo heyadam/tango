@@ -14,6 +14,37 @@ struct ViewCoordinates {
     private var spaces: [LayerID: [Int: Space]] = [:]
     private var counts: [LayerID: Int] = [:]
     private var names: [String: Set<LayerID>] = [:]
+    private struct Geometry: Equatable {
+        let id: LayerID
+        let row: Int
+        let children: Int
+        let name: String
+        let size: Size2
+        let local: CGAffineTransform
+
+        init(_ layer: ResolvedLayer) {
+            id = layer.id
+            row = layer.instance
+            children = layer.children.count
+            name = layer.name
+            size = layer.size
+            local = layer.transformToParent
+        }
+    }
+    private var geometry: [Geometry] = []
+
+    /// Preorder plus child counts captures hierarchy changes without rebuilding the name and transform maps.
+    func matches(_ tree: ResolvedLayer) -> Bool {
+        var index = 0
+        func same(_ layer: ResolvedLayer) -> Bool {
+            guard index < geometry.count, geometry[index] == Geometry(layer) else { return false }
+            index += 1
+            for child in layer.children where !same(child) { return false }
+            return true
+        }
+        return same(tree) && index == geometry.count
+    }
+
     private let root: LayerID
 
     init(_ tree: ResolvedLayer) {
@@ -22,6 +53,7 @@ struct ViewCoordinates {
     }
 
     private mutating func visit(_ layer: ResolvedLayer, transform: CGAffineTransform) {
+        geometry.append(Geometry(layer))
         spaces[layer.id, default: [:]][layer.instance] = Space(size: layer.size, transform: transform)
         counts[layer.id] = max(counts[layer.id] ?? 0, layer.instance + 1)
         names[layer.name, default: []].insert(layer.id)
@@ -30,13 +62,17 @@ struct ViewCoordinates {
 
     func rows(_ id: LayerID, inputs: [[Value]]) -> [[Value]] {
         guard inputs.count == 5, !inputs.contains(where: \.isEmpty) else { return [] }
-        let count = max(counts[id] ?? 1, inputs.map(\.count).max() ?? 1)
+        let destinations = inputs[1].map { value -> LayerID? in
+            let key = value.textValue
+            let named = names[key]
+            return key.isEmpty ? root : UUID(uuidString: key) ?? (named?.count == 1 ? named?.first : nil)
+        }
+        let otherCount = destinations.compactMap { $0.flatMap { counts[$0] } }.max() ?? 1
+        let count = max(counts[id] ?? 1, otherCount, inputs.map(\.count).max() ?? 1)
         let invalid: [Value] = [.point(.zero), .bool(false), .text(id.uuidString)]
         return (0..<count).map { row in
             func input(_ i: Int) -> Value { inputs[i][row % inputs[i].count] }
-            let key = input(1).textValue
-            let named = names[key]
-            let other = key.isEmpty ? root : UUID(uuidString: key) ?? (named?.count == 1 ? named?.first : nil)
+            let other = destinations[row % destinations.count]
             guard let other, let here = spaces[id]?[row % (counts[id] ?? 1)],
                   let there = spaces[other]?[row % (counts[other] ?? 1)] else { return invalid }
             let reverse = input(4).boolValue

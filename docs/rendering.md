@@ -652,3 +652,7 @@ Renders the iPhone 18 Pro hardware chassis (`PhoneFrameGeometry.swift`, `PhoneFr
   - The main actor presents successful completions in order. The displayed surface and all pending surfaces stay reserved. A failed command leaves the last good surface on screen. Its queued dependents drain without presentation. The next scene draw rebuilds the top-level acceleration structure and bindings and starts new shadow, refinement and temporal histories.
   - `LayerRenderer.finishGPUWork` shows what is still in flight before a picture is taken.
   - With two surfaces, live frames could be shown unfinished and drawn into while still on screen.
+
+Mirrors of unchanged plain view and ellipse subtrees reuse their last bitmap at the same scale. Media, shaders and other dynamic content are captured afresh, with a shared GPU wait. A source containing effects is drawn with empty mirror destinations before capture, then shaders and backdrops see the finished mirrors. Missing, zero-sized or over-budget sources leave their destinations clear. The capture limit is shared in first-use order.
+
+Image Info checks the host on every tick. The host wakes on picture arrival, so missing assets need no polling loop. Decoded assets and retained pictures keep the same image identity until replacement or eviction. Only file-style names conventionally carry the scale suffix.

@@ -70,6 +70,21 @@ import Testing
         #expect(Self.near(Self.color(picture, 150, 150), [255, 255, 255]))
     }
 
+    @Test func shaderReadsMirroredImagesInTheSameFrame() throws {
+        try #require(ShaderCompiler.shared != nil)
+        var image = Layer.new(.image)
+        image.properties[.size] = .size(Size2(width: 50, height: 50))
+        let pass = "float4 shader(Frame frame, Inputs in) { return content(frame, frame.position); }"
+        let doc = Self.document(pass, fill: .white, children: [image])
+        let store = DocumentStore(package: DocumentPackage(document: doc))
+        let source = store.addLayer(.view, frame: CGRect(x: 140, y: 140, width: 50, height: 50))
+        store.setProperty(.fill, of: source, to: .color(ColorValue(red: 1, green: 0, blue: 0)))
+        let clone = store.attachPatch("cloneView", to: source)
+        #expect(store.connect(from: PortRef(node: clone, port: "image"), toProperty: .image, of: image.id))
+        let picture = ViewerSnapshot.bitmap(of: store.document)
+        #expect(Self.near(Self.color(picture, 35, 35), [255, 0, 0]))
+    }
+
     @Test func aShaderReadsTheViewsInsideIt() throws {
         try #require(ShaderCompiler.shared != nil)
         var square = Layer.new(.view, name: "Square")
