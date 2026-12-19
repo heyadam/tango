@@ -474,7 +474,7 @@ public final class DocumentStore {
     @discardableResult
     func changeAsset(_ name: String, data: Data?) -> Bool {
         guard transactionBase == nil, let original = assets[name], original != data,
-              !AssetEntry.managed(name), data != nil || assetInventory().contains(where: { $0.name == name && $0.uses.isEmpty })
+              !AssetEntry.managed(name), data != nil || assetInventory(duplicates: [:]).contains(where: { $0.name == name && $0.uses.isEmpty })
         else { return false }
         finishInteractive()
         registerUndo(restoring: fullDocument, actionName: data == nil ? "Remove Asset" : "Replace Asset", files: assets)

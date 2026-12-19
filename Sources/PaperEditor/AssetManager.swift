@@ -24,7 +24,18 @@ struct AssetEntry: Identifiable {
 }
 
 extension DocumentStore {
-    func assetInventory() -> [AssetEntry] {
+    func duplicateAssets() -> [String: [String]] {
+        var duplicates: [String: [String]] = [:]
+        for group in Dictionary(grouping: assets.keys, by: { assets[$0]?.count }).values where group.count > 1 {
+            for equal in Dictionary(grouping: group, by: { assets[$0] }).values where equal.count > 1 {
+                let sorted = equal.sorted()
+                for name in sorted { duplicates[name] = sorted.filter { $0 != name } }
+            }
+        }
+        return duplicates
+    }
+
+    func assetInventory(duplicates cached: [String: [String]]? = nil) -> [AssetEntry] {
         let names = Set(assets.keys)
         var uses: [String: [AssetEntry.Use]] = [:]
         func collect(_ value: Value, into found: inout Set<String>) {
@@ -60,7 +71,22 @@ extension DocumentStore {
                 }
                 for value in node.inputs.values { collect(value, into: &found) }
                 if let script = node.script {
-                    for name in names where script.contains(name) { found.insert(name) }
+                    // Match filenames in strings and comments without counting a suffix
+                    // like "a.png" inside "data.png" as a separate reference.
+                    func filenamePart(_ c: Character) -> Bool {
+                        c.isLetter || c.isNumber || "._-".contains(c)
+                    }
+                    for name in names where !name.isEmpty {
+                        var rest = script[...]
+                        while let range = rest.range(of: name) {
+                            if script[..<range.lowerBound].last.map(filenamePart) != true,
+                               script[range.upperBound...].first.map(filenamePart) != true {
+                                found.insert(name)
+                                break
+                            }
+                            rest = script[range.upperBound...]
+                        }
+                    }
                 }
                 for name in found {
                     uses[name, default: []].append(.init(component: component?.id, id: node.id,
@@ -70,16 +96,18 @@ extension DocumentStore {
         }
         scan(fullDocument.screen, fullDocument.graph, nil)
         for component in fullDocument.components { scan(component.root, component.graph, component) }
-        let groups = Dictionary(grouping: names, by: { assets[$0] })
+        let duplicates = cached ?? duplicateAssets()
         return names.sorted().map { name in
             AssetEntry(name: name, bytes: assets[name]?.count ?? 0, uses: uses[name] ?? [],
-                       duplicates: (groups[assets[name]] ?? []).filter { $0 != name }.sorted())
+                       duplicates: duplicates[name] ?? [])
         }
     }
 }
 
 struct AssetManager: View {
     let store: DocumentStore
+    @State private var duplicateRevision: Int?
+    @State private var duplicates: [String: [String]] = [:]
     @State private var all: [AssetEntry] = []
     @State private var selection: String?
     @State private var search = ""
@@ -122,7 +150,11 @@ struct AssetManager: View {
             }
         }
         .onChange(of: [store.assetRevision, store.documentRevision], initial: true) {
-            all = store.assetInventory()
+            if duplicateRevision != store.assetRevision {
+                duplicates = store.duplicateAssets()
+                duplicateRevision = store.assetRevision
+            }
+            all = store.assetInventory(duplicates: duplicates)
         }
         .padding().frame(width: 700, height: 460)
         .alert("Remove this asset?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { name in
