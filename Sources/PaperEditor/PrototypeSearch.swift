@@ -38,7 +38,7 @@ extension DocumentStore {
             let incoming = Dictionary(grouping: doc.graph.connections, by: { $0.to.node })
             for node in doc.graph.nodes {
                 let view = node.kind == PatchKind.view ? node.layerID.flatMap { doc.layer($0) } : nil
-                let level = view.flatMap { doc.screen.parent(of: $0.id)?.id } ?? node.home
+                let level = node.layerID.flatMap { doc.screen.parent(of: $0)?.id } ?? node.home
                 let path = level.map { doc.screen.path(to: $0).dropFirst().map(\.name) } ?? []
                 typealias Field = PrototypeMatch.Field
                 let cables = incoming[node.id] ?? []

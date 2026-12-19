@@ -2045,7 +2045,9 @@ public final class Runtime {
     }
 
     private func cloneRows(of layer: LayerID) -> [[Value]] {
-        laidOutFrames(of: layer).enumerated().map { row, frame in
+        // Frame readers use a zero placeholder for an absent layer. A live mirror
+        // must instead empty the receiving loop when its source disappears.
+        (laidOut[layer] ?? []).enumerated().map { row, frame in
             [.text("clone:\(layer.uuidString):\(row)"), .number(frame.width), .number(frame.height)]
         }
     }

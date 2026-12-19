@@ -7,6 +7,29 @@ import PaperModel
 
 @MainActor
 @Suite struct GraphEditingTests {
+    @Test func spliceDoesNotRetypePublishedPortsAndDropOuterCables() throws {
+        let store = DocumentStore()
+        let outer = PortRef(node: store.addPatch("abs"), port: "value")
+        let group = store.addView(.view, name: "Panel")
+        store.open(group)
+        let middle = store.addPatch("value")
+        let output = PortRef(node: middle, port: "value")
+        let published = try #require(store.publish(output, output: true))
+        let holder = try #require(store.viewNode(for: group))
+        let source = PortRef(node: store.addPatch("joinText"), port: "text")
+        let target = PortRef(node: store.addPatch("textSize"), port: "text")
+        #expect(store.connect(from: source, to: target))
+        let outside = PortRef(node: holder.id, port: published)
+        #expect(store.connect(from: outside, to: outer))
+        let node = try #require(store.document.graph.node(middle))
+        #expect(store.spliced(Connection(from: source, to: target), through: node) == nil)
+        #expect(!store.connect(from: source, to: output))
+        #expect(store.document.graph.connection(into: outer)?.from == outside)
+        let child = try #require(store.addView(.view, into: group))
+        let tap = store.attachPatch("tap", to: child)
+        #expect(store.prototypeIndex().first { $0.node == tap }?.location.hasSuffix("Panel") == true)
+    }
+
     @Test func insertReplaceAndReconnect() throws {
         let store = DocumentStore()
         let source = PortRef(node: store.addPatch("abs"), port: "result")
