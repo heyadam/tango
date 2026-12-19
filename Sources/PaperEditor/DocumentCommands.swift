@@ -1191,6 +1191,8 @@ extension DocumentStore {
                 return (node, path + [id])
             }
         }
+        // An imported token falls back to its library before reaching the screen.
+        if receiver.inputs["libraryDefault"] != nil, !scopePath.isEmpty { return nil }
         return match(fullDocument.graph).map { ($0, []) }
     }
 
@@ -1377,6 +1379,9 @@ extension DocumentStore {
     public func canInsert(_ definition: ComponentDefinition) -> Bool {
         guard !scopePath.isEmpty else { return true }
         if scopePath.contains(definition.id) { return false }
+        if fullDocument.component(definition.id) == nil, let source = source(of: definition) {
+            return source.package.document.componentsUsed(by: definition).isDisjoint(with: scopePath)
+        }
         let known = fullDocument.component(definition.id) ?? definition
         return fullDocument.componentsUsed(by: known).isDisjoint(with: scopePath)
     }
@@ -1401,12 +1406,16 @@ extension DocumentStore {
         configure: (inout Layer) throws -> Void
     ) rethrows -> LayerID? {
         guard canInsert(definition), document.layer(parent)?.kind.canHaveChildren == true else { return nil }
+        if let update = requiredUpdate(for: definition) {
+            reviewingLibrary = update
+            return nil
+        }
         var known = fullDocument.component(definition.id) ?? definition
         // A component that comes from a library brings what it is made of: the library
         // components inside it, and from an extension the pictures it shows.
         var others: [ComponentDefinition] = []
         if fullDocument.component(definition.id) == nil {
-            let library = libraryComponents
+            let library = source(of: definition)?.definitions ?? libraryComponents
             var waiting = [known]
             while let next = waiting.popLast() {
                 for layer in next.root.flattened {
@@ -1439,6 +1448,12 @@ extension DocumentStore {
         }
         try configure(&layer)
         let use = layer
+        if fullDocument.component(definition.id) == nil, let source = source(of: definition) {
+            var staged = assets
+            known = source.adopting(known, assets: &staged)
+            others = others.map { source.adopting($0, assets: &staged) }
+            if assets != staged { assets = staged }
+        }
         apply("Add \(known.name)") { document in
             for other in others { document.adopt(other) }
             document.adopt(known)
@@ -1461,9 +1476,22 @@ extension DocumentStore {
     @discardableResult
     public func insertTemplate(_ template: ViewTemplate, into parent: LayerID, name given: String? = nil) -> LayerID? {
         guard document.layer(parent)?.kind.canHaveChildren == true else { return nil }
-        let fragment = DocumentFragment(
+        if let update = requiredUpdate(for: template) {
+            reviewingLibrary = update
+            return nil
+        }
+        var fragment = DocumentFragment(
             layers: [template.root], nodes: template.nodes, connections: template.connections, components: template.components
         )
+        if let source = designLibraries.first(where: { $0.templates.contains(where: { $0.id == template.id }) }) {
+            var staged = assets
+            let wrapper = ComponentDefinition(name: template.name, root: template.root, graph: Graph(nodes: template.nodes, connections: template.connections))
+            let copied = source.adopting(wrapper, assets: &staged)
+            fragment.layers = [copied.root]
+            fragment.nodes = copied.graph.nodes
+            fragment.components = template.components.map { source.adopting($0, assets: &staged) }
+            if assets != staged { assets = staged }
+        }
         let board = document.screen.value(.size).sizeValue
         let size = template.root.value(.size).sizeValue
         var made: LayerID?
@@ -1517,7 +1545,7 @@ extension DocumentStore {
 
     /// The shelves components are picked from: the iOS controls, then each extension's.
     public var componentShelves: [ComponentShelf] {
-        [ComponentShelf(name: "iOS", components: ComponentLibrary.iOS)] + registry.shelves
+        designLibraries.map(\.shelf) + registry.shelves
     }
 
     /// Every component a library offers.
@@ -1530,6 +1558,10 @@ extension DocumentStore {
     /// would keep one under a made-up name, leaving the views that show it blank.
     @discardableResult
     public func addAsset(_ data: Data, named file: String) -> String {
+        Self.addAsset(data, named: file, into: &assets)
+    }
+
+    static func addAsset(_ data: Data, named file: String, into assets: inout [String: Data]) -> String {
         func taken(_ name: String) -> String? {
             assets[name] != nil ? name : assets.keys.first { $0.caseInsensitiveCompare(name) == .orderedSame }
         }

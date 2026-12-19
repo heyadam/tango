@@ -9,6 +9,7 @@ import PaperEngine
 public struct ViewTemplate: Identifiable, Sendable, Equatable {
     /// Stable, for agents and the Patch Library ("iOS/Sheet").
     public let id: String
+    public let libraryName: String
     public let name: String
     public let summary: String
     public let root: Layer
@@ -37,33 +38,6 @@ extension ComponentLibrary {
 
     public static func template(_ name: String) -> ViewTemplate? {
         templates.first { $0.name.lowercased() == name.lowercased() }
-    }
-
-    /// Builds a template: `root` is put on an empty screen, `build` adds its patches, and
-    /// what is left is everything but that screen.
-    static func template(
-        _ name: String, _ summary: String, root: Layer, placement: ComponentDefinition.Placement? = nil,
-        content: String? = nil, _ build: (inout Builder) -> Void
-    ) -> ViewTemplate {
-        var screen = Layer(name: "Screen", kind: .screen)
-        screen.children = [root]
-        var builder = Builder(screen: screen)
-        build(&builder)
-        let document = builder.document
-        // Everything that runs the template is kept inside its root, so the root can publish
-        // from it and the level outside shows one patch. (A patch cabled to something
-        // attached to the root itself would otherwise be kept beside the root.)
-        let nodes = document.graph.nodes.filter { !($0.kind == PatchKind.view && $0.layerID == document.screen.id) }.map { node in
-            var kept = node
-            if node.layerID == nil, node.home == nil { kept.home = root.id }
-            return kept
-        }
-        let kept = Set(nodes.map(\.id))
-        return ViewTemplate(
-            id: "iOS/\(name)", name: name, summary: summary, root: document.screen.children[0], nodes: nodes,
-            connections: document.graph.connections.filter { kept.contains($0.from.node) && kept.contains($0.to.node) },
-            components: document.components, placement: placement, contentName: content
-        )
     }
 }
 

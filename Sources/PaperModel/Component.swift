@@ -41,6 +41,8 @@ public struct ComponentDefinition: Codable, Hashable, Sendable, Identifiable {
     public var graph: Graph
     /// The library a prebuilt component came from ("iOS"); nil for components made in the document.
     public var library: String?
+    /// Source and fingerprints of the last library revision the designer accepted.
+    public var origin: LibraryOrigin?
     /// One sentence shown where components are picked.
     public var summary: String?
     /// Where it belongs on the screen: a new use is given the screen's width and put at

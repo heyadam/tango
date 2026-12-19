@@ -28,7 +28,7 @@ let package = Package(
             name: "PaperGallery",
             dependencies: ["PaperModel", "PaperEngine"],
             // The examples, as `.tango` files made in Tango (`docs/authoring-examples.md`).
-            resources: [.copy("Examples")]
+            resources: [.copy("Examples"), .copy("DesignSystems")]
         ),
         .target(
             name: "PaperRender",

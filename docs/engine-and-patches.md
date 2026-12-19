@@ -229,6 +229,8 @@ Building `chat` found four gaps in the engine, each now fixed and held by `Engin
 
 ## Components and loops
 
+[Design systems](design-system-components-plan.md) store library metadata in the source document. Imported definitions can carry a library ID and two fingerprints for update review. The engine only needs the copied graph and its assets. Imported Receive patches carry literal workspace Broadcast values as `libraryDefault`. Component expansion uses that fallback only when no matching Broadcast exists in the instance or an enclosing component.
+
 - **Components are expanded, not interpreted.** `ComponentExpansion` replaces every instance with a private copy of the definition's layers and patches, with ids derived from the instance id, so the runtime only ever sees a flat tree and graph. A component's interface is its `component.input` / `component.output` patches.
 - **A view whose input receives a loop is repeated** once per value; everything inside a repeated view repeats with it. Layout then arranges the copies.
   - A copy whose `visible` is off is left out of the tree but keeps its row: the patches attached to a repeated view have one row per copy up to the last one there (`ResolvedLayer.instanceCounts`), so a tap on the copy after a hidden one is that copy's.

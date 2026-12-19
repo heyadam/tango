@@ -150,6 +150,8 @@ public struct AgentPane: Equatable, Sendable {
 /// interactive variants for drags), which is what makes undo and live preview uniform.
 @Observable
 public final class DocumentStore {
+    var designSystems = DesignSystems.shared
+    var reviewingLibrary: LibrarySnapshot?
     /// The whole document, as saved.
     public private(set) var fullDocument: Document {
         didSet {
@@ -682,7 +684,9 @@ public final class DocumentStore {
     /// A store of its own holding this document as it is now, with the same patches and
     /// extensions and no window or undo: what an agent builds on without touching this one.
     public func privateCopy() -> DocumentStore {
-        DocumentStore(package: DocumentPackage(document: fullDocument, assets: assets, extensions: copies), registry: baseRegistry)
+        let copy = DocumentStore(package: DocumentPackage(document: fullDocument, assets: assets, extensions: copies), registry: baseRegistry)
+        copy.designSystems = designSystems
+        return copy
     }
 
     /// A document as a store holds it, normalized and with its published ports settled:
@@ -1138,7 +1142,18 @@ public final class DocumentStore {
         }
     }
 
-    private func registerUndo(restoring previous: Document, actionName: String) {
+    func applyLibrary(_ document: PaperModel.Document, files: [String: Data], name: String) {
+        finishInteractive()
+        let before = snapshot
+        var next = document
+        settle(&next)
+        if files != assets { assets = files }
+        fullDocument = next
+        pruneSelection()
+        registerUndo(restoring: before.document, actionName: "Update " + name, files: before.assets)
+    }
+
+    private func registerUndo(restoring previous: Document, actionName: String, files: [String: Data]? = nil) {
         guard let undoManager else { return }
         if splitsNextUndo {
             splitsNextUndo = false
@@ -1157,9 +1172,11 @@ public final class DocumentStore {
                 store.interactiveRegistered = false
                 store.finishSkippedSettling()
                 let current = store.fullDocument
+                let currentFiles = files == nil ? nil : store.assets
+                if let files { store.assets = files }
                 store.fullDocument = previous
                 store.pruneSelection()
-                store.registerUndo(restoring: current, actionName: actionName)
+                store.registerUndo(restoring: current, actionName: actionName, files: currentFiles)
             }
         }
         undoManager.setActionName(actionName)

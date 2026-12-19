@@ -1478,15 +1478,27 @@ public struct AssistantToolbox {
 
         case "insert_component":
             let wanted = try text(operation, "component")
-            let known = store.fullDocument.components + store.libraryComponents
-            guard let definition = known.first(where: { $0.name.lowercased() == wanted.lowercased() }) else {
-                let names = Set(known.map(\.name)).sorted().joined(separator: ", ")
-                throw Problem("No component \"\(wanted)\". Components: \(names).")
+            var seen = Set<UUID>()
+            let known = (store.fullDocument.components + store.libraryComponents).filter { seen.insert($0.id).inserted }
+            func qualified(_ definition: ComponentDefinition) -> String {
+                (definition.library ?? "This Document") + "/" + definition.name
+            }
+            let matches = known.filter {
+                $0.name.caseInsensitiveCompare(wanted) == .orderedSame || qualified($0).caseInsensitiveCompare(wanted) == .orderedSame
+            }
+            guard let definition = matches.first else {
+                throw Problem("No component \"\(wanted)\". Components: " + known.map(qualified).sorted().joined(separator: ", "))
+            }
+            guard matches.count == 1 else {
+                throw Problem("Choose a component by library: " + matches.map(qualified).joined(separator: ", "))
             }
             // Into the screen it belongs on, or the parent that was named.
             let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
             guard store.document.layer(target)?.kind.canHaveChildren == true else {
                 throw Problem("Only the screen, a view, a stack or a grid can contain views.")
+            }
+            if let update = store.requiredUpdate(for: definition) {
+                throw Problem("Review and apply the \(update.name) update in Tango before inserting \(definition.name).")
             }
             guard store.canInsert(definition) else { throw Problem("That component cannot go inside itself.") }
             // Named, noted and given its properties as it goes in: one change, not several.
@@ -1506,13 +1518,17 @@ public struct AssistantToolbox {
 
         case "insert_template":
             let wanted = try text(operation, "template")
-            guard let template = ComponentLibrary.template(wanted) else {
-                throw Problem("No template \"\(wanted)\". Templates: \(ComponentLibrary.templates.map(\.name).joined(separator: ", ")).")
+            let templates = store.libraryTemplates
+            let matches = templates.filter { $0.name.caseInsensitiveCompare(wanted) == .orderedSame || $0.id.caseInsensitiveCompare(wanted) == .orderedSame }
+            guard matches.count == 1, let template = matches.first else {
+                throw Problem("Choose a template by library: " + templates.map(\.id).joined(separator: ", "))
             }
-            // Into the screen it belongs on, or the parent that was named.
             let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
             guard store.document.layer(target)?.kind.canHaveChildren == true else {
                 throw Problem("Only the screen, a view, a stack or a grid can contain views.")
+            }
+            if let update = store.requiredUpdate(for: template) {
+                throw Problem("Review and apply the \(update.name) update in Tango before inserting \(template.name).")
             }
             guard let id = store.insertTemplate(template, into: target, name: operation["name"] as? String) else {
                 throw Problem("That template could not be added here.")

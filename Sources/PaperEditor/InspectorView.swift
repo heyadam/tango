@@ -169,6 +169,10 @@ struct InspectorView: View {
                         ForEach(component.inputs) { port in
                             ComponentInputRow(store: store, layer: layer, port: port)
                         }
+                        if let library = store.source(of: component),
+                           library.changed(in: store).contains(where: { $0.id == component.id }) {
+                            Button("Update Available…", systemImage: "arrow.down.circle") { store.reviewingLibrary = library }
+                        }
                         Button("Edit Component", systemImage: "square.and.pencil") {
                             store.enterComponent(component.id)
                         }
