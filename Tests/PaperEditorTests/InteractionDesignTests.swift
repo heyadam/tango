@@ -113,6 +113,13 @@ import PaperHost
         frame("tracking", .bool(false))
         #expect((read("position")?.numberValue ?? 0) > 20)
         frame("tracking", .bool(true))
+        frame("velocity", .number(-150))
+        frame("value", .number(30))
+        #expect(read("velocity") == .number(300))
+        frame("tracking", .bool(false))
+        #expect((read("position")?.numberValue ?? 30) < 30)
+        #expect((read("velocity")?.numberValue ?? 0) < 0)
+        frame("tracking", .bool(true))
         frame("value", .number(200))
         #expect(read("position") == .number(100))
         runtime.press(control: stop)
@@ -180,6 +187,30 @@ import PaperHost
             #expect(runtime.settle(within: 1))
             #expect(runtime.outputValues(ref).count == count)
             #expect(runtime.resolved.children.count { $0.id == image } == count)
+        }
+    }
+
+    @Test func cloneCapturesTheCurrentBackdropBeforeDisplayingTheMirror() throws {
+        let store = DocumentStore()
+        let frame = CGRect(x: 20, y: 20, width: 100, height: 100)
+        let backdrop = store.addLayer(.view, frame: frame)
+        let source = store.addLayer(.view, frame: frame)
+        store.setProperty(.fill, of: source, to: .color(.clear))
+        store.setProperty(.backgroundBlur, of: source, to: .number(4))
+        let clone = store.attachPatch("cloneView", to: source)
+        let image = store.addLayer(.image, frame: frame.offsetBy(dx: 130, dy: 0))
+        #expect(store.connect(from: PortRef(node: clone, port: "image"), toProperty: .image, of: image))
+        let host = PrototypeHost(package: store.package)
+        host.layout(in: CGRect(x: 0, y: 0, width: 402, height: 874), fills: false, backingScale: 1)
+        for color in [ColorValue.black, .white] {
+            store.setProperty(.fill, of: backdrop, to: .color(color))
+            host.update(document: store.document, assets: [:])
+            host.step(dt: 1 / 60)
+            let contents = try #require(host.renderer.layer(for: image)?.contents)
+            let bitmap = NSBitmapImageRep(cgImage: contents as! CGImage)
+            let pixel = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+            #expect(pixel.alphaComponent > 0.95)
+            #expect(abs(pixel.redComponent - (color == .black ? 0 : 1)) < 0.05)
         }
     }
 
