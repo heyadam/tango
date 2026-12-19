@@ -29,7 +29,7 @@ extension DocumentStore {
     /// Suggestions use port signatures, never the person's values or document names.
     func suggestions(at ref: PortRef, output: Bool) -> [PatchSuggestion] {
         let graph = document.graph
-        guard let endpoint = graph.node(ref.node) else { return [] }
+        guard output || graph.connection(into: ref) == nil, let endpoint = graph.node(ref.node) else { return [] }
         let ports = registry.ports(for: endpoint, sceneInputs: [ref.port])
         guard let selected = output ? ports.output(ref.port) : ports.input(ref.port) else { return [] }
         let kinds = Dictionary(graph.nodes.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a })

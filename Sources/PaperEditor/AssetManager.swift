@@ -138,10 +138,10 @@ struct AssetManager: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.frame(minWidth: 230)
-                if let item = visible.first(where: { $0.name == selection }) ?? visible.first {
+                if let item = visible.first(where: { $0.name == selection }) {
                     details(item).frame(minWidth: 330)
                 } else {
-                    ContentUnavailableView("No matching assets", systemImage: "photo.stack").frame(minWidth: 330)
+                    ContentUnavailableView(visible.isEmpty ? "No matching assets" : "Select an asset", systemImage: "photo.stack").frame(minWidth: 330)
                 }
             }
             HStack {
