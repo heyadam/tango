@@ -215,14 +215,14 @@ public final class DocumentStore {
     }
 
     @ObservationIgnored private(set) var assetStamps: [String: Int] = [:]
-    @ObservationIgnored private var nextAssetStamp = 0
+    private(set) var assetRevision = 0
     public var assets: [String: Data] {
         didSet {
             // The byte content of two different files can have the same Data hash.
             // Track replacement on write so inspection never scans large files per query.
-            nextAssetStamp &+= 1
+            assetRevision &+= 1
             for name in oldValue.keys where assets[name] == nil { assetStamps[name] = nil }
-            for (name, data) in assets where oldValue[name] != data { assetStamps[name] = nextAssetStamp }
+            for (name, data) in assets where oldValue[name] != data { assetStamps[name] = assetRevision }
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
             modelProblems = [:]

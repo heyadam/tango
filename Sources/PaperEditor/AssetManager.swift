@@ -37,8 +37,14 @@ extension DocumentStore {
         }
         func scan(_ root: Layer, _ graph: Graph, _ component: ComponentDefinition?) {
             let layers = Dictionary(root.flattened.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            var resets: [NodeID: Set<String>] = [:]
+            for tool in graph.tools {
+                for (control, values) in tool.originals {
+                    for value in values.values { collect(value, into: &resets[control, default: []]) }
+                }
+            }
             for node in graph.nodes {
-                var found = Set<String>()
+                var found = resets[node.id] ?? []
                 var label = node.name ?? node.kind
                 if node.kind == PatchKind.view, let id = node.layerID, var layer = layers[id] {
                     layer.children = []
@@ -114,7 +120,7 @@ struct AssetManager: View {
         }
         .padding().frame(width: 700, height: 460)
         .alert("Remove this asset?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { name in
-            Button("Remove", role: .destructive) { if !store.changeAsset(name, data: nil) { error = "The asset is in use or has changed." } }
+            Button("Remove", role: .destructive) { if !store.changeAsset(name, data: nil) { error = "Could not remove the file. Check its references and wait for any edit in progress to finish." } }
             Button("Cancel", role: .cancel) {}
         } message: { name in
             Text("No stored references to \(name) were found. A script or cable may still construct this filename at runtime.")
@@ -150,7 +156,7 @@ struct AssetManager: View {
                     let ext = (item.name as NSString).pathExtension
                     if let type = UTType(filenameExtension: ext) { panel.allowedContentTypes = [type] }
                     guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
-                    if data != store.assets[item.name], !store.changeAsset(item.name, data: data) { error = "Could not replace this asset." }
+                    if data != store.assets[item.name], !store.changeAsset(item.name, data: data) { error = "Could not replace this asset. Wait for any edit in progress to finish and check that the file still exists." }
                 }.disabled(AssetEntry.managed(item.name))
                 Button("Remove…", role: .destructive) { removal = item.name }.disabled(!item.removable)
             }

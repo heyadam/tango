@@ -68,6 +68,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private var trees: [ResolvedLayer] = []
     private var board: Board
     private var shown: PaperModel.Document
+    private var shownAssetRevision = -1
     private var shownRevision = -1
     private var selection: Set<LayerID> = []
     private var chosenNodes: Set<NodeID> = []
@@ -276,8 +277,6 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
         if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
-        modifierMonitor = nil
-        measuring = false
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         // What the renderers drew is no longer drawn by anyone here.
         for renderer in renderers { store.forgetDrawnWebAssets(by: ObjectIdentifier(renderer)) }
@@ -292,7 +291,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     /// Counts the pictures made of the document, so what is worked out from one is kept
     /// until the next.
-    private var pictureGeneration = 0
+    private(set) var pictureGeneration = 0
 
     // MARK: Losing the keyboard
 
@@ -300,6 +299,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
+        modifierMonitor = nil
+        if measuring { hover(.outside) }
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         windowObserver = nil
         guard let window else {
@@ -382,7 +384,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     func update(
         document: PaperModel.Document, selection: Set<LayerID>, selectedNodes: Set<NodeID> = [],
-        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, focusRequest: Int = 0,
+        tool: CanvasTool, registryRevision: Int = 0, assetRevision: Int = 0, fitRequest: Int = 0, focusRequest: Int = 0,
         viewerScreen: LayerID? = nil, startScreen: LayerID? = nil, openView: LayerID? = nil
     ) {
         // Stepping into or out of a view dims and marks another level.
@@ -407,11 +409,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
         // The picture is made again only when what it shows changed, not for a selection.
         var pictureChanged = false
-        if document != shown || registryRevision != shownRevision {
+        if document != shown || registryRevision != shownRevision || assetRevision != shownAssetRevision {
             let before = board
-            let moved = registryRevision == shownRevision ? CanvasView.movedViews(from: shown, to: document) : nil
+            let moved = registryRevision == shownRevision && assetRevision == shownAssetRevision ? CanvasView.movedViews(from: shown, to: document) : nil
             shown = document
             shownRevision = registryRevision
+            shownAssetRevision = assetRevision
             if let moved, document.screen.flattened.contains(where: { $0.kind == .component }) {
                 // Only free views moved: what components inside them run to show is as it
                 // was, so the picture is moved rather than run again for every step of a drag.
@@ -1526,6 +1529,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         return lines
     }
 
+    var visibleMeasurementCount: Int { measurements.count { !$0.isHidden } }
+
     private func drawMeasurements(_ lines: CGMutablePath) {
         for pill in measurements { pill.isHidden = true }
         guard measuring, case .none = drag, selection.count == 1, let id = selection.first,
@@ -2287,6 +2292,7 @@ struct CanvasRepresentable: NSViewRepresentable {
     /// What extensions draw is drawn from their definitions, so a change of those
     /// redraws the Canvas too, as it does the Patch Editor.
     var registryRevision = 0
+    var assetRevision = 0
     var fitRequest = 0
     var focusRequest = 0
     /// Whether `focusRequest` is newer than the last fit (`DocumentStore.canvasFocusIsLatest`).
@@ -2302,7 +2308,7 @@ struct CanvasRepresentable: NSViewRepresentable {
     func updateNSView(_ view: CanvasView, context: Context) {
         view.update(
             document: document, selection: selection, selectedNodes: selectedNodes, tool: tool,
-            registryRevision: registryRevision, fitRequest: fitRequest, focusRequest: focusRequest,
+            registryRevision: registryRevision, assetRevision: assetRevision, fitRequest: fitRequest, focusRequest: focusRequest,
             viewerScreen: viewerScreen, startScreen: startScreen, openView: openView
         )
     }

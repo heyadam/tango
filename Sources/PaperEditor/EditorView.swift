@@ -581,7 +581,7 @@ struct CanvasPane: View {
             store: store, document: store.document, selection: store.selectedLayers,
             selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
             viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
-            registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest,
+            registryRevision: store.registryRevision, assetRevision: store.assetRevision, fitRequest: store.canvasFitRequest,
             focusRequest: focusRequest, focusIsLatest: focusIsLatest
         )
     }

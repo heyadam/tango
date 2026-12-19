@@ -444,6 +444,28 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     private var lastProfileDraw: CFTimeInterval?
+    private struct TimingLabel: Equatable {
+        let text: String
+        let level: Int
+        init(_ ms: Double) {
+            text = ms < 1 ? String(format: "%.0f µs", ms * 1000) : String(format: "%.1f ms", ms)
+            level = ms >= 1 ? 2 : ms >= 0.25 ? 1 : 0
+        }
+    }
+    private var timingLabels: [NodeID: TimingLabel] = [:]
+
+    private func refreshTimings(_ runtime: Runtime) {
+        var next: [NodeID: TimingLabel] = [:]
+        for (id, layout) in layouts {
+            let rect = viewRect(layout.headerRect).insetBy(dx: -2, dy: -2)
+            guard rect.intersects(visibleRect) else { continue }
+            if let sample = runtime.patchProfiler?.samples[runtime.inspectionMap?(id) ?? id] {
+                next[id] = TimingLabel(sample.averageMilliseconds)
+            }
+            if next[id] != timingLabels[id] { setNeedsDisplay(rect) }
+        }
+        timingLabels = next
+    }
 
     private func frameDidTick() {
         guard let runtime = store.runtime else { return }
@@ -451,11 +473,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let time = CACurrentMediaTime()
             if !runtime.needsAnotherFrame || time - (lastProfileDraw ?? 0) > 0.2 {
                 lastProfileDraw = time
-                needsDisplay = true
+                refreshTimings(runtime)
             }
         } else if lastProfileDraw != nil {
             lastProfileDraw = nil
-            needsDisplay = true
+            for layout in layouts.values { setNeedsDisplay(viewRect(layout.headerRect)) }
+            timingLabels.removeAll()
         }
         // Remember when each output last fired or changed, so its cables can flash and move,
         // and draw again only where that shows: the patch, its cables and labels, and the
@@ -1393,13 +1416,13 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             var textWidth = max(0, frame.width - textInset * 2)
             if store.showPatchPerformance, let runtime = store.runtime,
                let sample = runtime.patchProfiler?.samples[runtime.inspectionMap?(node.id) ?? node.id] {
-                let ms = sample.averageMilliseconds
-                let label = ms < 1 ? String(format: "%.0f µs", ms * 1000) : String(format: "%.1f ms", ms)
+                let label = TimingLabel(sample.averageMilliseconds)
+                timingLabels[node.id] = label
                 let rect = CGRect(x: frame.maxX - (iconOnRight ? 76 : 58), y: header.midY - 7, width: 52, height: 14)
                 textWidth = max(0, rect.minX - frame.minX - textInset - 2)
-                (ms >= 1 ? NSColor.systemRed : ms >= 0.25 ? .systemOrange : .systemIndigo).setFill()
+                (label.level == 2 ? NSColor.systemRed : label.level == 1 ? .systemOrange : .systemIndigo).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
-                PatchStyle.draw(label, in: rect, font: PatchStyle.subtitleFont, color: .white, alignment: .center)
+                PatchStyle.draw(label.text, in: rect, font: PatchStyle.subtitleFont, color: .white, alignment: .center)
             }
             if let subtitle = store.subtitle(for: node), layout.hasSubtitle {
                 PatchStyle.draw(
@@ -1982,7 +2005,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             prompt: output ? "Connect to an input" : "Connect from an output", items: choices, title: { $0.name },
             detail: { item, query in
                 guard query.isEmpty || (item.name + " " + item.label).localizedCaseInsensitiveContains(query) else { return nil }
-                return (item.score >= 28 ? "Suggested  ·  " : "") + item.label
+                return (item.recommended ? "Suggested  ·  " : "") + item.label
             }
         ) { [weak picker, store] item, _ in
             picker?.close()
