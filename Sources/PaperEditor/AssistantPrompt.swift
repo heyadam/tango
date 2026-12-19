@@ -378,7 +378,7 @@ public enum AssistantPrompt {
         for the top level). It changes nothing in the document.
         - `add_patch` {kind, ref?, name?, type?, inputs?, view?, inside?, input_count?, script?}. \
         `view` is required for interaction, tap, longPress, pan, swipe, pinch, rotation, hover, \
-        layerSize, snapshot, scenePick, sceneObject, project3D, unproject3D, surfaceSample, drag3D, videoTime, textInput and navigate (whose view is the screen it shows). \
+        layerSize, snapshot, convertPosition, cloneView, scenePick, sceneObject, project3D, unproject3D, surfaceSample, drag3D, videoTime, textInput and navigate (whose view is the screen it shows). \
         `inside` is the view whose level the patch is kept in.
         - `set_inputs` {patch, inputs: {port: value}, type?} · `set_type` {patch, type}
         - `rename_patch` {patch, name} · `delete_patch` {patch} · `set_script` {patch, script}

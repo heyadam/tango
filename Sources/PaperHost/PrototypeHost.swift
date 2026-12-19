@@ -149,6 +149,10 @@ public final class PrototypeHost {
         runtime.sceneHeightField = { [weak self, pictures] name in
             pictures.heightField(name, assets: self?.assets ?? [:])
         }
+        runtime.pictureInfo = { [weak self, pictures] name in
+            guard let self, let image = pictures.picture(named: name, assets: self.assets, registry: self.registry) else { return nil }
+            return pictures.info(for: image, named: name)
+        }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
@@ -495,7 +499,7 @@ public final class PrototypeHost {
         }
         for request in runtime.snapshotRequests {
             let target = renderer.layer(for: request.layer, instance: request.row)
-            let image = target.flatMap { picture(of: $0, scale: renderer.contentsScale) }
+            let image = target.flatMap { renderer.picture(of: $0, scale: renderer.contentsScale) }
             let name = image.map { still in
                 let key = "snapshot:" + UUID().uuidString
                 pictures.keep(still, named: key)
@@ -580,30 +584,6 @@ public final class PrototypeHost {
     /// up. Made with `CALayer.render(in:)`, so it needs no window. It is sRGB, as the
     /// document's colors, pictures and shader and scene surfaces are.
     public func picture(scale: CGFloat = 1) -> CGImage? {
-        picture(of: layer, scale: scale)
-    }
-
-    private func picture(of layer: CALayer, scale: CGFloat) -> CGImage? {
-        let width = (layer.bounds.width * scale).rounded(.down), height = (layer.bounds.height * scale).rounded(.down)
-        guard width >= 1, height >= 1, width <= 8192, height <= 8192,
-              let context = CGContext(
-                  data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
-                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
-        // Subtrees omit the Mac renderer's flipped root. On iOS the whole tree is y-down.
-        #if canImport(AppKit)
-        let flip = layer !== self.layer
-        #else
-        let flip = true
-        #endif
-        if flip {
-            context.translateBy(x: 0, y: height)
-            context.scaleBy(x: 1, y: -1)
-        }
-        context.scaleBy(x: scale, y: scale)
-        // A frame a display link drew may still be on the GPU.
-        renderer.finishGPUWork()
-        layer.render(in: context)
-        return context.makeImage()
+        renderer.picture(of: layer, scale: scale, includesRoot: true)
     }
 }

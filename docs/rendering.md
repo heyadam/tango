@@ -474,6 +474,10 @@ The bundled gallery includes the following scenes (spec 7.11 and 8).
 
 ## Icons, fonts and photos
 
+**Clone View** (§7.8) is attached to the source and emits a live Image reference per repeated view. Wire it to an Image view to give the mirror its own frame, transforms and styling. LayerRenderer draws visible source subtrees after synchronizing the frame and shares a capture across destinations. To prevent recursive feedback the capture omits mirrors inside a source. This is a live rendering reference, not an asset for export. Bitmap readback may wait for the GPU. The longest side is capped at 2,048 pixels and all mirrors share a 16-megapixel budget per frame.
+
+**Image Info** (§7.7) reads a decoded picture through the host’s PictureStore. Width and height are points, with scale inferred from an @2x or @3x filename suffix, otherwise 1. Dominant Color samples a 24 × 24 sRGB thumbnail and averages the most common RGB bucket. The bounded cache holds weak image identities so replacing a picture refreshes its metadata. Missing pictures report Ready off and zero dimensions.
+
 **Snapshot** (`snapshot`) attaches to a view. A Capture pulse queues the view and loop row in the runtime. After drawing, `PrototypeHost.renderCurrent` renders that layer’s bounds and children into an RGBA bitmap at the renderer’s scale. The next tick publishes a temporary `snapshot:` picture name on Image and pulses Captured. A missing or oversized layer pulses Failed and leaves the previous name intact. Pictures share the bounded in-memory cache with fetched images. They are local to the host and are never written to the document.
 
 Not in the product spec. Icon sets, typefaces and stock photos from outside the app, as patches and as values a view stores. What is shipped and what is fetched follows each one's licence and terms:

@@ -229,6 +229,8 @@ Building `chat` found four gaps in the engine, each now fixed and held by `Engin
 
 ## Components and loops
 
+**Loop operations** (§7.4) consume a whole loop. Reorder takes an index loop, wrapping negative and overflowing indices, including repeats. Insert clamps the first Index into the sequence. Remove and Replace leave missing indices alone. Reverse, seeded Shuffle and stable Unique preserve value types. Sum reduces an empty loop to zero. Sequence outputs are capped at 2,000 items like Loop Over Array.
+
 [Design systems](design-system-components-plan.md) store library metadata in the source document. Imported definitions can carry a library ID and two fingerprints for update review. The engine only needs the copied graph and its assets. Imported Receive patches carry literal workspace Broadcast values as `libraryDefault`. Component expansion uses that fallback only when no matching Broadcast exists in the instance or an enclosing component.
 
 - **Components are expanded, not interpreted.** `ComponentExpansion` replaces every instance with a private copy of the definition's layers and patches, with ids derived from the instance id, so the runtime only ever sees a flat tree and graph. A component's interface is its `component.input` / `component.output` patches.
@@ -341,6 +343,10 @@ The rules:
 - `Fixtures.nestedScroll()`, `NestedScrollViewTests` and `GesturePatchTests` hold this.
 
 ### Coordinates and layout
+
+**Convert Position** (§7.1, §13) attaches to the source. To View accepts a unique resolved view name, another Convert Position patch’s View ID or an empty string for the screen. Anchor offsets are fractions of each view’s bounds. Reverse swaps both spaces and their anchors. Like frame outputs, it reads the previous layout and schedules a tick only when results change. Missing views, duplicate names and noninvertible destinations set Valid off. Each source repetition uses its matching row in the destination, wrapping shorter sequences.
+
+**Momentum** (§6.4, §7.2) takes a position while Tracking is on. Release uses the measured velocity unless Velocity supplies a nonzero speed. Launch starts from Value with the given velocity. Friction is exponential. Snap Points selects the stop nearest the predicted resting place, and the spring uses substeps of at most 1/120 s. Stop clamps immediately. Settled fires once, then the patch sleeps.
 
 - Coordinates: points, y down. The `anchor` (0 to 1 across each way, default top-left) is Origami's **position anchor**: it names a point of the view *and* the same point of the view it is in, and `position` is how far the first is from the second. So (0.5, 0.5) with (0, 0) centers a view, and (1, 1) with (-16, -16) keeps it 16 points in from the bottom-right corner whatever size its parent is. Scale and rotation pivot on the center whatever the anchor.
 - Layout writes where the anchor counts from into `ResolvedLayer.anchorOffset` (`anchorFreeChildren`) and `origin` adds it, so the renderer, hit testing, morphs and the Canvas all follow from `origin`/`frame`. A stack's or grid's arranged children (and screens) are given a corner and their offset is zero; an `absolute` child of a stack counts on the stack. Before layout (a bare `ResolvedLayer(layer)`) the offset is zero: use `frame(in: parentSize)` there, and `ResolvedLayer.position(placing:size:anchor:in:)` to turn a frame back into a position. Anything that moves a view to another container (group, ungroup, make component, carrying it to another screen) goes through those so the view stays where it appears.

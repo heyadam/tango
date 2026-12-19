@@ -10,7 +10,7 @@ enum StandardPatches {
 
     static var all: [PatchDefinition] {
         let spatial = SpatialPatches.readers + [SpatialPatches.drag, SpatialPatches.orbit] + SpatialPatches.math + SpatialPatches.dynamics
-        return input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components + spatial
+        return input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components + spatial + interactionDesign
     }
 
     // MARK: Input

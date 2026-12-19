@@ -462,6 +462,9 @@ public final class Runtime {
         case hover(LayerID)
         /// Reads the laid-out size of a layer from the previous frame, as view patches read
         /// their frame outputs (`laidOut`).
+        case convertPosition(LayerID)
+        case cloneView(LayerID)
+        case imageInfo
         case layerSize(LayerID)
         /// Reads where a video's playhead was at the end of the previous frame.
         case videoTime(LayerID)
@@ -532,6 +535,8 @@ public final class Runtime {
     }
 
     /// The layers whose frame is read by a View Size patch or a view's frame outputs.
+    private var coordinates: ViewCoordinates?
+    public var pictureInfo: ((String) -> PictureInfo?)?
     private var framedLayers: Set<LayerID> = []
     /// Their frames in the last layout, one per repetition. Patches read them on the next
     /// frame, since layout runs after every patch: a view's outputs can feed its own inputs
@@ -901,6 +906,12 @@ public final class Runtime {
                 role = .sceneRead(layer)
             } else if node.kind == "scroll", let layer = node.layerID {
                 role = .scroll(layer)
+            } else if node.kind == "convertPosition", let layer = node.layerID {
+                role = .convertPosition(layer)
+            } else if node.kind == "cloneView", let layer = node.layerID {
+                role = .cloneView(layer)
+            } else if node.kind == "imageInfo" {
+                role = .imageInfo
             } else if node.kind == "layerSize", let layer = node.layerID {
                 role = .layerSize(layer)
             } else if node.kind == PatchKind.videoTime, let layer = node.layerID {
@@ -1001,9 +1012,10 @@ public final class Runtime {
                 frameSlot: frameSlot
             )
         }
+        coordinates = nodes.contains { $0.kind == "convertPosition" } ? ViewCoordinates(resolved) : nil
         framedLayers = Set(nodes.compactMap { node -> LayerID? in
             switch node.role {
-            case let .layerSize(layer): layer
+            case let .layerSize(layer), let .cloneView(layer): layer
             case let .view(layer, _, _) where node.frameSlot != nil: layer
             default: nil
             }
@@ -1516,6 +1528,18 @@ public final class Runtime {
             case let .scroll(layer):
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 evaluateScroll(at: index, layer: layer, inputs: single, dt: dt)
+            case let .convertPosition(layer):
+                outputs[index] = coordinates?.rows(layer, inputs: inputs) ?? []
+            case let .cloneView(layer):
+                outputs[index] = cloneRows(of: layer)
+            case .imageInfo:
+                outputs[index] = inputs[0].map { input in
+                    let name = input.textValue
+                    let info = name.isEmpty ? nil : pictureInfo?(name)
+                    let width = info?.width ?? 0, height = info?.height ?? 0
+                    return [.number(width), .number(height), .number(height > 0 ? width / height : 0),
+                            .number(info?.scale ?? 1), .color(info?.color ?? .clear), .bool(info != nil), .text(name)]
+                }
             case let .layerSize(layer):
                 outputs[index] = sizeRows(of: layer)
             case let .videoTime(layer):
@@ -1902,10 +1926,19 @@ public final class Runtime {
         }
         // View Size patches and views' frame outputs report this frame's layout on the next
         // one. Only a frame that changed asks for that frame, so a still prototype idles.
+        if coordinates != nil {
+            coordinates = ViewCoordinates(resolved)
+            for (index, node) in nodes.enumerated() where !stillActive {
+                if case let .convertPosition(layer) = node.role, let inputs = lastInputs[index],
+                   coordinates?.rows(layer, inputs: inputs) != outputs[index] { stillActive = true }
+            }
+        }
         if !framedLayers.isEmpty {
             laidOut = frames(in: resolved)
             for (index, node) in nodes.enumerated() where !stillActive {
                 switch node.role {
+                case let .cloneView(layer):
+                    if cloneRows(of: layer) != outputs[index] { stillActive = true }
                 case let .layerSize(layer):
                     if sizeRows(of: layer) != outputs[index] { stillActive = true }
                 case let .view(layer, _, _):
@@ -1987,6 +2020,12 @@ public final class Runtime {
     private func laidOutFrames(of layer: LayerID) -> [LaidOutFrame] {
         let frames = laidOut[layer] ?? []
         return frames.isEmpty ? [LaidOutFrame()] : frames
+    }
+
+    private func cloneRows(of layer: LayerID) -> [[Value]] {
+        laidOutFrames(of: layer).enumerated().map { row, frame in
+            [.text("clone:\(layer.uuidString):\(row)"), .number(frame.width), .number(frame.height)]
+        }
     }
 
     /// Output rows of a Layer Size patch: one per repetition of the layer.

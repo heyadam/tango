@@ -167,9 +167,61 @@ public struct PatchGuide: Sendable {
         "waveform": "32 signed peaks in time order from −1 to 1. Empty when the source stops.",
     ]
 
+    private static let interactionDesign: [String: PatchGuide] = {
+        var guides: [String: PatchGuide] = [
+            "momentum": PatchGuide(
+                "Follow a drag while Tracking is on. On release, coast with friction and spring back at the edges. Snap Points chooses the point nearest the predicted stopping position.",
+                tip: "Connect Pan’s Panning to Tracking and one axis of its Translation to Value. Use Launch to fling from Value.",
+                inputs: ["value": "Dragged position, or the start for Launch.", "tracking": "On during a drag.",
+                         "velocity": "Points per second. Zero on release uses the measured speed.", "launch": "Start with Velocity now.",
+                         "min": "First boundary.", "max": "Second boundary.", "friction": "Rate of speed loss per second.",
+                         "rubber": "Maximum stretch in points while dragging. Zero clamps.", "stiffness": "Spring strength.",
+                         "damping": "Spring resistance.", "snap": "Array of numeric stops inside the bounds.",
+                         "stop": "Halt at the current position, clamped to the bounds."],
+                outputs: ["position": "Current position.", "velocity": "Speed with direction.", "moving": "Tracking or settling.",
+                          "settled": "Pulses when movement ends."], tags: ["inertia", "scroll", "fling", "glide", "snap"]),
+            "convertPosition": PatchGuide(
+                "Attach to the source view. Each anchor is a fraction of that view’s size. Coordinates use the previous layout, including parent transforms and scrolling.",
+                tip: "Use a second Convert Position patch’s View ID to select a destination unambiguously.",
+                inputs: ["position": "Offset from the source anchor.", "to": "Destination view name or ID. Empty means screen.",
+                         "fromAnchor": "Anchor in the attached view.", "toAnchor": "Anchor in the other view.",
+                         "reverse": "Convert from the other view back to this one."],
+                outputs: ["position": "Offset from the destination anchor.", "valid": "Off for missing or ambiguous views or a singular destination.",
+                          "space": "Attached view ID for another conversion."], tags: ["local", "global", "screen", "coordinates"]),
+            "cloneView": PatchGuide(
+                "Attach to a view to mirror its rendered contents, including children. Each copy of a repeated view gives a row. The receiving Image view has independent styling. Mirrors inside the source are excluded.",
+                tip: "Connect Image to an Image view and use its opacity and rotation for a reflection.",
+                outputs: ["image": "Live reference for an Image view.", "width": "Source width in points.", "height": "Source height in points."],
+                tags: ["mirror", "duplicate", "live", "reflection"]),
+            "imageInfo": PatchGuide(
+                "Measure a decoded picture. File names ending in @2x or @3x before their extension set the scale. Dimensions are zero until ready.",
+                inputs: ["image": "Picture name, including a Snapshot, Camera or downloaded picture."],
+                outputs: ["width": "Width in points.", "height": "Height in points.", "aspect": "Width divided by height.",
+                         "scale": "Pixels per point.", "color": "Most common group of colors, ignoring transparent areas.",
+                         "ready": "The picture is available.", "name": "Input picture name."], tags: ["size", "dimensions", "palette", "color"]),
+            "loopSum": PatchGuide("Add all numbers, returning zero for an empty loop.",
+                inputs: ["loop": "Numbers to add."], outputs: ["sum": "One total."], tags: ["reduce", "total"]),
+        ]
+        for (id, explanation, extra) in [
+            ("Reorder", "Select items with a loop of indices, including repeats. Indices wrap, so −1 means last.", ["indices": "Indices in the new order."]),
+            ("Insert", "Insert one item, clamping Index to the start or end.", ["index": "Zero-based insertion position.", "item": "New item."]),
+            ("Remove", "Omit one item. An invalid index leaves the loop unchanged.", ["index": "Zero-based position to remove."]),
+            ("Replace", "Substitute one item at an existing index.", ["index": "Zero-based position.", "item": "Replacement value."]),
+            ("Shuffle", "Mix items in a repeatable order.", ["seed": "Change the integer seed to reshuffle."]),
+            ("Reverse", "Reverse the order of the loop.", [:]),
+            ("Unique", "Keep the first occurrence of each distinct value, in order.", [:]),
+        ] {
+            var inputs = extra
+            inputs["loop"] = "Original sequence."
+            guides["loop" + id] = PatchGuide(explanation, inputs: inputs, outputs: ["loop": "Resulting sequence."],
+                                             tags: ["list", "collection", "array", id.lowercased()])
+        }
+        return guides
+    }()
+
     static let patches: [String: PatchGuide] = {
         var all: [String: PatchGuide] = [:]
-        for group in [input, spatial, dynamics, state, logic, math, animation, loops, data, sockets, media, device, utility] {
+        for group in [interactionDesign, input, spatial, dynamics, state, logic, math, animation, loops, data, sockets, media, device, utility] {
             all.merge(group) { first, _ in first }
         }
         return all

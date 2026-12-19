@@ -30,6 +30,15 @@ public final class LayerRenderer {
         let instance: Int
     }
 
+    private static func mirrorKey(_ name: String) -> Key? {
+        let pieces = name.split(separator: ":", maxSplits: 2)
+        guard pieces.count == 3, let id = UUID(uuidString: String(pieces[1])),
+              let row = Int(pieces[2]), row >= 0 else { return nil }
+        return Key(id: id, instance: row)
+    }
+
+    private var mirrorOrder: [Key] = []
+    private var mirrors: [Key: [CALayer]] = [:]
     private var layers: [Key: CALayer] = [:]
     private var kinds: [Key: LayerKind] = [:]
     /// For a view that clips its content and also casts a shadow: the layer inside it that
@@ -257,6 +266,59 @@ public final class LayerRenderer {
         }
     }
 
+    /// A transparent still of a subtree, shared by Snapshot and Clone View.
+    public func picture(of layer: CALayer, scale: CGFloat, includesRoot: Bool = false) -> CGImage? {
+        let width = (layer.bounds.width * scale).rounded(.down), height = (layer.bounds.height * scale).rounded(.down)
+        guard width >= 1, height >= 1, width <= 8192, height <= 8192,
+              let context = CGContext(
+                  data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        // Subtrees omit the Mac renderer's flipped root. On iOS the whole tree is y-down.
+        #if canImport(AppKit)
+        let flip = !includesRoot
+        #else
+        let flip = true
+        #endif
+        if flip {
+            context.translateBy(x: 0, y: height)
+            context.scaleBy(x: 1, y: -1)
+        }
+        context.scaleBy(x: scale, y: scale)
+        // A frame a display link drew may still be on the GPU.
+        finishGPUWork()
+        layer.render(in: context)
+        return context.makeImage()
+    }
+
+    // Resolve live image references after all sources have been drawn, regardless of sibling
+    // order. All destinations are still blank during capture, so feedback cannot recurse.
+    private func updateMirrors() {
+        guard !mirrors.isEmpty else { return }
+        defer {
+            mirrors.removeAll(keepingCapacity: true)
+            mirrorOrder.removeAll(keepingCapacity: true)
+        }
+        var captures: [Key: CGImage] = [:]
+        var pixels = 16_777_216.0
+        for key in mirrorOrder {
+            guard let source = layers[key] else { continue }
+            let side = max(source.bounds.width, source.bounds.height)
+            guard side.isFinite, side > 0 else { continue }
+            let scale = min(contentsScale, 2048 / side)
+            let cost = source.bounds.width * scale * source.bounds.height * scale
+            guard cost.isFinite, cost > 0, cost <= pixels else { continue }
+            pixels -= cost
+            captures[key] = picture(of: source, scale: scale)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (key, targets) in mirrors {
+            for target in targets { target.contents = captures[key] }
+        }
+        CATransaction.commit()
+    }
+
     public func render(_ tree: ResolvedLayer) {
         needsRefinement = false
         sceneModels.removeAll(keepingCapacity: true)
@@ -368,6 +430,7 @@ public final class LayerRenderer {
                 if !waits { latest[ObjectIdentifier(surface.display)] = surface.latest }
             }
         }
+        updateMirrors()
     }
 
     /// A view that reads what is drawn behind it: one that blurs it, or a shader that asks for it.
@@ -993,11 +1056,17 @@ public final class LayerRenderer {
 
         case .image:
             let name = node.value(.image).textValue
-            layer.contents = name.isEmpty ? nil : imageProvider?(name)
+            if name.hasPrefix("clone:"), let key = Self.mirrorKey(name) {
+                if mirrors[key] == nil { mirrorOrder.append(key) }
+                mirrors[key, default: []].append(layer)
+                layer.contents = nil
+            } else {
+                layer.contents = name.isEmpty ? nil : imageProvider?(name)
+            }
             // Gray says there is no picture. One that is on its way (a fetched photo, a
             // picture an AI patch makes) leaves what is behind it showing, such as the
             // photo's color; a missing asset is still gray.
-            let pending = name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
+            let pending = name.hasPrefix("clone:") || name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
             layer.backgroundColor = layer.contents == nil && !pending ? ColorValue(white: 0.9).cgColor : nil
             layer.contentsGravity = .resizeAspectFill
             layer.cornerRadius = cornerRadius

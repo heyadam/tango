@@ -933,7 +933,7 @@ extension DocumentStore {
     /// Patch kinds that attach to a layer and report touches on it.
     static let scenePatchKinds = ["scenePick", "sceneObject", "project3D", "unproject3D", "surfaceSample", "drag3D"]
     public static let touchPatchKinds = scenePatchKinds + [
-        PatchKind.interaction, "scroll", "layerSize", "snapshot", PatchKind.videoTime, "textInput",
+        PatchKind.interaction, "scroll", "layerSize", "snapshot", "convertPosition", "cloneView", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
     ]

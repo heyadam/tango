@@ -4,6 +4,8 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ## Status against the spec
 
+Interaction design adds Momentum (§6.4 and §7.2), Convert Position (§7.1 and §13), eight whole-loop operations (§7.4), Image Info and live Clone View (§7.7–7.8).
+
 Cable insertion, replacement and reconnection and Find in Prototype extend graph editing and navigation (§6.1, §7.5, §12). Text Size exposes layout measurement (§7.1). Snapshot turns a rendered view into a temporary image (§7.7–7.9).
 
 [Design system libraries](design-system-components-plan.md) (§7.3, §7.10) include editable packages, a pinned, compressed offline iOS snapshot, local and GitHub sources, install links, README badges, an [official template](https://github.com/heyadam/tango-ios) and per-prototype update review. Teams publish through their own Git workflow. Hosted publishing and a remote catalog remain outside the app.
