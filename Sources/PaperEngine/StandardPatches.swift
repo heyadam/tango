@@ -1145,6 +1145,32 @@ enum StandardPatches {
             outputs: [PortSpec("text", "Text", .text)]
         ) { ctx in ctx.outputs[0] = .text(ctx.text(0) + ctx.text(1)) },
         PatchDefinition(
+            kind: "textSize", name: "Text Size", category: .data,
+            summary: "Measures a string in points. Set Max Width to wrap it, or leave it at zero for natural width.",
+            inputs: [
+                PortSpec("text", "Text", .text), PortSpec("fontSize", "Font Size", .number, .number(17)),
+                PortSpec("weight", "Weight", .number, .number(400)), PortSpec("family", "Font Family", .text),
+                PortSpec("italic", "Italic", .bool), PortSpec("width", "Max Width", .number),
+                PortSpec("height", "Max Height", .number),
+            ],
+            outputs: [PortSpec("width", "Width", .number), PortSpec("height", "Height", .number)]
+        ) { ctx in
+            let width = ctx.number(5), height = ctx.number(6)
+            let size = TextMeasurer.measure(
+                ctx.text(0), fontSize: min(4096, max(1, ctx.number(1))), weight: min(900, max(100, ctx.number(2))),
+                family: ctx.text(3), italic: ctx.bool(4), maxWidth: width > 0 ? min(width, 1e6) : nil
+            )
+            ctx.outputs[0] = .number(width > 0 ? min(width, size.width) : size.width)
+            ctx.outputs[1] = .number(height > 0 ? min(height, size.height) : size.height)
+        },
+        PatchDefinition(
+            kind: "snapshot", name: "Snapshot", category: .device,
+            summary: "Captures the attached view and its children as an image on a pulse.",
+            inputs: [PortSpec("capture", "Capture", .pulse)],
+            outputs: [PortSpec("image", "Image", .text), PortSpec("captured", "Captured", .pulse),
+                      PortSpec("failed", "Failed", .pulse)]
+        ),
+        PatchDefinition(
             kind: "textLength",
             name: "Text Length",
             category: .data,

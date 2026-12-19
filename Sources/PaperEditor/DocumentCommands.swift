@@ -933,7 +933,7 @@ extension DocumentStore {
     /// Patch kinds that attach to a layer and report touches on it.
     static let scenePatchKinds = ["scenePick", "sceneObject", "project3D", "unproject3D", "surfaceSample", "drag3D"]
     public static let touchPatchKinds = scenePatchKinds + [
-        PatchKind.interaction, "scroll", "layerSize", PatchKind.videoTime, "textInput",
+        PatchKind.interaction, "scroll", "layerSize", "snapshot", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
     ]
@@ -1102,7 +1102,7 @@ extension DocumentStore {
         return true
     }
 
-    private func adoptType(of from: PortRef, for to: PortRef, in graph: inout Graph) {
+    func adoptType(of from: PortRef, for to: PortRef, in graph: inout Graph) {
         guard let destination = graph.node(to.node),
               let definition = registry.definition(destination.kind), definition.isGeneric,
               registry.ports(for: destination).input(to.port)?.type == registry.valueType(for: destination),
@@ -1118,6 +1118,15 @@ extension DocumentStore {
             (connection.to.node == to.node && isGenericInput(connection.to.port, of: definition) && connection.to != to)
                 || (connection.from.node == to.node && genericOutputs.contains(connection.from.port))
         }
+        // A published generic port is part of the enclosing view's interface. Changing
+        // its type implicitly can cause settling to drop cables one or more levels up.
+        guard !graph.nodes.contains(where: { holder in
+            holder.published?.contains { port in
+                port.inner.node == to.node && (port.isOutput
+                    ? genericOutputs.contains(port.inner.port)
+                    : isGenericInput(port.inner.port, of: definition))
+            } == true
+        }) else { return }
         if !hasOtherGenericCables {
             graph.update(to.node) { $0.valueType = output.type }
         }

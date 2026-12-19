@@ -467,6 +467,7 @@ public final class DocumentStore {
     /// What the control under the pointer in the Tools panel reaches, lit up in the graph
     /// and the Viewer.
     public var toolHighlight: ToolHighlight?
+    public var findingInPrototype = false
     /// Whether the Viewer is being recorded.
     public var isRecording = false
     /// The other prototypes shown beside this document's in its Viewer window, such as
@@ -625,6 +626,7 @@ public final class DocumentStore {
     public private(set) var fitRequest = 0 {
         didSet { patchFocusIsLatest = false }
     }
+    @ObservationIgnored var foundPort: (ref: PortRef, output: Bool)?
     /// Set to ask the Patch Editor to scroll a patch into view.
     public var revealNode: NodeID?
     /// The Inspector property a dragged cable is hovering over.

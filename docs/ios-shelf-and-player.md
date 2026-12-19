@@ -255,6 +255,8 @@ What it found, and what was changed for it (light):
 
 ## The device player
 
+The Mac and phone each execute Snapshot locally in `PrototypeHost`. Only the patch and its attachment travel with the document. A captured image is local to that running prototype.
+
 Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes with the same engine and renderer, under real fingers: the gallery's examples, and the prototype in the Mac's front window, live, as it is edited. What the Mac sent is kept and plays later with no Mac.
 
 ### Running a prototype on the phone

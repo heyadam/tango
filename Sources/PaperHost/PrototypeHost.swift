@@ -493,6 +493,16 @@ public final class PrototypeHost {
             renderer.render(runtime.resolved)
             runtime.sceneModels = renderer.sceneModels
         }
+        for request in runtime.snapshotRequests {
+            let target = renderer.layer(for: request.layer, instance: request.row)
+            let image = target.flatMap { picture(of: $0, scale: renderer.contentsScale) }
+            let name = image.map { still in
+                let key = "snapshot:" + UUID().uuidString
+                pictures.keep(still, named: key)
+                return key
+            }
+            runtime.completeSnapshot(request, image: name)
+        }
     }
 
     /// Runs `frames` frames of `dt` seconds each and draws the last. None only draws: the
@@ -570,17 +580,26 @@ public final class PrototypeHost {
     /// up. Made with `CALayer.render(in:)`, so it needs no window. It is sRGB, as the
     /// document's colors, pictures and shader and scene surfaces are.
     public func picture(scale: CGFloat = 1) -> CGImage? {
+        picture(of: layer, scale: scale)
+    }
+
+    private func picture(of layer: CALayer, scale: CGFloat) -> CGImage? {
         let width = (layer.bounds.width * scale).rounded(.down), height = (layer.bounds.height * scale).rounded(.down)
         guard width >= 1, height >= 1, width <= 8192, height <= 8192,
               let context = CGContext(
                   data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               ) else { return nil }
-        #if !canImport(AppKit)
-        // A layer on iOS is y-down and a bitmap is y-up.
-        context.translateBy(x: 0, y: height)
-        context.scaleBy(x: 1, y: -1)
+        // Subtrees omit the Mac renderer's flipped root. On iOS the whole tree is y-down.
+        #if canImport(AppKit)
+        let flip = layer !== self.layer
+        #else
+        let flip = true
         #endif
+        if flip {
+            context.translateBy(x: 0, y: height)
+            context.scaleBy(x: 1, y: -1)
+        }
         context.scaleBy(x: scale, y: scale)
         // A frame a display link drew may still be on the GPU.
         renderer.finishGPUWork()

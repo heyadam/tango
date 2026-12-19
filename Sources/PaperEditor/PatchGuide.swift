@@ -204,6 +204,22 @@ public struct PatchGuide: Sendable {
             ],
             tags: ["raycast", "3d", "pick", "hit test", "tap"]
         ),
+        "textSize": PatchGuide(
+            "Measures text with the same fonts and wrapping as a Text view. Zero leaves a dimension unconstrained.",
+            tip: "Add padding to Width and Height to size a chat bubble.",
+            inputs: ["text": "String to measure.", "fontSize": "Size in points.", "weight": "Weight from 100 to 900.",
+                     "family": "Font family, or empty for the system font.", "italic": "Use italic type.",
+                     "width": "Wrap at this width in points.", "height": "Cap the measured height."],
+            outputs: ["width": "Width in points.", "height": "Height in points."],
+            tags: ["measure", "typography", "bounds", "wrap"]
+        ),
+        "snapshot": PatchGuide(
+            "Attach to a view to capture its rendered bounds and children. The last successful image stays on the output.",
+            tip: "Connect a Tap to Capture and Image to an Image view.",
+            inputs: ["capture": "Request a still of the next rendered frame."],
+            outputs: ["image": "Temporary picture name.", "captured": "The still is ready.", "failed": "Capture failed."],
+            tags: ["screenshot", "freeze", "capture"]
+        ),
         "layerSize": PatchGuide(
             "Reports how big a view turned out after layout. That is not always the size you set: a stack sizes to what it holds, and a child set to grow takes up what is left. Use it when something should follow a view whose size changes.",
             tip: "Cable Width into another view's Width so an underline always matches the label above it.",

@@ -59,6 +59,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         CGRect(x: comment.origin.x, y: comment.origin.y, width: comment.size.width, height: comment.size.height)
     }
 
+    private var searchPort: (ref: PortRef, output: Bool)?
+    private var spliceTarget: Connection?
+    private var lastSpliceProbe: Connection?
     private var drag: Drag = .none
     private var spaceDown = false
     private var windowObserver: NSObjectProtocol?
@@ -232,7 +235,14 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 trace = selection.count == 1 ? store.upstream(of: selection.first!) : nil
             }
         }
+        if selectionChanged || navigating { searchPort = nil }
         if let reveal, let layout = layouts[reveal] {
+            if let found = store.foundPort, found.ref.node == reveal {
+                searchPort = found
+                store.foundPort = nil
+            } else {
+                searchPort = nil
+            }
             scrollToShow(layout.frame)
             DispatchQueue.main.async { [store] in
                 if store.revealNode == reveal { store.revealNode = nil }
@@ -628,7 +638,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             guard let from = fromPoint, let to = toPoint,
                   let type = port(connection.from, output: true)?.type
             else { continue }
-            let dimmed = trace.map { !$0.connections.contains(connection) } ?? false
+            let inserting = spliceTarget == connection
+            let dimmed = !inserting && (trace.map { !$0.connections.contains(connection) } ?? false)
             var flash: CGFloat = 0
             if let fired = pulseTimes[connection.from] {
                 flash = max(0, 1 - CGFloat(now - fired) / 0.35)
@@ -639,7 +650,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let values = store.runtime?.outputValues(connection.from) ?? []
             let sinceChange = changeTimes[connection.from].map { now - $0 } ?? .infinity
             let flow = CGFloat(max(0, 1 - sinceChange / Self.flowTime))
-            let traced = trace != nil && !dimmed
+            let traced = inserting || (trace != nil && !dimmed)
             var label = traced ? 1 : CGFloat(min(1, max(0, (Self.labelTime - sinceChange) / 0.5)))
             // A pulse says all it has to with its flash, and a short cable has no room: the
             // ports at either end already show the value.
@@ -656,12 +667,24 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 cable, color: wire, dimmed: dimmed, emphasized: traced,
                 flash: flash, flow: flow, resting: resting, sent: streaming ? sent : [], time: now
             )
+            if inserting {
+                NSColor.controlAccentColor.setStroke()
+                let path = cable.path
+                path.lineWidth = 5 / zoom
+                path.stroke()
+            }
             if label > 0 { labels.append((cable.point(at: 0.5), values, wire, label)) }
         }
         for label in labels { drawFlowLabel(label.values, at: label.point, color: label.color, alpha: label.alpha) }
 
         for node in graph.nodes {
             if let layout = layouts[node.id], layout.frame.insetBy(dx: -24, dy: -24).intersects(drawn) { drawNode(node, layout) }
+        }
+        if let found = searchPort, let point = portPoint(found.ref, output: found.output) {
+            let ring = NSBezierPath(ovalIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
+            NSColor.controlAccentColor.setStroke()
+            ring.lineWidth = 2.5
+            ring.stroke()
         }
         for (ref, end) in leaving { drawLeavingCable(from: ref, end.point, to: end.others, isInput: end.isInput) }
 
@@ -1718,7 +1741,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
         case .empty:
             if event.clickCount == 2 {
-                showLibrary(at: point)
+                if let cable = cable(at: point) { insertOnCable(cable, at: point) }
+                else { showLibrary(at: point) }
                 return
             }
             let base = event.modifierFlags.contains(.shift) ? store.selectedNodes : []
@@ -1750,6 +1774,20 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                     document.graph.update(id) { $0.position = free ? moved : PatchGrid.snap(moved) }
                 }
             }
+            if originals.count == 1, let id = originals.keys.first, hypot(dx, dy) * zoom > 4,
+               let candidate = cable(at: point, excluding: id) {
+                // Moving a card changes geometry only. Recheck wiring on entering a new cable and on drop.
+                if candidate != lastSpliceProbe {
+                    lastSpliceProbe = candidate
+                    spliceTarget = store.document.graph.node(id).flatMap {
+                        store.spliced(candidate, through: $0) == nil ? nil : candidate
+                    }
+                }
+            } else {
+                lastSpliceProbe = nil
+                spliceTarget = nil
+            }
+            needsDisplay = true
 
         case let .moveComment(id, start, origin, originals):
             let free = event.modifierFlags.contains(.command)
@@ -1804,6 +1842,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public override func mouseUp(with event: NSEvent) {
         lastMouseUp = event.timestamp
         let point = graphPoint(event)
+        spliceTarget = nil
+        lastSpliceProbe = nil
         let finished = drag
         drag = .none
         needsDisplay = true
@@ -1817,8 +1857,15 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case .pan:
             handCursor.set()
 
-        case .moveNodes:
-            store.endInteractive("Move Patch")
+        case let .moveNodes(start, originals):
+            if originals.count == 1, let id = originals.keys.first, let node = store.document.graph.node(id),
+               hypot(point.x - start.x, point.y - start.y) * zoom > 4,
+               let cable = cable(at: point, excluding: id), let graph = store.spliced(cable, through: node) {
+                store.interactive { $0.graph = graph }
+                store.endInteractive("Insert Patch")
+            } else {
+                store.endInteractive("Move Patch")
+            }
 
         case .moveComment:
             store.endInteractive("Move Comment")
@@ -1881,6 +1928,50 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
+    func cable(at point: CGPoint, excluding id: NodeID? = nil) -> Connection? {
+        graph.connections.reversed().first { cable in
+            guard cable.from.node != id, cable.to.node != id,
+                  let from = portPoint(cable.from, output: true), let to = portPoint(cable.to, output: false) else { return false }
+            // Reject distant cables before allocating a path. The control points bound the curve.
+            let curve = Cable(from: from, to: to)
+            let pad = 6 / zoom
+            guard point.y >= min(from.y, to.y) - pad, point.y <= max(from.y, to.y) + pad,
+                  point.x >= min(from.x, curve.control2.x) - pad, point.x <= max(to.x, curve.control1.x) + pad
+            else { return false }
+            return curve.path.cgPath.copy(
+                strokingWithWidth: 12 / zoom, lineCap: .round, lineJoin: .round, miterLimit: 1
+            ).contains(point)
+        }
+    }
+
+    private func choosePatch(_ edit: DocumentStore.CableEdit, at point: CGPoint) {
+        popover?.close()
+        guard window != nil else { return }
+        let location = store.patchLocation
+        let choices = store.compatiblePatches(for: edit)
+            .map { LibraryItem.patch($0) }.sorted { $0.name < $1.name }
+        let picker = NSPopover()
+        picker.behavior = .transient
+        picker.contentViewController = NSHostingController(rootView: GraphSearchList(
+            prompt: "Search compatible patches", items: choices, title: { $0.name },
+            detail: { item, query in
+                guard case let .patch(definition) = item,
+                      query.isEmpty || item.name.localizedCaseInsensitiveContains(query) else { return nil }
+                return definition.summary
+            }
+        ) { [weak picker, store] item, _ in
+            picker?.close()
+            guard store.patchLocation == location else { return }
+            if case let .patch(definition) = item { store.commitEdit(edit, kind: definition.kind) }
+        }.frame(width: 360, height: 380))
+        picker.show(relativeTo: viewRect(CGRect(origin: point, size: CGSize(width: 1, height: 1))), of: self, preferredEdge: .maxY)
+        popover = picker
+    }
+
+    private func insertOnCable(_ cable: Connection, at point: CGPoint) {
+        choosePatch(.insert(cable, Point2(x: point.x - PatchLayout.width / 2, y: point.y - 48)), at: point)
+    }
+
     /// Where a port is drawn, in the graph's own coordinates.
     func portPoint(_ ref: PortRef, output: Bool) -> CGPoint? {
         output ? layouts[ref.node]?.outputPortCenter(id: ref.port) : layouts[ref.node]?.inputPortCenter(id: ref.port)
@@ -1916,6 +2007,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 menu.addAction("Step Into \(layer.name)") { [store] in store.open(layer.id) }
             }
             menu.addAction("Rename…") { [weak self] in self?.beginRename(nodeID) }
+            if store.canReplacePatch(node) {
+                menu.addAction("Replace Patch…") { [weak self] in self?.choosePatch(.replace(nodeID), at: point) }
+                if store.bypassing(nodeID) != nil {
+                    menu.addAction("Remove and Reconnect") { [store] in store.removeAndReconnect(nodeID) }
+                }
+            }
             if let source = store.broadcastSource(for: node) {
                 menu.addAction("Go to Broadcast") { [store] in
                     store.showScope(source.path)
@@ -1990,6 +2087,11 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             menu.addAction("Delete Comment") { [store] in store.deleteComment(id) }
 
         default:
+            if let cable = cable(at: point) {
+                menu.addAction("Insert Patch…") { [weak self] in self?.insertOnCable(cable, at: point) }
+                menu.addAction("Disconnect") { [store] in store.disconnect(input: cable.to) }
+                return menu
+            }
             if store.openView != nil {
                 let outer = store.openPath.dropLast().last?.name ?? "Screen"
                 menu.addAction("Step Out to \(outer)") { [store] in store.closeView() }

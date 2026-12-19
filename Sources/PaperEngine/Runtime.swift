@@ -164,6 +164,23 @@ public final class Runtime {
     private var device: [String: Value] = [:]
     private var pendingDeviceEvents: Set<String> = []
     private var deviceEvents: Set<String> = []
+    // The host answers after drawing the requested frame. Rows coalesce across
+    // simulation ticks when the host renders several ticks together.
+    public struct SnapshotRequest: Hashable {
+        public let node: NodeID
+        public let row: Int
+        public let layer: LayerID
+    }
+    public private(set) var snapshotRequests: Set<SnapshotRequest> = []
+    private var snapshots: [NodeID: [Int: String]] = [:]
+
+    public func completeSnapshot(_ request: SnapshotRequest, image: String?) {
+        guard snapshotRequests.remove(request) != nil, let index = indexByID[request.node] else { return }
+        snapshots[request.node, default: [:]][request.row] = image ?? ""
+        wantsFrame[index] = true
+        needsFrame = true
+    }
+
     private var effects: [DeviceEffect] = []
 
     /// The visible player presents the system picker and answers with the selected picture's name.
@@ -800,6 +817,8 @@ public final class Runtime {
         openAIRequests = [:]
         aiUpdates = [:]
         closeWebSockets()
+        snapshotRequests.removeAll()
+        snapshots.removeAll()
         effects = []
         pendingDeviceEvents = []
         videos = [:]
@@ -1047,6 +1066,8 @@ public final class Runtime {
         // A script that starts over is not waiting for what its old self asked.
         forgetScriptRequests { !kept.contains($0.node) }
         if let lastPhotoSheet, !kept.contains(lastPhotoSheet.node) { self.lastPhotoSheet = nil }
+        snapshotRequests = snapshotRequests.filter { kept.contains($0.node) }
+        snapshots = snapshots.filter { kept.contains($0.key) }
         photoRequests = photoRequests.filter { kept.contains($0.key) }
         let activePhotoRequests = Set(photoRequests.values)
         if let visiblePhotoSheet, !activePhotoRequests.contains(visiblePhotoSheet) {
@@ -2142,6 +2163,8 @@ public final class Runtime {
             forgetScriptRequests { $0.node == node && $0.row >= count }
         }
 
+        // Discard replies for rows that disappeared before the next evaluation.
+        let captures = definition.kind == "snapshot" ? snapshots.removeValue(forKey: node) : nil
         var wants = false
         for row in 0..<count {
             var context = EvalContext(
@@ -2154,6 +2177,19 @@ public final class Runtime {
             )
             context.script = nodes[index].script
             context.replies = arrived.filter { $0.row == row }.map(\.reply)
+            if definition.kind == "snapshot" {
+                if let image = captures?[row] {
+                    if !image.isEmpty { context.outputs[0] = .text(image) }
+                    context.outputs[image.isEmpty ? 2 : 1] = .pulse(true)
+                }
+                if context.pulse(0) {
+                    if let layer = expanded.graph.node(node)?.layerID {
+                        snapshotRequests.insert(SnapshotRequest(node: node, row: row, layer: layer))
+                    } else {
+                        context.outputs[2] = .pulse(true)
+                    }
+                }
+            }
             definition.evaluate(&context)
             effects.append(contentsOf: context.effects)
             for asked in context.requests { send(asked, for: definition, node: node, row: row) }
