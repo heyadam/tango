@@ -658,3 +658,5 @@ Mirrors of unchanged plain view and ellipse subtrees reuse their last bitmap at 
 Image Info checks the host on every tick. The host wakes on picture arrival, so missing assets need no polling loop. Decoded assets and retained pictures keep the same image identity until replacement or eviction. Only file-style names conventionally carry the scale suffix.
 
 For a mirror containing effects the renderer draws the source effects first, including the earlier passes needed for backdrop readers. Those passes can run twice in that frame. Other effects run once. Plain subtree cache entries use a bottom-up fingerprint. The renderer logs a change in the count of skipped sources. Repeated Image Info lookups for the same name share one host query per tick.
+
+PrototypeHost.answer retains a fetched image before waking the host. AI delivery also wakes it. Completing a Snapshot sets needsFrame for its next output. The 128 most recently used metadata samples track the identity of pictures held by the asset, camera and retained-picture caches. Eviction, a new camera frame or replacement under the same name can require resampling.
