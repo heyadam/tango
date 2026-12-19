@@ -32,7 +32,7 @@ public final class LayerRenderer {
     }
 
     private static func mirrorKey(_ name: String) -> Key? {
-        let pieces = name.split(separator: ":", maxSplits: 2)
+        let pieces = name.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
         guard pieces.count == 3, let id = UUID(uuidString: String(pieces[1])),
               let row = Int(pieces[2]), row >= 0 else { return nil }
         return Key(id: id, instance: row)
@@ -1127,7 +1127,8 @@ public final class LayerRenderer {
 
         case .image:
             let name = node.value(.image).textValue
-            if name.hasPrefix("clone:"), let key = Self.mirrorKey(name) {
+            let mirror = name.hasPrefix("clone:") ? Self.mirrorKey(name) : nil
+            if let key = mirror {
                 if mirrors[key] == nil { mirrorOrder.append(key) }
                 mirrors[key, default: []].append(layer)
                 layer.contents = nil
@@ -1137,7 +1138,7 @@ public final class LayerRenderer {
             // Gray says there is no picture. One that is on its way (a fetched photo, a
             // picture an AI patch makes) leaves what is behind it showing, such as the
             // photo's color; a missing asset is still gray.
-            let pending = name.hasPrefix("clone:") || name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
+            let pending = mirror != nil || name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
             layer.backgroundColor = layer.contents == nil && !pending ? ColorValue(white: 0.9).cgColor : nil
             layer.contentsGravity = .resizeAspectFill
             layer.cornerRadius = cornerRadius

@@ -30,6 +30,17 @@ import PaperModel
         #expect(renderer.layer(for: a.id) == nil)
     }
 
+    @Test func malformedCloneReferencesUseNormalMissingImageHandling() {
+        let renderer = LayerRenderer()
+        let source = Layer(kind: .view)
+        for name in ["clone:", "clone::\(source.id):0", "clone:\(source.id):-1"] {
+            let image = Layer(kind: .image, properties: [.image: .text(name)])
+            renderer.render(ResolvedLayer(Layer(kind: .screen, children: [source, image])))
+            #expect(renderer.layer(for: image.id)?.backgroundColor != nil)
+            #expect(renderer.layer(for: image.id)?.contents == nil)
+        }
+    }
+
     @Test func nonFinitePropertiesDoNotTrapOrPoisonCALayers() {
         let badValues: [Double] = [.nan, .infinity, -.infinity]
         for bad in badValues {
