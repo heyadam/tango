@@ -7,6 +7,15 @@ import PaperHost
 
 @MainActor
 @Suite struct InteractionDesignTests {
+    @Test func uniquePreservesTypesAndCollapsesNumericDuplicates() throws {
+        let unique = try #require(PatchRegistry.standard.definition("loopUnique")?.evaluateLoop)
+        var context = LoopContext(inputs: [[.number(.nan), .number(.nan), .number(-0.0), .number(0), .number(1), .bool(true), .text("1")]],
+                                  outputs: [], state: nil, dt: 0, time: 0, valueType: .number)
+        unique(&context)
+        #expect(context.outputs.first?.first?.numberValue.isNaN == true)
+        #expect(Array(context.outputs.dropFirst()) == [[.number(0)], [.number(1)], [.bool(true)], [.text("1")]])
+    }
+
     @Test func loopOperations() throws {
         var graph = Graph()
         func sequence(_ values: [Double]) -> NodeID {
@@ -182,6 +191,18 @@ import PaperHost
         #expect(NSBitmapImageRep(cgImage: first).colorAt(x: 1, y: 1)?.redComponent == 0)
         store.setProperty(.fill, of: source, to: .color(.white))
         let png = try #require(NSBitmapImageRep(cgImage: first).representation(using: .png, properties: [:]))
+        let request = UUID()
+        store.setLiteral(.text(NetworkRequest.pictureName(for: request)), node: info, port: "image")
+        host.update(document: store.document, assets: [:])
+        host.step(dt: 1 / 60)
+        #expect(read("ready") == .bool(false))
+        var woke = false
+        host.onWake = { woke = true }
+        host.answer(request, with: NetworkResponse(body: png, headers: ["content-type": "image/png"]))
+        #expect(woke)
+        if woke { host.step(dt: 1 / 60) }
+        #expect(read("ready") == .bool(true))
+        store.setLiteral(.text("test@2x.png"), node: info, port: "image")
         host.update(document: store.document, assets: ["test@2x.png": png])
         host.step(dt: 1 / 60)
         let second = try picture()

@@ -1484,6 +1484,7 @@ public final class Runtime {
         var driven: [LayerID: [String: [Value]]] = [:]
         var drivenByInstance: [LayerID: [String: [Value]]] = [:]
         var repeats: [LayerID: Int] = [:]
+        var imageMetadata: [String: PictureInfo?] = [:]
         var stillActive = !pendingEvents.isEmpty
 
         for index in nodes.indices {
@@ -1545,7 +1546,10 @@ public final class Runtime {
             case .imageInfo:
                 outputs[index] = inputs[0].map { input in
                     let name = input.textValue
-                    let info = name.isEmpty ? nil : pictureInfo?(name)
+                    if imageMetadata[name] == nil {
+                        imageMetadata.updateValue(name.isEmpty ? nil : pictureInfo?(name), forKey: name)
+                    }
+                    let info = imageMetadata[name] ?? nil
                     let width = info?.width ?? 0, height = info?.height ?? 0
                     return [.number(width), .number(height), .number(height > 0 ? width / height : 0),
                             .number(info?.scale ?? 1), .color(info?.color ?? .clear), .bool(info != nil), .text(name)]
