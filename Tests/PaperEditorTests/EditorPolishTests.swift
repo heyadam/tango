@@ -43,7 +43,7 @@ import PaperModel
         store.undoManager = nil
         store.disconnect(input: target)
         let reverse = try #require(store.suggestions(at: target, output: false).first)
-        #expect(reverse.kind == "spring")
+        #expect(reverse.kind == "easing")
         // A cable added while the picker was open must survive a stale choice.
         #expect(store.connect(from: ref, to: target))
         #expect(store.addSuggestion(reverse, at: .zero, ref: target, output: false) == nil)
