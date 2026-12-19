@@ -144,6 +144,7 @@ final class DeviceServices: NSObject {
         didSet { if orbitFollowsPhone != oldValue, active.contains(.motion) { reportMotion() } }
     }
     private var motionSettingObserver: NSObjectProtocol?
+    private var lastMotionEnabled: Bool?
 
     private func startMotion() {
         reportMotion()
@@ -152,6 +153,8 @@ final class DeviceServices: NSObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.active.contains(.motion) else { return }
+                let enabled = self.orbitFollowsPhone || self.orbitTiltsPrototype()
+                guard enabled != self.lastMotionEnabled else { return }
                 self.reportMotion()
             }
         }
@@ -160,6 +163,7 @@ final class DeviceServices: NSObject {
     private func stopMotion() {
         if let motionSettingObserver { NotificationCenter.default.removeObserver(motionSettingObserver) }
         motionSettingObserver = nil
+        lastMotionEnabled = nil
     }
 
     /// The orbit as the Device Motion patch reports it: iOS's axes for a phone held
@@ -184,6 +188,7 @@ final class DeviceServices: NSObject {
 
     private func reportMotion() {
         let enabled = orbitFollowsPhone || orbitTiltsPrototype()
+        lastMotionEnabled = enabled
         for (key, value) in Self.motion(pitch: orbit.pitch, yaw: orbit.yaw, roll: orbit.roll, enabled: enabled) {
             runtime?.setDevice(key, value)
         }

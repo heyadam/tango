@@ -73,4 +73,35 @@ import PaperModel
         #expect(PhoneInputs.screen(input(.submit, height: .infinity)) == nil)
         #expect(PhoneInputs.screen(input(.submit, width: 0)) == nil)
     }
+
+    @Test func heldKeysAndByteLengthsAreCapped() {
+        var inputs = PhoneInputs()
+        for index in 0..<PhoneInputs.maxHeldKeys {
+            let key = "k\(index)"
+            #expect(inputs.receive(input(.keyDown, text: key), from: 0) == .keyDown(key))
+        }
+        // The 65th distinct key is rejected while 64 keys are already held.
+        #expect(inputs.receive(input(.keyDown, text: "overflow"), from: 0) == nil)
+        // Releasing an already-held key always works at the cap and frees a slot.
+        #expect(inputs.receive(input(.keyUp, text: "k0"), from: 0) == .keyUp("k0"))
+        #expect(inputs.receive(input(.keyDown, text: "after"), from: 0) == .keyDown("after"))
+
+        // Disconnecting releases all 64 held keys and restores capacity for future presses.
+        let released = inputs.release(phone: 0)
+        #expect(released.count == PhoneInputs.maxHeldKeys)
+        #expect(released.allSatisfy { if case .keyUp = $0.event { true } else { false } })
+        #expect(inputs.receive(input(.keyDown, text: "reconnected"), from: 0) == .keyDown("reconnected"))
+
+        // UTF-8 byte limits block single grapheme clusters inflated with combining marks.
+        let combining = "a" + String(repeating: "\u{0301}", count: 64)
+        #expect(combining.count == 1)
+        #expect(combining.utf8.count > PhoneInputs.maxKeyBytes)
+        #expect(PhoneInputs.event(input(.keyDown, text: combining)) == nil)
+        #expect(PhoneInputs.event(input(.keyUp, text: combining)) == nil)
+
+        let okText = String(repeating: "c", count: PhoneInputs.maxTextBytes)
+        #expect(PhoneInputs.event(input(.text, text: okText)) == .text(okText))
+        let overText = String(repeating: "c", count: PhoneInputs.maxTextBytes + 1)
+        #expect(PhoneInputs.event(input(.text, text: overText)) == nil)
+    }
 }
