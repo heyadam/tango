@@ -100,6 +100,7 @@ public struct AssistantToolbox {
         // person's change and this one stay separate and in order.
         if ["edit_document", "undo", "redo", "mark_baseline", "get_changes"].contains(name) { store.finishInteractive() }
         switch name {
+        case "inspect_prototype": return inspectPrototype(input)
         case let diagnostic where Self.diagnosticNames.contains(diagnostic):
             do {
                 let id = try input["scene"].map { try layerID($0, Batch()) }
@@ -1125,6 +1126,12 @@ public struct AssistantToolbox {
         }
         if byName.count > 1 { throw Problem("More than one view is called \"\(key)\". Use an id from get_document.") }
         throw Problem("No view \"\(key)\". Use an id from get_document, a ref, or \"screen\".")
+    }
+
+    func inspectionNode(_ key: String) throws -> PatchNode {
+        let id = try nodeID(key, Batch())
+        guard let node = store.document.graph.node(id) else { throw Problem("Missing patch.") }
+        return node
     }
 
     private func nodeID(_ any: Any?, _ batch: Batch) throws -> NodeID {

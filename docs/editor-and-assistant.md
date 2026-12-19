@@ -737,3 +737,14 @@ Drop a new cable from either port onto empty graph space for a searchable list o
 Patch → Asset Manager shows file sizes, identical files and stored references across the document and component definitions. Select a reference to reveal its patch. Export writes a copy. Replace preserves the name everywhere. No references filters to candidates for individual confirmed removal. Scripts and computed names can still refer to these files at runtime. Managed web assets and fonts are protected. Removal and replacement support Undo.
 
 Patch → Show Patch Performance adds average graph processing time per frame to patch headers. Orange starts at 0.25 ms and red at 1 ms. Measurements follow the inspected Viewer, including its current component preview. Disable and re-enable to reset.
+
+### Inspecting a running prototype
+
+Both the built-in assistant and external MCP clients can call the read-only `inspect_prototype` tool. It accepts the usual MCP document and variation targets. The current component editing scope applies. A request never steps a live Viewer, changes selection or creates an undo step.
+
+- `{"mode":"changes"}` returns a compact inventory with stable keys. Pass its `cursor` as `since` to get added or changed entries and removed keys. This covers stored views, graph nodes, cables, comments, component definitions, tools, assets and document settings. Entries summarize changes. Use get_document for full editing details. Sketch baselines stay independent.
+- `{"mode":"render_tree"}` returns the expanded hierarchy with an instance index, parent key, sibling order, transform, screen-space bounds [x, y, width, height], cumulative opacity and selected visual properties. Bounds enclose transformed corners before clipping. The same cursor protocol gives a frame delta.
+- `{"mode":"runtime_values","patch":"Loop","port":"index","row":2}` reads the actual typed inputs and outputs at a zero-based row. Use an id from get_document for ambiguous names. Omit port or row for a preview of up to 64 ports per side and 16 rows per port. Nested values and long text are abbreviated.
+- `{"mode":"performance","frames":12}` profiles a fresh runtime for 1–60 ticks with a 250 ms soft time budget. Reports the largest average patch costs, peak tick, rows, activity and diagnoses. This includes cold startup. It never performs network requests or draws. Use profile_scene for GPU timings.
+
+Tree and value replies say whether they came from the Viewer or a short isolated run when no matching Viewer was available. An isolated runtime has no host services or live input. Cursors belong to one editor, mode and component scope. Only the last eight are retained. An expired cursor returns resync_required. Repeat without since to start again. Output is bounded to 500 entries and a byte budget. A truncated result is incomplete. Use get_document to refresh stored state.

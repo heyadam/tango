@@ -169,6 +169,8 @@ public final class DocumentStore {
         }
     }
 
+    @ObservationIgnored let inspectionHistory = InspectionHistory()
+
     /// Counts changes of `fullDocument`, so what is worked out from it (and SwiftUI views
     /// checking whether a snapshot still matches) is kept without comparing whole documents.
     public private(set) var documentRevision = 0
@@ -212,8 +214,15 @@ public final class DocumentStore {
         scope.flatMap { fullDocument.inside(of: $0) } ?? fullDocument
     }
 
+    @ObservationIgnored private(set) var assetStamps: [String: Int] = [:]
+    @ObservationIgnored private var nextAssetStamp = 0
     public var assets: [String: Data] {
         didSet {
+            // The byte content of two different files can have the same Data hash.
+            // Track replacement on write so inspection never scans large files per query.
+            nextAssetStamp &+= 1
+            for name in oldValue.keys where assets[name] == nil { assetStamps[name] = nil }
+            for (name, data) in assets where oldValue[name] != data { assetStamps[name] = nextAssetStamp }
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
             modelProblems = [:]
@@ -862,7 +871,10 @@ public final class DocumentStore {
     }
 
     private func syncRuntimeScope() {
-        guard let runtime else { return }
+        if let runtime { configureInspection(runtime) }
+    }
+
+    func configureInspection(_ runtime: Runtime) {
         guard let scope, let definition = fullDocument.component(scope) else {
             runtime.inspectionMap = nil
             return

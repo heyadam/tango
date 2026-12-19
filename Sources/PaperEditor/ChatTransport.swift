@@ -497,7 +497,7 @@ enum ChatRequest {
     /// The assistant's built-in tools, from the schemas outside agents are given
     /// (`AgentServer.tools`), without the argument that picks a document.
     static let tools: [(name: String, description: String, parameters: Any)] = {
-        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"] + AssistantToolbox.diagnosticNames
+        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype", "inspect_prototype", "undo", "redo"] + AssistantToolbox.diagnosticNames
         var list: [(name: String, description: String, parameters: Any)] = AgentServer.tools.compactMap { tool in
             guard let name = tool["name"] as? String, names.contains(name),
                   var schema = tool["inputSchema"] as? [String: Any] else { return nil }

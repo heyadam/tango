@@ -1457,7 +1457,7 @@ public final class AssistantSession: Identifiable {
             return
         }
         endThought()
-        timing.enter(name == "view_prototype" || AssistantToolbox.diagnosticNames.contains(name) ? .looking : .applying, at: now())
+        timing.enter(name == "view_prototype" || name == "inspect_prototype" || AssistantToolbox.diagnosticNames.contains(name) ? .looking : .applying, at: now())
         guard status != Self.stopping, status != Self.redirecting else {
             transport?.send(["type": "tool_result", "id": id, "text": "Scene work interrupted.", "isError": true])
             return
@@ -1803,7 +1803,7 @@ public final class AssistantSession: Identifiable {
 
     static func symbol(of tool: String) -> String {
         switch tool {
-        case "get_document": "doc.text.magnifyingglass"
+        case "get_document", "inspect_prototype": "doc.text.magnifyingglass"
         case "view_prototype": "eye"
         case "interact_prototype": "hand.tap"
         case "undo": "arrow.uturn.backward"

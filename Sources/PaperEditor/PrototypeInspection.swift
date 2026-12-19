@@ -1,0 +1,271 @@
+import Foundation
+import PaperEngine
+import PaperModel
+import QuartzCore
+
+/// Only fingerprints survive a request. Each editor owns its own bounded cursor history.
+final class InspectionHistory {
+    struct Snapshot {
+        let cursor = UUID().uuidString
+        let mode: String
+        let scope: ComponentID?
+        let stamps: [String: Int]
+    }
+    private var snapshots: [Snapshot] = []
+
+    func previous(_ cursor: String?, mode: String, scope: ComponentID?) -> [String: Int]? {
+        snapshots.first { $0.cursor == cursor && $0.mode == mode && $0.scope == scope }?.stamps
+    }
+
+    func remember(_ snapshot: Snapshot) {
+        snapshots.append(snapshot)
+        if snapshots.count > 8 { snapshots.removeFirst() }
+    }
+}
+
+extension AssistantToolbox {
+    private typealias Row = [String: Any]
+    private enum Mode: String {
+        case changes, render_tree, runtime_values, performance
+    }
+
+    func inspectPrototype(_ input: [String: Any]) -> AssistantToolResult {
+        func error(_ message: String) -> AssistantToolResult {
+            AssistantToolResult(text: message, isError: true, summary: "Could not inspect prototype")
+        }
+        guard let mode = Mode(rawValue: input["mode"] as? String ?? "") else {
+            return error("Choose changes, render_tree, runtime_values or performance.")
+        }
+        var allowed: Set<String> = ["mode", "document", "variation"]
+        switch mode {
+        case .changes, .render_tree: allowed.insert("since")
+        case .runtime_values: allowed.formUnion(["patch", "port", "row"])
+        case .performance: allowed.insert("frames")
+        }
+        guard Set(input.keys).isSubset(of: allowed) else { return error("Unexpected arguments for \(mode.rawValue).") }
+        for key in ["patch", "port", "since"] where input[key] != nil {
+            guard let text = input[key] as? String, !text.isEmpty else { return error("\(key) must be nonempty text.") }
+        }
+        func integer(_ name: String, _ range: ClosedRange<Int>) -> Int? {
+            guard let number = input[name] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let value = Int(exactly: number.doubleValue), range.contains(value) else { return nil }
+            return value
+        }
+        var answer: Row = ["mode": mode.rawValue, "revision": store.documentRevision]
+        if let scope = store.scope { answer["component"] = scope.uuidString }
+        func reply(_ detail: Row) -> AssistantToolResult {
+            let text = Self.json(answer.merging(detail) { _, new in new })
+            guard text != "{}", text.utf8.count <= 128 * 1024 else {
+                return error("Result too large. Narrow the port or row, or refresh with get_document.")
+            }
+            return AssistantToolResult(text: text, summary: "Inspected " + mode.rawValue.replacingOccurrences(of: "_", with: " "))
+        }
+        let since = input["since"] as? String
+        let previous = store.inspectionHistory.previous(since, mode: mode.rawValue, scope: store.scope)
+        if since != nil && previous == nil {
+            return reply(["resync_required": true, "reason": "Unknown or expired cursor. Repeat without since."])
+        }
+        if mode == .changes { return reply(delta(mode, previous: previous, runtime: nil)) }
+        if mode == .performance {
+            guard let frames = input["frames"] == nil ? 12 : integer("frames", 1...60) else { return error("frames must be an integer from 1 to 60.") }
+            return reply(profile(frames))
+        }
+        let runtime: Runtime
+        if let live = store.runtime, live.frameCount > 0, live.document == store.runtimeDocument {
+            runtime = live
+            answer["source"] = "viewer"
+        } else {
+            runtime = freshRuntime()
+            for _ in 0..<3 where runtime.needsAnotherFrame { runtime.tick(dt: 1 / 60) }
+            answer["source"] = "isolated"
+        }
+        answer["frame"] = runtime.frameCount
+        if mode == .render_tree { return reply(delta(mode, previous: previous, runtime: runtime)) }
+        guard let key = input["patch"] as? String else { return error("Supply patch with an id or unique name from get_document.") }
+        let row = integer("row", 0...9999)
+        if input["row"] != nil && row == nil { return error("row must be an integer from 0 to 9999.") }
+        let node: PatchNode
+        do { node = try inspectionNode(key) }
+        catch let problem { return error(String(describing: problem)) }
+        let port = input["port"] as? String
+        let ports = store.registry.ports(for: node, sceneInputs: port.map { [$0] })
+        var found = false, hasRow = false, clipped = false
+        func read(_ list: [PaperEngine.Port], output: Bool) -> Row {
+            var result: Row = [:]
+            for p in list where port == nil || port == p.id {
+                found = true
+                if result.count >= 64 { clipped = true; break }
+                let ref = PortRef(node: node.id, port: p.id)
+                let values = output ? runtime.outputValues(ref) : runtime.inputValues(ref)
+                let start = row ?? 0
+                if start < values.count { hasRow = true }
+                let sample = values.dropFirst(start).prefix(row == nil ? 16 : 1)
+                if row == nil && sample.count < values.count { clipped = true }
+                result[p.id] = ["type": p.type.rawValue, "count": values.count,
+                                "values": sample.map { Self.previewValue($0, clipped: &clipped) }] as Row
+            }
+            return result
+        }
+        let inputs = read(ports.inputs, output: false), outputs = read(ports.outputs, output: true)
+        guard found else { return error("No matching port on this patch.") }
+        guard row == nil || hasRow else { return error("No value at that loop row.") }
+        return reply(["patch": node.id.uuidString, "inputs": inputs, "outputs": outputs, "truncated": clipped])
+    }
+
+    private static func previewValue(_ value: Value, clipped: inout Bool, depth: Int = 0) -> Any {
+        if depth >= 3 { clipped = true; return "…" }
+        switch value {
+        case let .text(text):
+            let head = String(text.prefix(512))
+            if head != text { clipped = true }
+            return head
+        case let .array(items):
+            if items.count > 8 { clipped = true }
+            return items.prefix(8).map { previewValue($0, clipped: &clipped, depth: depth + 1) }
+        case let .object(object):
+            var row: Row = [:]
+            if object.count > 8 { clipped = true }
+            for key in object.keys.sorted().prefix(8) {
+                guard let item = object[key] else { continue }
+                row[key] = previewValue(item, clipped: &clipped, depth: depth + 1)
+            }
+            return row
+        default: return plain(value)
+        }
+    }
+
+    private func freshRuntime() -> Runtime {
+        let runtime = Runtime(document: store.runtimeDocument, registry: store.runtimeRegistry)
+        store.configureInspection(runtime)
+        return runtime
+    }
+
+    private func delta(_ mode: Mode, previous: [String: Int]?, runtime: Runtime?) -> Row {
+        var stamps: [String: Int] = [:], changed: [Row] = []
+        var remaining = 96 * 1024, clipped = false
+        func record(_ key: String, _ stamp: Int, _ details: () -> Row) {
+            guard stamps.count < 20_000 else { clipped = true; return }
+            stamps[key] = stamp
+            guard previous?[key] != stamp else { return }
+            guard changed.count < 500, remaining > 0 else { clipped = true; return }
+            var entry = details()
+            entry["key"] = key
+            remaining -= Self.json(entry).utf8.count
+            if remaining >= 0 { changed.append(entry) } else { clipped = true }
+        }
+        if let runtime {
+            func visit(_ layer: ResolvedLayer, _ transform: CGAffineTransform, _ parent: String, _ order: Int, _ alpha: Double) {
+                let key = layer.id.uuidString + "#" + String(layer.instance)
+                let opacity = layer.opacity * alpha
+                let bounds = CGRect(x: 0, y: 0, width: layer.size.width, height: layer.size.height).applying(transform)
+                var row: Row = ["id": layer.id.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
+                                "instance": layer.instance, "parent": parent, "order": order, "opacity": Self.coordinate(opacity),
+                                "bounds": [bounds.minX, bounds.minY, bounds.width, bounds.height].map(Self.coordinate),
+                                "transform": [transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty].map(Self.coordinate)]
+                row["clips"] = layer.clips
+                row["enabled"] = layer.isEnabled
+                row["fill"] = Self.plain(layer.value(.fill))
+                if layer.kind == .text { row["text"] = String(layer.value(.text).textValue.prefix(256)) }
+                if layer.kind == .image { row["image"] = String(layer.value(.image).textValue.prefix(256)) }
+                record(key, Self.json(row).hashValue) { row }
+                for (index, child) in layer.children.enumerated() {
+                    visit(child, child.transformToParent.concatenating(transform), key, index, opacity)
+                }
+            }
+            visit(runtime.resolved, .identity, "", 0, 1)
+        } else {
+            let document = store.document
+            func visit(_ layer: Layer, parent: String, index: Int) {
+                var leaf = layer
+                leaf.children = []
+                var stamp = Hasher()
+                stamp.combine(leaf)
+                stamp.combine(parent)
+                stamp.combine(index)
+                record("view/" + layer.id.uuidString, stamp.finalize()) {
+                    ["view": describe(leaf, in: document, fullScenes: false), "parent": parent, "order": index]
+                }
+                for (offset, child) in layer.children.enumerated() { visit(child, parent: layer.id.uuidString, index: offset) }
+            }
+            visit(document.screen, parent: "", index: 0)
+            for patch in document.graph.nodes {
+                record("patch/" + patch.id.uuidString, patch.hashValue) {
+                    var item: Row = ["kind": patch.kind, "title": store.title(for: patch), "id": Self.short(patch.id),
+                                     "position": Self.plain(.point(patch.position)), "inputs": patch.inputs.mapValues(Self.plain)]
+                    if let view = patch.layerID { item["view"] = Self.short(view) }
+                    if let home = patch.home { item["home"] = Self.short(home) }
+                    return item
+                }
+            }
+            func end(_ ref: PortRef) -> String { ref.node.uuidString + "." + ref.port }
+            for cable in document.graph.connections {
+                record("cable/" + end(cable.to), cable.hashValue) { ["from": end(cable.from), "to": end(cable.to)] }
+            }
+            for comment in document.graph.comments {
+                record("comment/" + comment.id.uuidString, comment.hashValue) { ["text": comment.text] }
+            }
+            for component in store.fullDocument.components {
+                record("component/" + component.id.uuidString, component.hashValue) { ["name": component.name] }
+            }
+            for (name, data) in store.assets {
+                record("asset/" + name, store.assetStamps[name] ?? 0) { ["bytes": data.count] }
+            }
+            let full = store.fullDocument
+            var settings = Hasher()
+            settings.combine(full.designSystem)
+            settings.combine(full.sketch)
+            settings.combine(full.resizable)
+            record("settings", settings.finalize()) { ["resizable": full.resizable] }
+            record("tools", document.graph.tools.hashValue) { ["count": document.graph.tools.count] }
+        }
+        let removed = previous?.keys.filter { stamps[$0] == nil }.sorted() ?? []
+        if removed.count > 500 { clipped = true }
+        let snapshot = InspectionHistory.Snapshot(mode: mode.rawValue, scope: store.scope, stamps: stamps)
+        var result: Row = ["changed": changed, "removed": Array(removed.prefix(500)), "full": previous == nil,
+                           "resync_required": clipped, "truncated": clipped]
+        if stamps.count < 20_000 {
+            store.inspectionHistory.remember(snapshot)
+            result["cursor"] = snapshot.cursor
+        }
+        return result
+    }
+
+    private func profile(_ count: Int) -> Row {
+        let runtime = freshRuntime()
+        let profiler = PatchProfiler(now: { CACurrentMediaTime() })
+        runtime.patchProfiler = profiler
+        let start = CACurrentMediaTime()
+        var frames = 0, peak = 0.0
+        for _ in 0..<count {
+            let before = CACurrentMediaTime()
+            runtime.tick(dt: 1 / 60)
+            frames += 1
+            peak = max(peak, (CACurrentMediaTime() - before) * 1000)
+            if CACurrentMediaTime() - start > 0.25 { break }
+        }
+        let ranked = profiler.samples.sorted { $0.value.totalMilliseconds > $1.value.totalMilliseconds }
+        let total = ranked.reduce(0) { $0 + $1.value.averageMilliseconds }
+        var findings: [String] = []
+        if peak > 1000 / 60 { findings.append("A tick exceeded 16.7 ms. Compare the peak patch times with the full tick including layout.") }
+        if let (id, top) = ranked.first, top.averageMilliseconds >= 0.25 {
+            findings.append("Inspect \(top.kind) \(Self.short(id)) first. It had the highest average patch cost.")
+        }
+        if let (id, sample) = ranked.first(where: { $0.value.maxRows >= 64 }) {
+            findings.append("\(sample.kind) \(Self.short(id)) produced \(sample.maxRows) rows. Try limiting the loop before expensive work.")
+        }
+        if frames > 1, let (id, sample) = ranked.first(where: { $0.value.activeFrames == frames }) {
+            findings.append("\(sample.kind) \(Self.short(id)) requested every next frame. Check its stop condition if motion should settle.")
+        }
+        let editingIDs = Dictionary(store.document.graph.nodes.map { node in
+            (runtime.inspectionMap?(node.id) ?? node.id, node.kind == PatchKind.view ? node.layerID ?? node.id : node.id)
+        }, uniquingKeysWith: { first, _ in first })
+        let patches: [Row] = ranked.prefix(20).map { id, sample in
+            ["id": (editingIDs[id] ?? id).uuidString, "runtime_id": id.uuidString, "kind": sample.kind, "mean_ms": sample.averageMilliseconds,
+             "peak_ms": sample.peakMilliseconds, "evaluations": sample.evaluations, "max_rows": sample.maxRows,
+             "requested_frames": sample.activeFrames]
+        }
+        return ["source": "isolated", "frames": frames, "time_limited": frames < count, "peak_tick_ms": peak,
+                "mean_patch_total_ms": total, "patches": patches, "findings": findings,
+                "scope": "Fresh engine ticks at 60 Hz including startup. No rendering, device or network I/O."]
+    }
+}

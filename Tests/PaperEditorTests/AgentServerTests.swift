@@ -7,6 +7,18 @@ import PaperModel
 @testable import PaperEditor
 
 @Suite struct AgentServerTests {
+    @Test func inspectionThroughMCPIsReadOnly() throws {
+        let store = DocumentStore()
+        let server = server(("Studio", store))
+        let id = store.addPatch("loop")
+        let original = store.snapshot.wholeDocument
+        let result = try call(server, "inspect_prototype", ["mode": "runtime_values", "patch": AssistantToolbox.short(id), "port": "index"])
+        #expect(!result.isError && result.text.contains("isolated") && result.text.contains("[0,1,2]"))
+        let invalid = try call(server, "inspect_prototype", ["mode": "performance", "frames": true])
+        #expect(invalid.isError)
+        #expect(store.fullDocument == original)
+    }
+
     @Test func sceneShotsAndInspectionThroughMCP() throws {
         let store = DocumentStore()
         let server = server(("Studio", store))
@@ -98,7 +110,7 @@ import PaperModel
         #expect(tools.compactMap { $0["name"] as? String } == [
             "get_reference", "list_documents", "new_document", "get_document", "edit_document",
             "view_prototype", "interact_prototype",
-            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
+            "inspect_prototype", "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "create_variation", "apply_variation", "clear_variations",
             "set_window", "undo", "redo",
             "mark_baseline", "get_changes", "compare_prototype",
@@ -564,7 +576,7 @@ import PaperModel
         let tools = try #require((try ask(server(), "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         let withVariation: Set<String> = [
             "get_document", "edit_document", "view_prototype", "interact_prototype",
-            "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
+            "inspect_prototype", "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality",
             "apply_variation", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype",
         ]
         for tool in tools {

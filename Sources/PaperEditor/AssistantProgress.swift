@@ -8,6 +8,7 @@ public enum AssistantProgress {
     /// The line shown as soon as a call begins, before any of it is written.
     public static func starting(_ tool: String) -> String {
         switch tool {
+        case "inspect_prototype": "Inspecting the prototype…"
         case "get_document": "Reading the document…"
         case "edit_document": "Planning changes…"
         case "view_prototype": "Getting ready to look…"
