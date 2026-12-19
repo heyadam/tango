@@ -1418,7 +1418,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                let sample = runtime.patchProfiler?.samples[runtime.inspectionMap?(node.id) ?? node.id] {
                 let label = TimingLabel(sample.averageMilliseconds)
                 timingLabels[node.id] = label
-                let rect = CGRect(x: frame.maxX - (iconOnRight ? 76 : 58), y: header.midY - 7, width: 52, height: 14)
+                let trailing = iconOnRight ? iconRect.minX - 2 : frame.maxX - 6
+                let width = ceil((label.text as NSString).size(withAttributes: [.font: PatchStyle.subtitleFont]).width) + 8
+                let rect = CGRect(x: trailing - width, y: header.midY - 7, width: width, height: 14)
                 textWidth = max(0, rect.minX - frame.minX - textInset - 2)
                 (label.level == 2 ? NSColor.systemRed : label.level == 1 ? .systemOrange : .systemIndigo).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
@@ -1996,12 +1998,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private func suggest(at point: CGPoint, ref: PortRef, output: Bool) {
         let anchor = viewRect(CGRect(origin: point, size: CGSize(width: 1, height: 1)))
         guard window != nil, bounds.intersects(anchor) else { return }
+        let location = store.patchLocation
+        let choices = store.suggestions(at: ref, output: output)
+        guard !choices.isEmpty else { NSSound.beep(); return }
         popover?.close()
         let picker = NSPopover()
         picker.behavior = .transient
-        let location = store.patchLocation
-        let choices = store.suggestions(at: ref, output: output)
-        guard !choices.isEmpty else { return }
         picker.contentViewController = NSHostingController(rootView: GraphSearchList(
             prompt: output ? "Connect to an input" : "Connect from an output", items: choices, title: { $0.name },
             detail: { item, query in
