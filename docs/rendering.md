@@ -474,6 +474,10 @@ The bundled gallery includes the following scenes (spec 7.11 and 8).
 
 ## Icons, fonts and photos
 
+**Clone View** (§7.8) is attached to the source and emits a live Image reference per repeated view. An empty source loop produces no copies and resumes when rows return. Image values of the form `clone:<view UUID>:<nonnegative row>` reference the local view even when supplied as text. Malformed references follow normal image lookup. Wire the patch to an Image view to give the mirror its own frame, transforms and styling. LayerRenderer draws visible source subtrees after synchronizing the frame and shares a capture across destinations. To prevent recursive feedback the capture omits mirrors inside a source. This is a live rendering reference, not an asset for export. Bitmap readback may wait for the GPU. The longest side is capped at 2,048 pixels and all mirrors share a 16-megapixel budget per frame.
+
+**Image Info** (§7.7) reads a decoded picture through the host’s PictureStore. Width and height are points, with scale inferred from an @2x or @3x filename suffix, otherwise 1. Dominant Color samples a 24 × 24 sRGB thumbnail and averages the most common RGB bucket. The bounded cache holds weak image identities so replacing a picture refreshes its metadata. Missing pictures report Ready off and zero dimensions.
+
 **Snapshot** (`snapshot`) attaches to a view. A Capture pulse queues the view and loop row in the runtime. After drawing, `PrototypeHost.renderCurrent` renders that layer’s bounds and children into an RGBA bitmap at the renderer’s scale. The next tick publishes a temporary `snapshot:` picture name on Image and pulses Captured. A missing or oversized layer pulses Failed and leaves the previous name intact. Pictures share the bounded in-memory cache with fetched images. They are local to the host and are never written to the document.
 
 Not in the product spec. Icon sets, typefaces and stock photos from outside the app, as patches and as values a view stores. What is shipped and what is fetched follows each one's licence and terms:
@@ -648,3 +652,11 @@ Renders the iPhone 18 Pro hardware chassis (`PhoneFrameGeometry.swift`, `PhoneFr
   - The main actor presents successful completions in order. The displayed surface and all pending surfaces stay reserved. A failed command leaves the last good surface on screen. Its queued dependents drain without presentation. The next scene draw rebuilds the top-level acceleration structure and bindings and starts new shadow, refinement and temporal histories.
   - `LayerRenderer.finishGPUWork` shows what is still in flight before a picture is taken.
   - With two surfaces, live frames could be shown unfinished and drawn into while still on screen.
+
+Mirrors of unchanged plain view and ellipse subtrees reuse their last bitmap at the same scale. Media, shaders and other dynamic content are captured afresh, with a shared GPU wait. A source containing effects is drawn with empty mirror destinations before capture, then shaders and backdrops see the finished mirrors. Missing, zero-sized or over-budget sources leave their destinations clear. The capture limit is shared in first-use order.
+
+Image Info checks the host on every tick. The host wakes on picture arrival, so missing assets need no polling loop. Decoded assets and retained pictures keep the same image identity until replacement or eviction. Only file-style names conventionally carry the scale suffix.
+
+For a mirror containing effects the renderer draws the source effects first, including the earlier passes needed for backdrop readers. Those passes can run twice in that frame. Other effects run once. Plain subtree cache entries use a bottom-up fingerprint. The renderer logs a change in the count of skipped sources. Repeated Image Info lookups for the same name share one host query per tick.
+
+PrototypeHost.answer retains a fetched image before waking the host. AI delivery also wakes it. Completing a Snapshot sets needsFrame for its next output. The 128 most recently used metadata samples track the identity of pictures held by the asset, camera and retained-picture caches. Eviction, a new camera frame or replacement under the same name can require resampling.

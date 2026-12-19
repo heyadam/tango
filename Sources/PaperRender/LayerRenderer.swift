@@ -2,6 +2,7 @@ import CoreImage
 import CoreText
 import Foundation
 import Metal
+import OSLog
 import PaperEngine
 import PaperModel
 import QuartzCore
@@ -30,6 +31,15 @@ public final class LayerRenderer {
         let instance: Int
     }
 
+    private static func mirrorKey(_ name: String) -> Key? {
+        let pieces = name.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        guard pieces.count == 3, let id = UUID(uuidString: String(pieces[1])),
+              let row = Int(pieces[2]), row >= 0 else { return nil }
+        return Key(id: id, instance: row)
+    }
+
+    private var mirrorOrder: [Key] = []
+    private var mirrors: [Key: [CALayer]] = [:]
     private var layers: [Key: CALayer] = [:]
     private var kinds: [Key: LayerKind] = [:]
     /// For a view that clips its content and also casts a shadow: the layer inside it that
@@ -257,6 +267,112 @@ public final class LayerRenderer {
         }
     }
 
+    /// A transparent still of a subtree, shared by Snapshot and Clone View.
+    public func picture(of layer: CALayer, scale: CGFloat, includesRoot: Bool = false) -> CGImage? {
+        finishGPUWork()
+        return capture(layer, scale: scale, includesRoot: includesRoot)
+    }
+
+    private func capture(_ layer: CALayer, scale: CGFloat, includesRoot: Bool = false) -> CGImage? {
+        let width = (layer.bounds.width * scale).rounded(.down), height = (layer.bounds.height * scale).rounded(.down)
+        guard width >= 1, height >= 1, width <= 8192, height <= 8192,
+              let context = CGContext(
+                  data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        // Subtrees omit the Mac renderer's flipped root. On iOS the whole tree is y-down.
+        #if canImport(AppKit)
+        let flip = !includesRoot
+        #else
+        let flip = true
+        #endif
+        if flip {
+            context.translateBy(x: 0, y: height)
+            context.scaleBy(x: 1, y: -1)
+        }
+        context.scaleBy(x: scale, y: scale)
+        layer.render(in: context)
+        return context.makeImage()
+    }
+
+    private typealias CachedMirror = (stamp: Int, scale: CGFloat, image: CGImage)
+    private var mirrorCache: [Key: CachedMirror] = [:]
+    private var skippedMirrors = 0
+
+    // One postorder walk. Each plain subtree contributes a fingerprint to its parent,
+    // so overlapping sources do not retain or repeatedly compare entire resolved trees.
+    private func updateMirrors(_ tree: ResolvedLayer, drawEffects: (Set<ObjectIdentifier>?) -> Void) {
+        guard !mirrors.isEmpty else { mirrorCache.removeAll(); skippedMirrors = 0; return }
+        var stamps: [Key: Int] = [:]
+        var effects = Set<ObjectIdentifier>()
+        func collect(_ node: ResolvedLayer, inside: Bool) -> Int? {
+            let key = Key(id: node.id, instance: node.instance)
+            let source = mirrors[key] != nil
+            let included = source || inside
+            let effect = node.shader != nil || node.value(.backgroundBlur).numberValue > 0
+            if included, effect, let layer = layers[key] { effects.insert(ObjectIdentifier(layer)) }
+            var cacheable = included && !effect && (node.kind == .view || node.kind == .ellipse)
+                && node.scene == nil && node.drawing == nil
+            var hash = Hasher()
+            for child in node.children {
+                if let stamp = collect(child, inside: included) { hash.combine(stamp) }
+                else { cacheable = false }
+            }
+            guard cacheable else { return nil }
+            var leaf = node
+            leaf.children = []
+            hash.combine(leaf)
+            let stamp = hash.finalize()
+            if source { stamps[key] = stamp }
+            return stamp
+        }
+        _ = collect(tree, inside: false)
+        var next: [Key: CachedMirror] = [:]
+        if !effects.isEmpty { drawEffects(effects) }
+        var waited = false
+        defer {
+            mirrors.removeAll(keepingCapacity: true)
+            mirrorOrder.removeAll(keepingCapacity: true)
+        }
+        var captures: [Key: CGImage] = [:]
+        var pixels = 16_777_216.0
+        for key in mirrorOrder {
+            guard let source = layers[key] else { continue }
+            let side = max(source.bounds.width, source.bounds.height)
+            guard side.isFinite, side > 0 else { continue }
+            let scale = min(contentsScale, 2048 / side)
+            let cost = source.bounds.width * scale * source.bounds.height * scale
+            guard cost.isFinite, cost > 0, cost <= pixels else { continue }
+            pixels -= cost
+            let cache = stamps[key] != nil
+            if cache, let previous = mirrorCache[key], previous.scale == scale, previous.stamp == stamps[key] {
+                captures[key] = previous.image
+                next[key] = previous
+                continue
+            }
+            if !cache && !waited {
+                finishGPUWork()
+                waited = true
+            }
+            if let image = capture(source, scale: scale) {
+                captures[key] = image
+                if let stamp = stamps[key] { next[key] = (stamp, scale, image) }
+            }
+        }
+        let skipped = mirrors.count - captures.count
+        if skipped > 0, skipped != skippedMirrors {
+            Logger(subsystem: "Tango", category: "Clone View").warning("Skipped \(skipped) missing, empty or over-budget mirror sources")
+        }
+        skippedMirrors = skipped
+        mirrorCache = next
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (key, targets) in mirrors {
+            for target in targets { target.contents = captures[key] }
+        }
+        CATransaction.commit()
+    }
+
     public func render(_ tree: ResolvedLayer) {
         needsRefinement = false
         sceneModels.removeAll(keepingCapacity: true)
@@ -335,45 +451,63 @@ public final class LayerRenderer {
             draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, canSkip: behind.isEmpty, resolveModel: resolveModel)
             if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
         }
-        for item in plain {
-            item.surface.draw(item.shader, size: item.size, scale: contentsScale, textureURL: shaderTextureURL, timing: timing, synchronous: waits)
-            if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
-        }
-        for (index, reader) in behind.enumerated() {
-            switch reader {
-            case let .blur(view, backdrop, radius, _):
-                drawBackdrop(backdrop, behind: view, radius: radius)
-            case let .glass(surface, shader, size, view, _):
-                let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
-                let reach = LayerRenderer.behindMargin * zoom(of: view)
-                let area = view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach)
-                var texture: MTLTexture?
-                if isOnScreen(view), let compiler = ShaderCompiler.shared {
-                    if usesMetalBackdrop {
-                        let backdrop = surface.backdrop ?? GlassBackdrop()
-                        surface.backdrop = backdrop
-                        texture = backdrop.draw(below: view, in: rootLayer, area: area, scale: scale, latest: latest, compiler: compiler)
+        func drawEffects(_ sources: Set<ObjectIdentifier>?) {
+            // Backdrop readers depend on earlier panes. Restrict the prepass to that
+            // prefix and source effects. Ordinary shaders elsewhere need only the final pass.
+            let lastReader = sources.flatMap { ids in behind.lastIndex { ids.contains(ObjectIdentifier($0.view)) } }
+            let lastOrder = lastReader.map { behind[$0].order } ?? -1
+            for item in plain {
+                if let sources, item.order > lastOrder, !sources.contains(ObjectIdentifier(item.view)) { continue }
+                item.surface.draw(item.shader, size: item.size, scale: contentsScale, textureURL: shaderTextureURL, timing: timing, synchronous: waits)
+                if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
+            }
+            for (index, reader) in behind.enumerated() {
+                if sources != nil, index > (lastReader ?? -1) { break }
+                switch reader {
+                case let .blur(view, backdrop, radius, _):
+                    drawBackdrop(backdrop, behind: view, radius: radius)
+                case let .glass(surface, shader, size, view, _):
+                    let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
+                    let reach = LayerRenderer.behindMargin * zoom(of: view)
+                    let area = view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach)
+                    var texture: MTLTexture?
+                    if isOnScreen(view), let compiler = ShaderCompiler.shared {
+                        if usesMetalBackdrop {
+                            let backdrop = surface.backdrop ?? GlassBackdrop()
+                            surface.backdrop = backdrop
+                            texture = backdrop.draw(below: view, in: rootLayer, area: area, scale: scale, latest: latest, compiler: compiler)
+                        }
+                        if texture == nil {
+                            if !waits { finishGPUWork() }
+                            texture = picture(of: area, without: view, scale: scale).flatMap { compiler.texture(from: $0.context) }
+                        }
                     }
-                    if texture == nil {
-                        if !waits { finishGPUWork() }
-                        texture = picture(of: area, without: view, scale: scale).flatMap { compiler.texture(from: $0.context) }
-                    }
+                    // Even with a bitmap reader, the final pane has no CPU reader after it.
+                    let waitForPane = waitsForGPU || (waits && index + 1 < behind.count)
+                    surface.draw(
+                        shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
+                        textureURL: shaderTextureURL, timing: timing, synchronous: waitForPane
+                    )
+                    if !waits { latest[ObjectIdentifier(surface.display)] = surface.latest }
                 }
-                // Even with a bitmap reader, the final pane has no CPU reader after it.
-                let waitForPane = waitsForGPU || (waits && index + 1 < behind.count)
-                surface.draw(
-                    shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
-                    textureURL: shaderTextureURL, timing: timing, synchronous: waitForPane
-                )
-                if !waits { latest[ObjectIdentifier(surface.display)] = surface.latest }
             }
         }
+        // First solve dependencies with blank mirrors, then let shaders and backdrop
+        // readers consume the captured images. Never capture a second generation.
+        updateMirrors(tree, drawEffects: drawEffects)
+        drawEffects(nil)
     }
 
     /// A view that reads what is drawn behind it: one that blurs it, or a shader that asks for it.
     enum BehindReader {
         case blur(view: CALayer, backdrop: CALayer, radius: CGFloat, order: Int)
         case glass(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer, order: Int)
+
+        var view: CALayer {
+            switch self {
+            case let .blur(view, _, _, _), let .glass(_, _, _, view, _): view
+            }
+        }
 
         var order: Int {
             switch self {
@@ -993,11 +1127,18 @@ public final class LayerRenderer {
 
         case .image:
             let name = node.value(.image).textValue
-            layer.contents = name.isEmpty ? nil : imageProvider?(name)
+            let mirror = name.hasPrefix("clone:") ? Self.mirrorKey(name) : nil
+            if let key = mirror {
+                if mirrors[key] == nil { mirrorOrder.append(key) }
+                mirrors[key, default: []].append(layer)
+                layer.contents = nil
+            } else {
+                layer.contents = name.isEmpty ? nil : imageProvider?(name)
+            }
             // Gray says there is no picture. One that is on its way (a fetched photo, a
             // picture an AI patch makes) leaves what is behind it showing, such as the
             // photo's color; a missing asset is still gray.
-            let pending = name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
+            let pending = mirror != nil || name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
             layer.backgroundColor = layer.contents == nil && !pending ? ColorValue(white: 0.9).cgColor : nil
             layer.contentsGravity = .resizeAspectFill
             layer.cornerRadius = cornerRadius

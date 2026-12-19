@@ -18,6 +18,62 @@ import UIKit
 public final class PictureStore {
     public init() {}
 
+    // Keep only weak identities so metadata never extends the life of a decoded image.
+    private final class Sample {
+        weak var image: CGImage?
+        let info: PictureInfo
+        init(_ image: CGImage, _ info: PictureInfo) { self.image = image; self.info = info }
+    }
+    private var samples: [String: Sample] = [:]
+    private var sampleOrder: [String] = []
+    private(set) var metadataSamples = 0
+
+    func info(for image: CGImage, named name: String) -> PictureInfo {
+        // The decoded, kept and camera caches own these images. Identity also catches
+        // a new camera frame or a same-name replacement of exactly the same dimensions.
+        if let sample = samples[name], sample.image === image {
+            Self.touch(name, in: &sampleOrder)
+            return sample.info
+        }
+        metadataSamples += 1
+        let stem = (name as NSString).deletingPathExtension.lowercased()
+        let scale = stem.hasSuffix("@3x") ? 3.0 : stem.hasSuffix("@2x") ? 2.0 : 1.0
+        let info = PictureInfo(width: Double(image.width) / scale, height: Double(image.height) / scale,
+                               scale: scale, color: dominantColor(image))
+        if samples[name] != nil {
+            Self.touch(name, in: &sampleOrder)
+        } else {
+            if sampleOrder.count >= 128 { samples[sampleOrder.removeFirst()] = nil }
+            sampleOrder.append(name)
+        }
+        samples[name] = Sample(image, info)
+        return info
+    }
+
+    /// Group a small thumbnail into RGB buckets. Average the winning bucket, ignoring transparent pixels.
+    private func dominantColor(_ image: CGImage) -> ColorValue {
+        let side = 24
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+            let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return .clear }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var buckets = Array(repeating: SIMD4<Int32>.zero, count: 512)
+        var best = 0
+        for i in stride(from: 0, to: side * side * 4, by: 4) {
+            let alpha = Int(pixels[i + 3])
+            guard alpha > 32 else { continue }
+            let r = Int(pixels[i]) * 255 / alpha, g = Int(pixels[i+1]) * 255 / alpha, b = Int(pixels[i+2]) * 255 / alpha
+            let bin = (min(255, r) >> 5) * 64 + (min(255, g) >> 5) * 8 + (min(255, b) >> 5)
+            buckets[bin] &+= SIMD4(Int32(r), Int32(g), Int32(b), 1)
+            if buckets[bin].w > buckets[best].w { best = bin }
+        }
+        let bucket = buckets[best]
+        guard bucket.w > 0 else { return .clear }
+        let total = Double(bucket.w) * 255
+        return ColorValue(red: Double(bucket.x) / total, green: Double(bucket.y) / total, blue: Double(bucket.z) / total)
+    }
+
     private var fields: [String: (CGImage, SceneHeightField)] = [:]
 
     /// Only the Surface Sample patch needs CPU access to a relief map.
