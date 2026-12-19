@@ -425,3 +425,5 @@ An optional PatchProfiler samples input gathering and patch work with a host-sup
 Momentum gives Stop precedence over Tracking and Tracking over Launch. A stationary hold expires measured velocity after 60 ms, without keeping the Viewer active indefinitely. An explicit launch with zero velocity can still snap. Convert Position repeats to the longer of the source, destination and input rows. Duplicate names require a View ID. The coordinate lookup is reused across unchanged layouts.
 
 With a Convert Position reader, each tick compares the resolved geometry in tree order, linear in the number of resolved views even on a static frame. A change rebuilds the coordinate maps. Without a reader there is no comparison.
+
+For agent inspection, a view with no compiled frame outputs can report its measured values on demand. The query reads the resolved tree using the same repetition indexing as compiled outputs. It does not mutate the graph or request another frame. Already connected outputs retain their ordinary one-frame latency.

@@ -100,6 +100,7 @@ public struct AssistantToolbox {
         // person's change and this one stay separate and in order.
         if ["edit_document", "undo", "redo", "mark_baseline", "get_changes"].contains(name) { store.finishInteractive() }
         switch name {
+        case "inspect_prototype": return inspectPrototype(input)
         case let diagnostic where Self.diagnosticNames.contains(diagnostic):
             do {
                 let id = try input["scene"].map { try layerID($0, Batch()) }
@@ -1127,6 +1128,12 @@ public struct AssistantToolbox {
         throw Problem("No view \"\(key)\". Use an id from get_document, a ref, or \"screen\".")
     }
 
+    func inspectionNode(_ key: String) throws -> PatchNode {
+        let id = try nodeID(key, Batch())
+        guard let node = store.document.graph.node(id) else { throw Problem("Missing patch.") }
+        return node
+    }
+
     private func nodeID(_ any: Any?, _ batch: Batch) throws -> NodeID {
         guard let key = any as? String, !key.isEmpty else { throw Problem("Missing patch.") }
         let all = store.document.graph.nodes
@@ -1146,6 +1153,10 @@ public struct AssistantToolbox {
         // A view is a patch too, and is named the way views are.
         if let layer = try? layerID(key, batch), let view = store.viewNode(for: layer) { return view.id }
         throw Problem("No patch or view \"\(key)\". Use an id from get_document or a ref.")
+    }
+
+    func inspectionPorts(_ node: PatchNode) -> NodePorts {
+        NodePorts(inputs: inputs(of: node), outputs: outputs(of: node))
     }
 
     /// The inputs a cable may go into. For a view: the properties its kind has, x, y, width

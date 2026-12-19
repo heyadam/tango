@@ -169,6 +169,8 @@ public final class DocumentStore {
         }
     }
 
+    @ObservationIgnored let inspectionHistory = InspectionHistory()
+
     /// Counts changes of `fullDocument`, so what is worked out from it (and SwiftUI views
     /// checking whether a snapshot still matches) is kept without comparing whole documents.
     public private(set) var documentRevision = 0
@@ -212,15 +214,31 @@ public final class DocumentStore {
         scope.flatMap { fullDocument.inside(of: $0) } ?? fullDocument
     }
 
+    @ObservationIgnored private(set) var assetStamps: [String: Int] = [:]
     private(set) var assetRevision = 0
     public var assets: [String: Data] {
         didSet {
+            // The byte content of two different files can have the same Data hash.
+            // Compare changed storage at write time. Reimporting an equal-sized file may
+            // require a byte comparison. Inspection itself only reads the resulting stamps.
             assetRevision &+= 1
+            for name in oldValue.keys where assets[name] == nil { assetStamps[name] = nil }
+            for (name, data) in assets {
+                if let old = oldValue[name], Self.sameAsset(old, data) { continue }
+                assetStamps[name] = assetRevision
+            }
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
             modelProblems = [:]
             onPackageChange?(package)
         }
+    }
+
+    /// Dictionary copies share the backing store of unchanged large files.
+    static func sameAsset(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        let shared = a.withUnsafeBytes { lhs in b.withUnsafeBytes { rhs in lhs.baseAddress == rhs.baseAddress } }
+        return shared || a == b
     }
 
     /// The fetched fonts and icons each Viewer or Canvas renderer drew in its last render,
@@ -865,7 +883,10 @@ public final class DocumentStore {
     }
 
     private func syncRuntimeScope() {
-        guard let runtime else { return }
+        if let runtime { configureInspection(runtime) }
+    }
+
+    func configureInspection(_ runtime: Runtime) {
         guard let scope, let definition = fullDocument.component(scope) else {
             runtime.inspectionMap = nil
             return

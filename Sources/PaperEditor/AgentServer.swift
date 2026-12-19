@@ -589,6 +589,8 @@ public final class AgentServer {
     ## Bringing a screen in
 
     - Read the code for the screen and everything it uses: subviews, theme and token files, the model its data comes from.
+    - Use `inspect_prototype` for incremental changes, resolved geometry, patch values or performance. \
+    Reuse the cursor in the same mode and scope. Refresh on resync_required.
     - Call `get_document`. If the document already has views in it, ask the person to open a new one \
     (File > New) rather than building over their work.
     - Give the screen the device's size with `set_properties` on "screen", then build with `edit_document`.
@@ -956,6 +958,16 @@ public final class AgentServer {
             ],
             required: ["steps"], readOnly: true
         ),
+        tool("inspect_prototype", "Read-only. changes returns edited entities in the current scope. render_tree returns resolved screen bounds and repetitions. For either, pass the last cursor as since for a delta. runtime_values reads a patch or view by id or exact name. Isolated previews sample up to three ticks and may still be moving. performance diagnoses CPU costs with a 100 ms soft budget checked between ticks. Startup and individual ticks can exceed it.",
+             [
+                "mode": ["type": "string", "enum": ["changes", "render_tree", "runtime_values", "performance"]] as [String: Any],
+                "baseline_only": ["type": "boolean", "description": "For changes or render_tree, save a cursor without listing entries. If a delta exceeds 500 entries or the byte limit, resync_required means no new cursor. Re-read the document as needed. Omit since and set baseline_only to track future changes only."],
+                "since": ["type": "string", "description": "Cursor from this mode, document and editing scope."],
+                "patch": ["type": "string", "description": "For runtime_values, a patch or view id from get_document, or a unique name."],
+                "port": ["type": "string", "description": "Optional port id for runtime_values."],
+                "row": ["type": "integer", "minimum": 0, "maximum": 9999, "description": "Zero-based loop row for runtime_values."] as [String: Any],
+                "frames": ["type": "integer", "minimum": 1, "maximum": 60, "description": "Sample count for performance. Default 12."] as [String: Any],
+             ], required: ["mode"], readOnly: true),
         tool("profile_scene", "Profile a fresh 1× 3D replay. Returns frame and GPU timings, stage samples, effective settings, memory and rejected counts. Read-only.",
              replayInputs, readOnly: true),
         tool("capture_debug_view", "Return the normal PNG and diagnostic PNG for the same replay index, with legend and fallback reasons. Unavailable views omit their PNG.",
