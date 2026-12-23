@@ -9,7 +9,7 @@ import PaperModel
 @Suite struct SharedPrototypeDocumentTests {
     @Test func aSharedPrototypeOpensAndIsSavedAsAPackage() async throws {
         #expect(PaperDocument.readableContentTypes.contains(.tangoPrototype))
-        #expect(PaperDocument.writableContentTypes == [.tango])
+        #expect(PaperDocument.writableContentTypes == [.tango, .tangoLibrary])
         // What the type conforms to and its extension come from the app's Info.plist
         // (project.yml), which a test process does not have.
         #expect(UTType.tangoPrototype.identifier == "com.tango.prototype")

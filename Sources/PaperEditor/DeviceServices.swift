@@ -17,9 +17,17 @@ final class DeviceServices: NSObject {
     var activeCapabilities: Set<DeviceCapability> { active }
     var isClockRunning: Bool { clock != nil }
 
-    init(runtime: Runtime) {
+    private let voiceInput: VoiceInput
+
+    init(runtime: Runtime, voiceInput: VoiceInput = VoiceInput()) {
+        self.voiceInput = voiceInput
         self.runtime = runtime
         super.init()
+        voiceInput.onMonitorInterrupted = { [weak self] in
+            guard let self, self.active.contains(.microphone) else { return }
+            if let runtime = self.runtime { AudioReading().publishMicrophone(to: runtime) }
+            self.startMicrophone()
+        }
     }
 
     isolated deinit {
@@ -208,59 +216,26 @@ final class DeviceServices: NSObject {
 
     // MARK: Microphone
 
-    private var audio: AVAudioEngine?
-
     private func startMicrophone() {
         set("microphone.available", .bool(false))
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
             Task { @MainActor in
-                guard let self, granted, self.active.contains(.microphone), self.audio == nil else { return }
-                let engine = AVAudioEngine()
-                let input = engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                guard format.channelCount > 0, format.sampleRate > 0 else { return }
-                Self.installLevelTap(on: input, format: format) { [weak self] level in
-                    Task { @MainActor in
-                        // A level measured just before the microphone stopped is not told.
-                        guard let self, self.active.contains(.microphone), self.audio === engine else { return }
-                        self.set("microphone.level", .number(level))
-                    }
-                }
+                guard let self, granted, self.active.contains(.microphone) else { return }
                 do {
-                    try engine.start()
-                    self.audio = engine
+                    try self.voiceInput.monitor { [weak self] reading in
+                        guard let self, let runtime = self.runtime else { return }
+                        reading.publishMicrophone(to: runtime)
+                        self.onChange?()
+                    }
                     self.set("microphone.available", .bool(true))
-                } catch {
-                    input.removeTap(onBus: 0)
-                }
+                } catch { self.set("microphone.available", .bool(false)) }
             }
         }
     }
 
-    /// Installs the audio tap from a nonisolated context so the AVFAudio callback closure
-    /// does not inherit `@MainActor` isolation under `defaultIsolation(MainActor.self)`.
-    private nonisolated static func installLevelTap(
-        on input: AVAudioInputNode,
-        format: AVAudioFormat,
-        report: @escaping @Sendable (Double) -> Void
-    ) {
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-            var sum: Float = 0
-            for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-            let rms = (sum / Float(buffer.frameLength)).squareRoot()
-            // Map roughly -50 dB…0 dB onto 0…1.
-            let decibels = 20 * log10(max(rms, 0.000_01))
-            let level = Double(min(max((decibels + 50) / 50, 0), 1))
-            report(level)
-        }
-    }
-
     private func stopMicrophone() {
-        audio?.inputNode.removeTap(onBus: 0)
-        audio?.stop()
-        audio = nil
-        set("microphone.level", .number(0))
+        voiceInput.stopMonitoring()
+        if let runtime { AudioReading().publishMicrophone(to: runtime) }
         set("microphone.available", .bool(false))
     }
 

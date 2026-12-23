@@ -532,7 +532,7 @@ struct QueuedRow: View {
             Image(systemName: "clock")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(AssistantStyle.dim)
-            Text("Queued")
+            Text(message.force3D ? "Queued · 3D" : "Queued")
                 .font(AssistantStyle.micro.weight(.medium))
                 .foregroundStyle(AssistantStyle.dim)
                 .padding(.horizontal, 5)

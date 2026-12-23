@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 extension UTType {
     /// A tango prototype: a package directory with `document.json` and assets.
     public nonisolated static let tango = UTType(exportedAs: "com.tango.document", conformingTo: .package)
+    public nonisolated static let tangoLibrary = UTType(exportedAs: "com.tango.library", conformingTo: .package)
     /// A shared prototype as one file: a stored zip of the package (`DocumentPackage(archive:)`).
     public nonisolated static let tangoPrototype = UTType(exportedAs: "com.tango.prototype", conformingTo: .data)
 }
@@ -20,12 +21,14 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
     /// saves it there, asking for the `.tangoz` type, which would put a package folder where
     /// the file was. Those writes are refused, so the `.tangoz` stays as it came and the
     /// person is told to use Save As, which asks for a `.tango` and writes one.
-    public static let readableContentTypes: [UTType] = [.tango, .tangoPrototype]
-    public static let writableContentTypes: [UTType] = [.tango]
+    public static let readableContentTypes: [UTType] = [.tango, .tangoLibrary, .tangoPrototype]
+    public static let writableContentTypes: [UTType] = [.tango, .tangoLibrary]
 
     /// The latest contents, readable from any thread: SwiftUI takes save snapshots off the
     /// main thread.
     private let latest: Mutex<DocumentPackage>
+    // Save As from a prototype can ask for several wrappers before SwiftUI reopens it.
+    private let libraryID = UUID()
     /// Created on first use, on the main actor.
     @MainActor public private(set) lazy var store: DocumentStore = {
         let package = latest.withLock { $0 }
@@ -77,6 +80,7 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
     /// (`SharedPrototypeOpening.openCopy`) and says what is wrong with it. Nothing of the
     /// file is read here, not even its size.
     static func package(from file: FileWrapper, contentType: UTType) throws -> DocumentPackage {
+        if contentType.conforms(to: .tangoLibrary) { return try DocumentPackage(library: file) }
         if contentType.conforms(to: .tangoPrototype) || file.isRegularFile { return DocumentPackage() }
         return try DocumentPackage(fileWrapper: file)
     }
@@ -98,15 +102,22 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
 
     public func fileWrapper(snapshot: DocumentPackage, configuration: WriteConfiguration) throws -> FileWrapper {
         try Self.writes(as: configuration.contentType)
+        if configuration.contentType.conforms(to: .tangoLibrary) {
+            var library = snapshot
+            if library.document.designSystem == nil {
+                library.document.designSystem = DesignSystem(id: libraryID, name: library.document.screen.name)
+            }
+            return try library.libraryWrapper()
+        }
         return try snapshot.fileWrapper()
     }
 
-    /// Refuses to write anything but a `.tango` package. A document opened from a `.tangoz`
+    /// Refuses writes to shared prototypes. A document opened from a `.tangoz`
     /// is autosaved and saved in place as a `.tangoz` (`contentType` is the type it was read
     /// as, and `existingFile` the one file, even for Save As, so only the type tells them
     /// apart): a package folder written there would destroy the file it came in.
     static func writes(as contentType: UTType) throws {
-        if !contentType.conforms(to: .tango) {
+        if !contentType.conforms(to: .tango), !contentType.conforms(to: .tangoLibrary) {
             throw CocoaError(.fileWriteUnsupportedScheme, userInfo: [
                 NSLocalizedDescriptionKey: "A shared prototype cannot be saved over the file it came in.",
                 NSLocalizedRecoverySuggestionErrorKey: "Choose File > Save As to keep it as a tango document.",

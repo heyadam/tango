@@ -101,19 +101,4 @@ extension ComponentLibrary {
         layer.shader = ShaderUse(source: SystemStyle.glassShader, inputs: ["radius": .number(radius)].merging(inputs) { _, new in new })
         return layer
     }
-
-    // MARK: Glass
-
-    /// A pane of Liquid Glass to put anything on: a floating button, a bar, a card.
-    static let glassPane: ViewTemplate = {
-        let root = glass("Glass", [
-            .size: size(220, 64), .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"),
-            .distribution: .text("Center"), .spacing: .number(10),
-            .shadowColor: .color(ColorValue(white: 0, alpha: 0.12)), .shadowRadius: .number(16), .shadowOffset: .point(Point2(x: 0, y: 6)),
-        ], radius: 32)
-        return template(
-            "Glass", "A pane of Liquid Glass: it bends and softens what is behind it and catches light on its rim. Put anything in it. Radius, Blur, Refraction, Rim, Tint and Shine are inputs on its patch; keep Radius the same as its corner radius.",
-            root: root, content: "Glass"
-        ) { _ in }
-    }()
 }

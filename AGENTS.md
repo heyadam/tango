@@ -67,6 +67,7 @@ Requires Xcode 27 / Swift 6.4 / macOS 27 (the iPhone player iOS 27) with its Met
 `papertool` drives the same code without showing a window:
 
 ```bash
+swift run papertool snapshot-ios <commit-sha>       # refresh the offline iOS snapshot from heyadam/tango-ios (docs/ios-shelf-and-player.md)
 swift run papertool examples                       # open and re-save every gallery file, upgraded (after a document format change)
 swift run papertool sample-video Sources/PaperGallery/Examples/VideoScrubbing.tango/assets/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]

@@ -15,6 +15,8 @@ public struct Document: Codable, Hashable, Sendable {
     public var graph: Graph
     /// Components this document defines or has taken from a library.
     public var components: [ComponentDefinition] = []
+    /// Set in editable design system sources. Prototypes carry only the definitions they use.
+    public var designSystem: DesignSystem?
     /// Set while this document is a sketch of something that lives in code: where it came
     /// from and how it looked when it was brought in.
     public var sketch: Sketch?
@@ -23,7 +25,7 @@ public struct Document: Codable, Hashable, Sendable {
     public var resizable = false
 
     /// `artboard` is what the root was called before version 3.
-    private enum CodingKeys: String, CodingKey { case version, screen, artboard, graph, components, sketch, resizable }
+    private enum CodingKeys: String, CodingKey { case version, screen, artboard, graph, components, sketch, resizable, designSystem }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -33,6 +35,7 @@ public struct Document: Codable, Hashable, Sendable {
             ?? container.decode(Layer.self, forKey: .artboard)
         graph = try container.decode(Graph.self, forKey: .graph)
         components = try container.decodeIfPresent([ComponentDefinition].self, forKey: .components) ?? []
+        designSystem = try container.decodeIfPresent(DesignSystem.self, forKey: .designSystem)
         sketch = try container.decodeIfPresent(Sketch.self, forKey: .sketch)
         resizable = try container.decodeIfPresent(Bool.self, forKey: .resizable) ?? false
         if version < 3 { upgradeToViews() }
@@ -50,6 +53,7 @@ public struct Document: Codable, Hashable, Sendable {
         try container.encode(screen, forKey: .screen)
         try container.encode(graph, forKey: .graph)
         try container.encode(components, forKey: .components)
+        try container.encodeIfPresent(designSystem, forKey: .designSystem)
         try container.encodeIfPresent(sketch, forKey: .sketch)
         if resizable { try container.encode(true, forKey: .resizable) }
     }

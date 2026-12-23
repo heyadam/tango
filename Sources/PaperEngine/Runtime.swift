@@ -314,10 +314,16 @@ public final class Runtime {
     /// should then tick the runtime again.
     public func update(ai id: UUID, _ update: AIUpdate) {
         guard openAIRequests[id] != nil else { return }
-        // Each partial holds the whole answer so far: only the newest is worth keeping.
-        if case .partial = update, case .partial? = aiUpdates[id]?.last {
+        // A partial holds the whole answer. Meters keep the newest level and the
+        // strongest peak between frames, without growing a queue behind a slow Viewer.
+        switch (aiUpdates[id]?.last, update) {
+        case (.partial?, .partial):
             aiUpdates[id]![aiUpdates[id]!.count - 1] = update
-        } else {
+        case let (.audio(old)?, .audio(new)):
+            let latest = AudioReading(level: new.level, peak: max(old.peak, new.peak), low: new.low,
+                                      mid: new.mid, high: new.high, frequency: new.frequency, waveform: new.waveform)
+            aiUpdates[id]![aiUpdates[id]!.count - 1] = .audio(latest)
+        default:
             aiUpdates[id, default: []].append(update)
         }
         switch update {

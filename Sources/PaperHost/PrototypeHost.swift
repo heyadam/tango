@@ -426,37 +426,51 @@ public final class PrototypeHost {
         return step(frames: refining ? 0 : 1, of: dt, waits: waits)
     }
 
-    /// Text for the Viewer and player. Keep the readout outside the prototype
-    /// so that neither glass nor a recording sees it.
-    public func showGPUTiming(_ update: ((String) -> Void)?) {
-        guard let update else {
-            renderer.onGPUTiming = nil
-            return
+    private var profiler: SceneProfiler?
+    public var sceneDebugMode: SceneDebugMode {
+        get { renderer.sceneDebugMode }
+        set {
+            guard newValue != renderer.sceneDebugMode else { return }
+            renderer.sceneDebugMode = newValue
+            onWake?()
         }
-        renderer.onGPUTiming = { timing in
-            func duration(_ ms: Double?) -> String {
-                ms.map { String(format: "%.2f ms", $0) } ?? "n/a"
-            }
-            let heaviest = timing.passes.sorted { ($0.milliseconds ?? 0) > ($1.milliseconds ?? 0) }
-            var lines = ["GPU  " + (heaviest.isEmpty ? "No passes" : duration(timing.total))]
-            for pass in heaviest.prefix(3) {
-                let name = pass.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                lines.append(String(name.prefix(15)) + "  " + duration(pass.milliseconds))
-            }
-            for scene in timing.scenes.prefix(2) {
-                lines.append("\(scene.draws) draws  \(scene.triangles) tris")
-                lines.append("\(scene.width)×\(scene.height)  \(scene.targetBytes / 1_048_576) MB targets")
-            }
-            update(lines.joined(separator: "\n"))
+    }
+
+    /// Count actual callbacks, including ones whose scene draw was coalesced.
+    public func displayCallback() { profiler?.displayCallback() }
+
+    /// Count completions while attached, sample detailed counters and repaint
+    /// the HUD at most four times per second. Do not drive idle frames.
+    public func showSceneDiagnostics(_ update: ((SceneDiagnosticsReport) -> Void)?) {
+        profiler = nil
+        renderer.onGPUTiming = nil
+        renderer.onFrameEncoded = nil
+        renderer.gpuTimingInterval = update == nil ? 0.25 : 0
+        renderer.stageTimingInterval = update == nil ? 0 : 0.25
+        renderer.measureGPUStages = update != nil
+        guard let update else { return }
+        let monitor = SceneProfiler(update: update)
+        profiler = monitor
+        renderer.onFrameEncoded = { [weak renderer, weak monitor] id, ms in
+            guard let renderer else { return }
+            monitor?.encoded(id: id, ms: ms, mode: renderer.sceneDebugMode, reasons: renderer.sceneDebugUnavailableReasons)
         }
-        runtime.setNeedsFrame()
+        renderer.onGPUTiming = { [weak monitor] timing in monitor?.receive(timing) }
+        renderer.requestDiagnosticFrame()
         onWake?()
+    }
+
+    public func showGPUTiming(_ update: ((String) -> Void)?) {
+        guard let update else { showSceneDiagnostics(nil); return }
+        showSceneDiagnostics { update($0.compactText) }
     }
 
     /// Advances `frames` frames of `dt` seconds each without rendering, for headless
     /// snapshot runs that only draw at `.look` beats.
     public func tick(frames: Int = 1, of dt: Double) {
+        let start = profiler == nil ? 0 : CACurrentMediaTime()
         for _ in 0..<max(frames, 0) { runtime.tick(dt: dt) }
+        profiler?.tickMS = (CACurrentMediaTime() - start) * 1000
         for effect in runtime.takeEffects() { onEffect?(effect) }
     }
 

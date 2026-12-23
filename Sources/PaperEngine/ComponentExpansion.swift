@@ -229,7 +229,14 @@ public enum ComponentExpansion {
                     while !broadcasts.contains(Key(scope: found, name: name(node), type: node.valueType ?? .number)), !found.isEmpty {
                         found.removeLast()
                     }
-                    nodes[index].inputs["name"] = .text(scoped(found, name(node)))
+                    // Library defaults belong outside the outermost instance. Resolve
+                    // them per use so a parent's Broadcast still wins for nested uses.
+                    if found.isEmpty, let fallback = node.inputs["libraryDefault"] {
+                        nodes[index].kind = "value"
+                        nodes[index].inputs = ["value": fallback]
+                    } else {
+                        nodes[index].inputs["name"] = .text(scoped(found, name(node)))
+                    }
                 }
             }
         }

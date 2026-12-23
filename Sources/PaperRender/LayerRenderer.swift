@@ -190,22 +190,69 @@ public final class LayerRenderer {
         CATransaction.commit()
     }
 
-    /// Sample at most four frames a second while the timing overlay is on.
-    /// Ignore late callbacks after a host disconnects or starts a new sample.
-    public var onGPUTiming: ((GPUTiming) -> Void)? {
-        didSet { nextSample = 0; sampleID &+= 1 }
+    #if os(macOS)
+    /// Explicit, bounded readback. No additional render targets on the live path.
+    package func frozenSceneImages() -> [SceneIntermediateImage] {
+        finishGPUWork()
+        let ordered = scenes.sorted {
+            ($0.key.id.uuidString, $0.key.instance) < ($1.key.id.uuidString, $1.key.instance)
+        }
+        return SceneIntermediateImage.capture(ordered.map(\.value))
     }
-    private var nextSample = 0.0
-    private var sampleID = 0
+    #endif
 
-    private func beginSample() -> GPUTimingSample? {
-        guard onGPUTiming != nil else { return nil }
-        let now = CACurrentMediaTime()
-        guard now >= nextSample else { return nil }
-        nextSample = now + 0.25
-        sampleID &+= 1
-        return GPUTimingSample { [weak self, sampleID] result in
-            guard let self, self.sampleID == sampleID else { return }
+    /// Display only. Each Viewer and snapshot has a distinct renderer.
+    public var sceneDebugMode: SceneDebugMode = .normal
+    public var sceneDebugUnavailableReasons: [String] {
+        if sceneDebugMode != .normal, scenes.isEmpty { return ["No 3D scene in this frame."] }
+        return scenes.values.compactMap(\.debugUnavailableReason).sorted()
+    }
+
+    /// Call after finishGPUWork, before attaching metadata to a readback.
+    package func hasPresentedScenes(in mode: SceneDebugMode) -> Bool {
+        scenes.values.allSatisfy { $0.hasPresented(mode) }
+    }
+
+    public func requestDiagnosticFrame() {
+        for surface in scenes.values { surface.requestDiagnosticFrame() }
+    }
+
+    /// Passive readback after finishGPUWork for benchmark runs without instruments.
+    public var scenePresentationIDs: Set<ObjectIdentifier> {
+        Set(scenes.values.compactMap { surface in
+            surface.display.contents.map { ObjectIdentifier($0 as AnyObject) }
+        })
+    }
+
+    /// Use a session token so a slow completion cannot enter another recording.
+    /// Multiple submissions within one session can finish out of order.
+    public var onGPUTiming: ((GPUTiming) -> Void)? {
+        didSet {
+            nextSample = 0
+            nextStageSample = 0
+            timingSession &+= 1
+            lastMeasuredScenes = []
+        }
+    }
+    public var gpuTimingInterval: Double = 0.25
+    public var measureGPUStages = false
+    public var stageTimingInterval: Double = 0
+    public var onFrameEncoded: ((UInt64, Double) -> Void)?
+    public private(set) var lastMeasuredScenes: [GPUTiming.Scene] = []
+    public private(set) var lastMeasuredMode = SceneDebugMode.normal
+    public private(set) var measuredFrameID: UInt64 = 0
+    private var nextSample = 0.0
+    private var nextStageSample = 0.0
+    private var timingSession: UInt64 = 0
+
+    private func beginSample(at now: Double) -> GPUTimingSample? {
+        guard onGPUTiming != nil, now >= nextSample else { return nil }
+        nextSample = now + gpuTimingInterval
+        measuredFrameID &+= 1
+        let stages = measureGPUStages && now >= nextStageSample
+        if stages { nextStageSample = now + stageTimingInterval }
+        return GPUTimingSample(frameID: measuredFrameID, measureStages: stages) { [weak self, timingSession] result in
+            guard let self, self.timingSession == timingSession else { return }
             self.onGPUTiming?(result)
         }
     }
@@ -215,8 +262,18 @@ public final class LayerRenderer {
         sceneModels.removeAll(keepingCapacity: true)
         usedModels.removeAll(keepingCapacity: true)
         defer { currentModels = currentModels.filter { usedModels.contains($0.key) } }
-        let timing = beginSample()
-        defer { timing?.finishIfReady() }
+        let start = onGPUTiming == nil ? 0 : CACurrentMediaTime()
+        let timing = beginSample(at: start)
+        defer {
+            if let timing {
+                lastMeasuredMode = sceneDebugMode
+                // A partial set of measurements cannot describe a frozen image.
+                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0
+                    && timing.cachedScenes == 0 ? timing.scenes : []
+                onFrameEncoded?(measuredFrameID, (CACurrentMediaTime() - start) * 1000)
+                timing.finishIfReady()
+            }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         drawing = []
@@ -275,7 +332,7 @@ public final class LayerRenderer {
             return url
         }
         for item in staged {
-            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, resolveModel: resolveModel)
+            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, canSkip: behind.isEmpty, resolveModel: resolveModel)
             if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
         }
         for item in plain {
@@ -334,11 +391,12 @@ public final class LayerRenderer {
     /// Whether drawing scene and shader views waits until the GPU has finished each frame.
     /// On (the default) for everything that reads a picture back right after a frame:
     /// `ViewerSnapshot`, papertool, recordings, thumbnails and tests. A host that only shows
-    /// its frames (a live Viewer's display link, the player) turns it off, and its frames
-    /// wait only until the GPU has them scheduled, which is enough for Core Animation to
-    /// show them. Background Blur still needs completed pixels. Call `finishGPUWork`
+    /// its frames (a live Viewer's display link, the player) turns it off. Live scenes
+    /// can skip superseded poses while the GPU is busy. Background Blur still
+    /// needs completed pixels. Call `finishGPUWork`
     /// before reading pixels after a frame that did not wait.
     public var waitsForGPU = true
+    public var refineSnapshots = false
 
     /// Waits until everything drawn so far is finished on the GPU.
     public func finishGPUWork() {
@@ -360,11 +418,13 @@ public final class LayerRenderer {
     private var models: SceneModels? { SceneRendering.shared?.models }
 
     private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?,
-                      synchronous: Bool, resolveModel: (String) -> URL?) {
+                      synchronous: Bool, canSkip: Bool, resolveModel: (String) -> URL?) {
         var scene = scene.applyingMaterials()
+        timing?.requestedQuality = scene.value("rayQuality").textValue
         let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
         if automatic { scene.values["rayQuality"] = .text("Reflections") }
-        let scale = automatic ? min(contentsScale, 1.5) : contentsScale
+        let temporal = movingPreview && !synchronous && scene.value("backdrop").boolValue && scene.value("temporal").textValue != "Off"
+        let scale = automatic && !temporal ? min(contentsScale, 1.5) : contentsScale
         // The Poly Haven files it shows are web assets the document keeps, as fonts are.
         if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
         for object in scene.objects {
@@ -414,7 +474,7 @@ public final class LayerRenderer {
             maps.normal = local("normalMap") ?? maps.normal
             maps.arm = local("armMap") ?? maps.arm
             let emission = local("emissionMap")
-            let height = object.shape == .plane || object.shape == .particles ? local("heightMap") : nil
+            let height = [SceneObject.Shape.plane, .sphere, .model, .particles].contains(object.shape) ? local("heightMap") : nil
             let mask = object.shape == .particles ? local("scatterMask") : nil
             guard !maps.all.isEmpty || emission != nil || height != nil || mask != nil else { continue }
             materials[object.id] = (maps, emission, height, mask)
@@ -432,7 +492,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            refine: !waitsForGPU && !movingPreview,
+            refine: refineSnapshots || (!waitsForGPU && !movingPreview), temporal: temporal, moving: movingPreview && canSkip, debugMode: sceneDebugMode,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [currentModels] object in
             files[object.id].flatMap { currentModels[$0]?.parts } ?? []

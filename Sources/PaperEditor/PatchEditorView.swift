@@ -2364,7 +2364,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: PatchLibraryView(
             registry: store.registry,
-            shelves: store.componentShelves,
+            shelves: store.componentShelves, store: store,
             selectedLayerName: store.selectedLayer.flatMap { $0.kind == .screen ? nil : $0.name },
             selectedLayerKind: store.selectedLayer?.kind,
             selectedLayerIsScreen: store.selectedLayer?.isPage ?? false,

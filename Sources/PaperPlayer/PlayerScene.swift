@@ -6,6 +6,7 @@ import PaperGallery
 import PaperHost
 import PaperLink
 import PaperModel
+import PaperRender
 import SwiftUI
 import UIKit
 
@@ -961,7 +962,6 @@ struct PlayingScreen: View {
     /// Whether that chat is up. The list owns it: it opens the chat with a new prototype.
     var designs: Binding<Bool> = .constant(false)
     let close: () -> Void
-    @State private var showsMenu = false
     /// The menu was asked for with the chat up: it comes once the chat has gone, since a
     /// view that presents a sheet presents nothing else.
     @State private var menuAfterChat = false
@@ -977,8 +977,16 @@ struct PlayingScreen: View {
     @State private var toastTask: Task<Void, Never>?
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
+    @State private var showsDebugMenu = false
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var showsMenu = UserDefaults.standard.string(forKey: "sceneDebug") == "menu"
+    @State private var showsGPUTiming = UserDefaults.standard.bool(forKey: "showSceneTiming")
+    @State private var debugMode = SceneDebugMode(rawValue: UserDefaults.standard.string(forKey: "sceneDebug") ?? "") ?? .normal
+    #else
+    @State private var showsMenu = false
     @State private var showsGPUTiming = false
-    @State private var gpuTiming = ""
+    @State private var debugMode = SceneDebugMode.normal
+    #endif
     /// How many times the person has brought up the menu: after a few, they know the way out.
     @AppStorage("menuGestureUses") private var menuGestureUses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1017,18 +1025,8 @@ struct PlayingScreen: View {
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
             .overlay(alignment: .top) {
-                if showsGPUTiming {
-                    Text(gpuTiming)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .padding(8)
-                        .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
-                        .allowsHitTesting(false)
-                        .onAppear {
-                            let label = $gpuTiming
-                            host.showGPUTiming { label.wrappedValue = $0 }
-                        }
-                        .onDisappear { host.showGPUTiming(nil) }
+                if showsGPUTiming || debugMode != .normal {
+                    PlayerDiagnostics(host: host, mode: debugMode, timing: showsGPUTiming)
                         .id(ObjectIdentifier(host))
                 }
             }
@@ -1137,9 +1135,18 @@ struct PlayingScreen: View {
                     Button("Design…") { openDesignSheet() }
                 }
                 Button(showsGPUTiming ? "Hide GPU Timing" : "Show GPU Timing") { showsGPUTiming.toggle() }
+                Button("3D Debug Views…") { showsDebugMenu = true }
+                if debugMode != .normal {
+                    Button("Normal Rendering") { debugMode = .normal }
+                }
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}
+            }
+            .confirmationDialog("3D Debug Views", isPresented: $showsDebugMenu, titleVisibility: .visible) {
+                ForEach(SceneDebugMode.allCases) { mode in
+                    Button(mode.title) { debugMode = mode }
+                }
             }
             // Split by default, with a compact peek detent for full-screen interaction and
             // a large detent for reading and answering questions.
@@ -1238,6 +1245,38 @@ private struct ThreeFingers: View {
                     }
             }
             Circle().fill(.white).frame(width: 22, height: 22)
+        }
+    }
+}
+
+private struct PlayerDiagnostics: View {
+    let host: PrototypeHost
+    let mode: SceneDebugMode
+    let timing: Bool
+    @State private var report: SceneDiagnosticsReport?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if timing {
+                Text(report?.compactText ?? "Waiting for a frame…")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+            }
+            if mode != .normal {
+                Text(mode.title).bold()
+                Text(report?.mode == mode ? report?.unavailable.first ?? mode.legend : mode.legend)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.white)
+        .padding(8)
+        .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal)
+        .allowsHitTesting(false)
+        .onChange(of: mode, initial: true) { _, mode in host.sceneDebugMode = mode }
+        .onAppear { host.showSceneDiagnostics { report = $0 } }
+        .onDisappear {
+            host.showSceneDiagnostics(nil)
+            host.sceneDebugMode = .normal
         }
     }
 }

@@ -136,6 +136,11 @@ public struct SceneMesh: Sendable, Hashable {
         return mesh
     }
 
+    /// A denser sphere only for displaced rock silhouettes.
+    public static func reliefSphere() -> SceneMesh {
+        capsule(radius: 0.5, height: 1, around: 256, rings: 64)
+    }
+
     /// Two half spheres joined by a tube; with the height twice the radius, a sphere.
     static func capsule(radius: Float, height: Float, around: Int = 48, rings: Int = 12) -> SceneMesh {
         var mesh = SceneMesh()

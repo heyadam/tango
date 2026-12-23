@@ -131,6 +131,12 @@ public enum AIUpdate: Sendable, Hashable {
     case partial(String)
     /// The microphone started or stopped recording for a transcription.
     case recording(Bool)
+    /// Measured at capture or playback time, never at synthesis time.
+    case audio(AudioReading)
+
+    public static func meter(level: Double, peak: Double) -> AIUpdate {
+        .audio(AudioReading(level: level, peak: peak))
+    }
     /// Speech started or finished playing.
     case playing(Bool)
     /// The answer: text for text, transcription and translation, JSON for objects, a
@@ -263,7 +269,7 @@ extension StandardPatches {
             kind: "aiSpeech",
             name: "Speak",
             category: .ai,
-            summary: "Says Text out loud in a natural voice with OpenAI. Speaking is on while it talks.",
+            summary: "Speaks with an on-device or OpenAI voice and measures the sound as it plays.",
             inputs: [
                 PortSpec("text", "Text", .text),
                 PortSpec("voice", "Voice", .text, .text(AIRequest.voices[0]), options: AIRequest.voices),
@@ -278,13 +284,13 @@ extension StandardPatches {
                 PortSpec("done", "Done", .pulse),
                 PortSpec("failed", "Failed", .pulse),
                 PortSpec("error", "Error", .text),
-            ]
+            ] + AudioReading.ports
         ),
         PatchDefinition(
             kind: "aiTranscribe",
             name: "Transcribe",
             category: .ai,
-            summary: "Listens while Record is on, then turns what it heard into text with OpenAI.",
+            summary: "Meters your voice while Record is on, then transcribes it on this Mac or with OpenAI.",
             inputs: [
                 PortSpec("record", "Record", .bool),
                 PortSpec("model", "Model", .text, .text(AIRequest.transcriptionModels[0]), options: AIRequest.transcriptionModels),
@@ -296,8 +302,8 @@ extension StandardPatches {
                 PortSpec("done", "Done", .pulse),
                 PortSpec("failed", "Failed", .pulse),
                 PortSpec("error", "Error", .text),
-            ]
-        ).device(.microphone, outputs: []),
+            ] + AudioReading.ports
+        ),
         PatchDefinition(
             kind: "aiObject",
             name: "Generate Object",
@@ -310,6 +316,7 @@ extension StandardPatches {
                 PortSpec("model", "Model", .text, .text(AIRequest.objectModels[0]), options: AIRequest.objectModels),
                 PortSpec("image", "Image", .text),
                 PortSpec("send", "Send", .pulse),
+                PortSpec("stop", "Stop", .pulse),
             ],
             outputs: [
                 PortSpec("object", "Object", .json),
@@ -586,17 +593,21 @@ extension Runtime {
 
         case .speech:
             let ports = ["speaking", "loading", "done", "failed", "error"]
-            func stop() {
-                for id in Set([state.pending, state.playing].compactMap({ $0 })) {
-                    send(AIRequest(id: id, task: .speech, phase: .cancel, model: model(3, AIRequest.speechModels[0])))
-                }
+            func clearVoice() {
                 state.pending = nil
                 state.playing = nil
                 set("speaking", .bool(false), in: ports)
                 set("loading", .bool(false), in: ports)
+                AudioReading().publish(in: &row)
+            }
+            func stop() {
+                for id in Set([state.pending, state.playing].compactMap({ $0 })) {
+                    send(AIRequest(id: id, task: .speech, phase: .cancel, model: model(3, AIRequest.speechModels[0])))
+                }
+                clearVoice()
             }
             if pulse(5) { stop() }
-            if pulse(4), !text(0).isEmpty {
+            else if pulse(4), !text(0).isEmpty {
                 stop()
                 let request = AIRequest(task: .speech, model: model(3, AIRequest.speechModels[0]), prompt: text(0), instructions: text(2), voice: text(1))
                 state.pending = request.id
@@ -613,15 +624,13 @@ extension Runtime {
                         set("loading", .bool(false), in: ports)
                     case .playing(true):
                         set("speaking", .bool(true), in: ports)
+                    case let .audio(reading) where row[0].boolValue:
+                        reading.publish(in: &row)
                     case .playing(false):
-                        state.playing = nil
-                        set("speaking", .bool(false), in: ports)
+                        clearVoice()
                         set("done", .pulse(true), in: ports)
                     case let .failed(problem):
-                        state.pending = nil
-                        state.playing = nil
-                        set("speaking", .bool(false), in: ports)
-                        set("loading", .bool(false), in: ports)
+                        clearVoice()
                         set("failed", .pulse(true), in: ports)
                         set("error", .text(problem), in: ports)
                     default:
@@ -632,6 +641,10 @@ extension Runtime {
 
         case .transcription:
             let ports = ["text", "recording", "loading", "done", "failed", "error"]
+            func silence() {
+                set("recording", .bool(false), in: ports)
+                AudioReading().publish(in: &row)
+            }
             let wanted = inputs.first?.boolValue ?? false
             if wanted, !state.recordingWanted {
                 if let pending = state.pending { send(AIRequest(id: pending, task: .transcription, phase: .cancel, model: state.recordingModel)) }
@@ -641,6 +654,7 @@ extension Runtime {
                 set("error", .text(""), in: ports)
                 send(request)
             } else if !wanted, state.recordingWanted, let pending = state.pending {
+                silence()
                 set("loading", .bool(true), in: ports)
                 send(AIRequest(id: pending, task: .transcription, phase: .stopRecording, model: state.recordingModel))
                 // Recording again before this is heard does not lose it.
@@ -653,15 +667,15 @@ extension Runtime {
                 let recording = id == state.pending
                 func ended() {
                     if recording { state.pending = nil } else { state.transcribing = nil }
-                    if recording || state.pending == nil { set("recording", .bool(false), in: ports) }
+                    if recording { silence() }
                     set("loading", .bool(state.transcribing != nil), in: ports)
                 }
                 for update in updates(id) {
                     switch update {
-                    case let .recording(on):
-                        // A let-go recording saying it stopped speaks for the patch only
-                        // when no new one has started.
-                        if recording || state.pending == nil { set("recording", .bool(on), in: ports) }
+                    case let .recording(on) where recording:
+                        if on { set("recording", .bool(true), in: ports) } else { silence() }
+                    case let .audio(reading) where recording && row[1].boolValue:
+                        reading.publish(in: &row)
                     case let .finished(heard, _):
                         ended()
                         set("text", .text(heard), in: ports)
@@ -679,8 +693,15 @@ extension Runtime {
         case .object:
             let ports = ["object", "loading", "done", "failed", "error"]
             let prompt = text(0), picture = text(4)
-            if pulse(5), !prompt.isEmpty || !picture.isEmpty {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .object, phase: .cancel, model: model(3, AIRequest.objectModels[0]))) }
+            if pulse(6) || (pulse(5) && (!prompt.isEmpty || !picture.isEmpty)) {
+                if let pending = state.pending {
+                    send(AIRequest(id: pending, task: .object, phase: .cancel, model: model(3, AIRequest.objectModels[0])))
+                }
+                if pulse(6) {
+                    state.pending = nil
+                    set("loading", .bool(false), in: ports)
+                    return
+                }
                 let request = AIRequest(task: .object, model: model(3, AIRequest.objectModels[0]), prompt: prompt, instructions: text(1), picture: picture, fields: text(2))
                 state.pending = request.id
                 // A new answer starts empty, as Generate Text's does: what was made for the

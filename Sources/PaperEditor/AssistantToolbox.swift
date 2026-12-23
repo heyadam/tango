@@ -11,6 +11,56 @@ public struct AssistantToolResult {
     public var text: String
     /// Images the model looks at, in order (JPEG for prototype views, PNG for comparisons).
     public var images: [Data]
+    var pendingDiagnostic: (@MainActor () async -> AssistantToolResult)?
+    var pendingShots: [@MainActor () -> Data?] = []
+    var previewOnly = false
+    var review: SceneReview.Capture?
+    private var heroMetrics: SceneDiagnostics.Metrics?
+
+    mutating func finishReview(sheet: Data?) {
+        guard let review else { return }
+        self.review = nil
+        guard !images.isEmpty else { return }
+        if let heroMetrics { review.notes += review.state.assess(heroMetrics, scene: review.scene) }
+        if let key = review.key, let sheet {
+            images = [sheet]
+            review.notes += "\nContact sheet in reading order · hero, alternate angle (+32°), center crop of hero."
+            if let yaw = review.yaw { review.notes += " Hero yaw \(Value.format(yaw))°." }
+            review.state.cached = (key, sheet, review.notes)
+        }
+        text += review.notes
+    }
+
+    /// Each shot owns a snapshot. Yield between renders without holding a
+    /// transaction or the chat’s temporary refs across a suspension.
+    mutating func finishShots() async {
+        if let pendingDiagnostic {
+            self = await pendingDiagnostic()
+            return
+        }
+        for render in pendingShots {
+            await Task.yield()
+            guard !Task.isCancelled, let jpeg = render() else {
+                images.removeAll()
+                text += "\nPreview unavailable."
+                if !previewOnly { isError = true }
+                break
+            }
+            appendShot(jpeg)
+        }
+        pendingShots.removeAll()
+        let sheet = review?.key != nil && images.count == 2
+            ? await SceneReview.compose(hero: images[0], alternate: images[1]) : nil
+        finishReview(sheet: sheet)
+    }
+    mutating func appendShot(_ image: Data) {
+        images.append(image)
+        if let metrics = SceneDiagnostics.metrics(image) {
+            if images.count == 1, review != nil { heroMetrics = metrics }
+            let note = "\nShot \(images.count) · " + metrics.summary
+            if let review { review.notes += note } else { text += note }
+        }
+    }
     public var image: Data? { images.first }
     public var isError = false
     /// One line for the chat, such as "Added 3 layers and 5 patches".
@@ -36,6 +86,9 @@ public struct AssistantToolbox {
     public let store: DocumentStore
     /// The undo menu's name for one batch of edits.
     public let editName: String
+    var preparation: ScenePreparation?
+    var sceneReview: SceneReview?
+    var sceneImportFolder = Self.sceneInbox
 
     public init(store: DocumentStore, editName: String = "Agent Edit") {
         self.store = store
@@ -47,8 +100,23 @@ public struct AssistantToolbox {
         // person's change and this one stay separate and in order.
         if ["edit_document", "undo", "redo", "mark_baseline", "get_changes"].contains(name) { store.finishInteractive() }
         switch name {
+        case let diagnostic where Self.diagnosticNames.contains(diagnostic):
+            do {
+                let id = try input["scene"].map { try layerID($0, Batch()) }
+                return try sceneDiagnostic(diagnostic, input: input, sceneID: id)
+            } catch {
+                return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not inspect scene")
+            }
         case "get_document":
-            return AssistantToolResult(text: Self.json(describe()), summary: "Read the document")
+            if let target = input["scene"] {
+                do {
+                    let id = try layerID(target, Batch())
+                    return try inspectScene(id, input)
+                } catch {
+                    return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not inspect scene")
+                }
+            }
+            return AssistantToolResult(text: Self.json(describe(fullScenes: input["full_scenes"] as? Bool == true)), summary: "Read the document")
         case "edit_document":
             let result = edit(input["operations"] as? [[String: Any]] ?? [])
             if let preview = input["preview"], !result.isError {
@@ -106,7 +174,7 @@ public struct AssistantToolbox {
     static func coordinate(_ n: Double) -> Any { n.isFinite ? n : NSNull() }
 
     /// The document being edited (or the inside of the component being edited) as compact JSON.
-    public func describe() -> [String: Any] {
+    public func describe(fullScenes: Bool = false) -> [String: Any] {
         let document = store.document
         let registry = store.registry
         var out: [String: Any] = [:]
@@ -136,7 +204,7 @@ public struct AssistantToolbox {
         case .device(let template): "\(template.name), \(dimensions)"
         case .custom: "Custom, \(dimensions)"
         }
-        out["views"] = describe(document.screen, in: document)
+        out["views"] = describe(document.screen, in: document, fullScenes: fullScenes)
         out["patches"] = document.graph.patches.map { node -> [String: Any] in
             var patch: [String: Any] = [
                 "id": Self.short(node.id), "kind": node.kind, "title": store.title(for: node),
@@ -181,7 +249,7 @@ public struct AssistantToolbox {
         return out
     }
 
-    func describe(_ layer: Layer, in document: PaperModel.Document) -> [String: Any] {
+    func describe(_ layer: Layer, in document: PaperModel.Document, fullScenes: Bool = true) -> [String: Any] {
         var out: [String: Any] = ["id": Self.short(layer.id), "name": layer.name, "kind": layer.type.rawValue]
         // One of the prototype's screens: it fills the device, and one shows at a time.
         if layer.isPage { out["screen"] = true }
@@ -229,7 +297,9 @@ public struct AssistantToolbox {
                 out["needs_extension"] = missing
             }
         }
-        if let scene = layer.scene {
+        if let scene = layer.scene, !fullScenes, scene.objects.count > 32 {
+            out["scene"] = sceneOutline(scene, range: 0..<32)
+        } else if let scene = layer.scene {
             // The scene's own inputs, and every object with what is set on it. In `connect`
             // an input goes by its name: "Camera Yaw", "<object> Rotation Y".
             out["scene"] = [
@@ -275,7 +345,7 @@ public struct AssistantToolbox {
                 ]
             }
         }
-        if !layer.children.isEmpty { out["children"] = layer.children.map { describe($0, in: document) } }
+        if !layer.children.isEmpty { out["children"] = layer.children.map { describe($0, in: document, fullScenes: fullScenes) } }
         return out
     }
 
@@ -293,9 +363,16 @@ public struct AssistantToolbox {
             return result
         }
         let looked = view(options)
-        guard !looked.isError, !looked.images.isEmpty else { return result }
+        guard !looked.isError, !looked.images.isEmpty || !looked.pendingShots.isEmpty else {
+            var edited = result
+            edited.text += "\nPreview unavailable. " + looked.text
+            return edited
+        }
         var combined = result
         combined.images += looked.images
+        combined.pendingShots = looked.pendingShots
+        combined.review = looked.review
+        combined.previewOnly = true
         combined.text += "\n\nPreview: " + looked.text
         return combined
     }
@@ -303,6 +380,13 @@ public struct AssistantToolbox {
     // MARK: Looking
 
     private func view(_ input: [String: Any]) -> AssistantToolResult {
+        if input["shots"] != nil || input["review"] != nil {
+            do {
+                return try sceneShots(layerID(input["scene"], Batch()), input, start: startScreen(input))
+            } catch {
+                return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not render scene")
+            }
+        }
         var tap: Point2?
         if let at = input["tap"] as? [String: Any], let x = Self.number(at["x"]), let y = Self.number(at["y"]) {
             tap = Point2(x: x, y: y)
@@ -336,7 +420,7 @@ public struct AssistantToolbox {
         // (including their scroll position, open sheets, loaded photos, and tuned tools).
         if input["live"] as? Bool == true, tap == nil, targetView == nil, seconds == 0, start == nil, resized == nil,
            let viewer = store.runningViewers.last,
-           let cgImage = viewer.host.picture(scale: 1),
+           let cgImage = viewer.normalPicture(scale: 1),
            let image = ViewerSnapshot.jpeg(from: NSBitmapImageRep(cgImage: cgImage)) {
             let size = viewer.host.screenSize
             var text = "Live Viewer frame, \(Value.format(size.width)) × \(Value.format(size.height)) points (current interactive state). One pixel is one point."
@@ -406,7 +490,7 @@ public struct AssistantToolbox {
         )
     }
 
-    private static func point(_ any: Any?) -> Point2? {
+    static func point(_ any: Any?) -> Point2? {
         guard let at = any as? [String: Any], let x = number(at["x"]), let y = number(at["y"]) else { return nil }
         return Point2(x: x, y: y)
     }
@@ -632,7 +716,8 @@ public struct AssistantToolbox {
 
     // MARK: Editing
 
-    struct Problem: Error {
+    nonisolated struct Problem: Error, CustomStringConvertible {
+        var description: String { message }
         let message: String
         init(_ message: String) { self.message = message }
     }
@@ -674,6 +759,7 @@ public struct AssistantToolbox {
         /// The whole document and its files before the first operation, to go back to.
         public let startingSnapshot: DocumentStore.Snapshot
         /// The operations applied so far, in order, as they were given.
+        var defersSceneWork = false
         public fileprivate(set) var operations: [[String: Any]] = []
 
         fileprivate init(before: Document, snapshot: DocumentStore.Snapshot) {
@@ -1306,17 +1392,20 @@ public struct AssistantToolbox {
             if operation["shader"] != nil || (operation["inputs"] != nil && type != .scene), type != .shader {
                 throw Problem("Only a shader view has shader code and inputs. Use kind \"shader\".")
             }
-            if operation["objects"] != nil, type != .scene {
+            if type != .scene, operation["imports"] != nil || !Self.sceneFields.subtracting(["inputs","remove"]).isDisjoint(with: operation.keys) {
                 throw Problem("Only a scene view has objects. Use kind \"scene\".")
             }
             // A scene that is given its objects starts with only those.
-            if type == .scene, operation["objects"] != nil { layer.scene = SceneUse() }
+            if type == .scene, operation["mesh"] != nil || operation["objects"] != nil || operation["generate"] != nil || operation["geometry"] != nil {
+                layer.scene = SceneUse()
+            }
             store.insertView(layer, into: parent, actionName: "Add \(type.displayName)")
-            made(layer: layer.id)
             if type == .scene {
                 try setScene(operation, of: layer.id)
+                made(layer: layer.id)
                 break
             }
+            made(layer: layer.id)
             if let source = operation["shader"] as? String { try setShader(source, of: layer.id) }
             try setShaderInputs(operation["inputs"], of: layer.id)
 
@@ -1325,8 +1414,8 @@ public struct AssistantToolbox {
             guard store.document.layer(id)?.scene != nil else {
                 throw Problem("That view is not a scene view. Make it one first: change_view with kind \"scene\".")
             }
-            guard operation["objects"] != nil || operation["inputs"] != nil || operation["remove"] != nil else {
-                throw Problem("Missing \"objects\", \"inputs\" or \"remove\".")
+            guard !Self.sceneFields.isDisjoint(with: operation.keys) else {
+                throw Problem("Missing scene edit. Give inputs, objects, remove, mesh, generate, geometry, materials, lighting, weather, frame or animate.")
             }
             try setScene(operation, of: id)
 
@@ -1389,15 +1478,27 @@ public struct AssistantToolbox {
 
         case "insert_component":
             let wanted = try text(operation, "component")
-            let known = store.fullDocument.components + store.libraryComponents
-            guard let definition = known.first(where: { $0.name.lowercased() == wanted.lowercased() }) else {
-                let names = Set(known.map(\.name)).sorted().joined(separator: ", ")
-                throw Problem("No component \"\(wanted)\". Components: \(names).")
+            var seen = Set<UUID>()
+            let known = (store.fullDocument.components + store.libraryComponents).filter { seen.insert($0.id).inserted }
+            func qualified(_ definition: ComponentDefinition) -> String {
+                (definition.library ?? "This Document") + "/" + definition.name
+            }
+            let matches = known.filter {
+                $0.name.caseInsensitiveCompare(wanted) == .orderedSame || qualified($0).caseInsensitiveCompare(wanted) == .orderedSame
+            }
+            guard let definition = matches.first else {
+                throw Problem("No component \"\(wanted)\". Components: " + known.map(qualified).sorted().joined(separator: ", "))
+            }
+            guard matches.count == 1 else {
+                throw Problem("Choose a component by library: " + matches.map(qualified).joined(separator: ", "))
             }
             // Into the screen it belongs on, or the parent that was named.
             let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
             guard store.document.layer(target)?.kind.canHaveChildren == true else {
                 throw Problem("Only the screen, a view, a stack or a grid can contain views.")
+            }
+            if let update = store.requiredUpdate(for: definition) {
+                throw Problem("Review and apply the \(update.name) update in Tango before inserting \(definition.name).")
             }
             guard store.canInsert(definition) else { throw Problem("That component cannot go inside itself.") }
             // Named, noted and given its properties as it goes in: one change, not several.
@@ -1417,13 +1518,17 @@ public struct AssistantToolbox {
 
         case "insert_template":
             let wanted = try text(operation, "template")
-            guard let template = ComponentLibrary.template(wanted) else {
-                throw Problem("No template \"\(wanted)\". Templates: \(ComponentLibrary.templates.map(\.name).joined(separator: ", ")).")
+            let templates = store.libraryTemplates
+            let matches = templates.filter { $0.name.caseInsensitiveCompare(wanted) == .orderedSame || $0.id.caseInsensitiveCompare(wanted) == .orderedSame }
+            guard matches.count == 1, let template = matches.first else {
+                throw Problem("Choose a template by library: " + templates.map(\.id).joined(separator: ", "))
             }
-            // Into the screen it belongs on, or the parent that was named.
             let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
             guard store.document.layer(target)?.kind.canHaveChildren == true else {
                 throw Problem("Only the screen, a view, a stack or a grid can contain views.")
+            }
+            if let update = store.requiredUpdate(for: template) {
+                throw Problem("Review and apply the \(update.name) update in Tango before inserting \(template.name).")
             }
             guard let id = store.insertTemplate(template, into: target, name: operation["name"] as? String) else {
                 throw Problem("That template could not be added here.")
@@ -1975,8 +2080,9 @@ public struct AssistantToolbox {
 
     /// Changes a scene from an operation's `inputs` (the scene's own, by id or name),
     /// `objects` (each found by name and changed, or added) and `remove` (names).
-    private func setScene(_ operation: [String: Any], of id: LayerID) throws {
-        guard var scene = store.document.layer(id)?.scene else { return }
+    private func setScene(_ request: [String: Any], of id: LayerID) throws {
+        guard let layer = store.document.layer(id), var scene = layer.scene else { return }
+        let operation = try expandScene(request, in: scene, view: id)
         func find(_ key: String, in inputs: [SceneInput], of what: String) throws -> SceneInput {
             let wanted = key.lowercased().filter { !$0.isWhitespace }
             if let input = inputs.first(where: { $0.id.lowercased() == wanted || $0.name.lowercased().filter { !$0.isWhitespace } == wanted }) { return input }
@@ -2005,33 +2111,51 @@ public struct AssistantToolbox {
         }
         if let listed = operation["objects"] {
             guard let objects = listed as? [[String: Any]] else { throw Problem("\"objects\" is a list of objects, each with a name and a shape.") }
-            var references: [(String, [String: Any])] = []
+            // Index once after removals. Keep the original name/id precedence,
+            // including the first case-insensitive match in document order.
+            var byID = [String: Int](), exact = [String: Int](), folded = [String: Int]()
+            func index(_ item: SceneObject, at i: Int) {
+                byID[item.id] = i
+                exact[item.name] = min(exact[item.name] ?? i, i)
+                let key = item.name.lowercased()
+                folded[key] = min(folded[key] ?? i, i)
+            }
+            func named(_ name: String) -> Int? { exact[name] ?? byID[name] ?? folded[name.lowercased()] }
+            for i in scene.objects.indices { index(scene.objects[i], at: i) }
+            var references: [(Int, [String: Any])] = []
             for described in objects {
                 let name = (described["name"] as? String)?.trimmingCharacters(in: .whitespaces)
                 var object: SceneObject
                 // An id from `get_document` names the object even when the name changes: a rename.
                 if let id = described["id"] {
-                    guard let id = id as? String, let known = scene.object(id) else {
+                    guard let id = id as? String, let existing = byID[id] else {
                         throw Problem("No object in this scene has the id \(described["id"].map { "\($0)" } ?? ""). Leave out id to add one.")
                     }
-                    object = known
-                    if let name, !name.isEmpty, name != known.name {
+                    object = scene.objects[existing]
+                    if let name, !name.isEmpty, name != object.name {
                         guard !scene.objects.contains(where: { $0.name == name && $0.id != id }) else {
                             throw Problem("Another object is already called \(name).")
                         }
+                        // A rename may expose another object with the old spelling.
+                        let old = object.name
+                        exact[old] = scene.objects.indices.first { $0 != existing && scene.objects[$0].name == old }
+                        folded[old.lowercased()] = scene.objects.indices.first {
+                            $0 != existing && scene.objects[$0].name.lowercased() == old.lowercased()
+                        }
                         object.name = name
+                        index(object, at: existing)
                     }
-                } else if let name, let known = scene.object(named: name) {
-                    object = known
+                } else if let name, let existing = named(name) {
+                    object = scene.objects[existing]
                 } else {
                     guard described["shape"] != nil || described["model"] != nil else {
                         throw Problem("A new object needs a shape: \(SceneObject.Shape.builtIn.map(\.rawValue).joined(separator: ", ")), or a model.")
                     }
                     object = SceneObject(name: name?.isEmpty == false ? name : nil, shape: .box)
-                    if scene.objects.contains(where: { $0.name == object.name }) {
+                    if exact[object.name] != nil {
                         var index = 2
                         let base = object.name
-                        while scene.objects.contains(where: { $0.name == "\(base) \(index)" }) { index += 1 }
+                        while exact["\(base) \(index)"] != nil { index += 1 }
                         object.name = "\(base) \(index)"
                     }
                 }
@@ -2052,42 +2176,47 @@ public struct AssistantToolbox {
                     guard files.contains(model) else {
                         throw Problem("There is no model file \"\(model)\" in the document. \(files.isEmpty ? "It has none: the person adds one in the Inspector (Add to Scene > Model from File). Use shapes meanwhile." : "Its model files: \(files.joined(separator: ", ")).")")
                     }
-                    object.shape = .model
+                    if object.shape != .particles { object.shape = .model }
                     object.model = model
                     object.values["model"] = nil
                 }
                 // A model with no file yet is one a cable will bring (a Poly Haven Model patch's);
                 // `get_document` says so in `shape_error` until one does.
                 for (key, raw) in described.sorted(by: { $0.key < $1.key }) where !["id", "name", "shape", "model", "parent", "material"].contains(key) {
-                    let input = try find(key, in: SceneObject.inputs, of: "An object")
+                    let input = try SceneObject.input(key) ?? find(key, in: SceneObject.inputs, of: "An object")
                     if raw is NSNull { object.values[input.id] = nil }
                     else { object.values[input.id] = try Self.value(raw, as: input.type, options: input.options) }
                 }
-                if let index = scene.objects.firstIndex(where: { $0.id == object.id }) {
-                    scene.objects[index] = object
+                let position = byID[object.id] ?? scene.objects.count
+                if position < scene.objects.count {
+                    scene.objects[position] = object
                 } else {
-                    // Only a new object counts against the limit: changing one of 200 is fine.
+                    // Only a new object counts against the limit: changing an existing one is fine.
                     guard scene.objects.count < Self.mostSceneObjects else {
                         throw Problem("A scene holds at most \(Self.mostSceneObjects) objects.")
                     }
+                    index(object, at: position)
                     scene.objects.append(object)
                 }
-                references.append((object.id, described))
+                if described["parent"] != nil || described["material"] != nil { references.append((position, described)) }
             }
-            for (id, fields) in references {
-                guard let i = scene.objects.firstIndex(where: { $0.id == id }) else { continue }
+            for (i, fields) in references {
                 for key in ["parent", "material"] {
                     guard let raw = fields[key] else { continue }
                     guard let name = raw as? String else { throw Problem("Use a name or an empty string for \(key).") }
-                    let target = scene.object(name) ?? scene.object(named: name)
+                    let target = (byID[name] ?? named(name)).map { scene.objects[$0] }
                     let parent = key == "parent"
                     if !name.isEmpty {
                         guard let target, target.shape == (parent ? .group : .material),
                               parent ? scene.objects[i].shape != .material : scene.objects[i].takesMaterial else {
                             throw Problem("Invalid \(key) reference to \(name).")
                         }
-                        if parent, target.id == id || scene.descendants(of: id).contains(target.id) {
-                            throw Problem("A group cannot contain itself.")
+                        if parent {
+                            var ancestor: String? = target.id
+                            while let id = ancestor, let j = byID[id] {
+                                guard j != i else { throw Problem("A group cannot contain itself.") }
+                                ancestor = scene.objects[j].parentID
+                            }
                         }
                     }
                     if parent { scene.objects[i].parentID = name.isEmpty ? nil : target?.id }
@@ -2095,12 +2224,18 @@ public struct AssistantToolbox {
                 }
             }
         }
+        if let frame = operation["frame"] {
+            try frameScene(&scene, target: frame, layer: layer)
+        }
         let changed = scene
         store.setScene(of: id) { $0 = changed }
+        if let animation = operation["animate"] {
+            try animateScene(animation, id: id, scene: scene)
+        }
     }
 
     /// The most objects an agent may put in one scene.
-    static let mostSceneObjects = 200
+    static let mostSceneObjects = 512
 
     /// Sets a shader view's code, and says so when Metal will not compile it.
     private func setShader(_ source: String, of id: LayerID) throws {

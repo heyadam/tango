@@ -135,10 +135,15 @@ public final class AssistantChats {
         let shown = current
         guard model != shown.model else { return }
         if shown.isEmpty {
+            // The model observer resets the chat, but this draft is still unsent.
+            let pending3D = shown.force3D
             shown.model = model
+            shown.force3D = pending3D
         } else {
             let made = make(model, shown)
             shown.variations = 0
+            made.force3D = shown.force3D
+            shown.force3D = false
             made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
             select(made.id)
@@ -157,6 +162,8 @@ public final class AssistantChats {
             let made = make(shown.model, shown)
             shown.variations = 0
             made.agents = agents
+            made.force3D = shown.force3D
+            shown.force3D = false
             made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
             select(made.id)

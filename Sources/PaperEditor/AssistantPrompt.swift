@@ -7,13 +7,18 @@ import PaperModel
 /// reference of every view, property, patch and component generated from the code, so it
 /// never goes stale.
 public enum AssistantPrompt {
-    /// `compact` leaves out what only a large model manages (shaders, scenes, design tools,
+    /// `compact` leaves out what only a large model manages (shaders, advanced scene controls, design tools,
     /// the component shelf), so a model on this Mac reads a third less before its first word.
     public static func system(
         registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false, compact: Bool = false,
         questions: Bool = false
     ) -> String {
         let asking = questions ? QuestionTool.prompt : plainAsking
+        return introduction(agents: agents, questions: questions) + "\n" +
+            reference(registry: registry, components: components, compact: compact, asking: asking, recording: true)
+    }
+
+    static func introduction(agents: Bool, questions: Bool) -> String {
         return """
         You are the assistant inside tango, a macOS app for designing interactive mobile \
         prototypes. The person you work with is a designer looking at the app right now. You build \
@@ -33,7 +38,6 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt(questions: questions) + "\n" : "")
-        \(reference(registry: registry, components: components, compact: compact, asking: asking, recording: true))
         """
     }
 
@@ -94,7 +98,7 @@ public enum AssistantPrompt {
         \(coreReference(asking: asking ?? plainAsking, recording: recording))
 
         \(compact ? leftOut : designToolsAndShaders)
-        \(compact ? "" : scenes)
+        \(compact ? sceneQuickStart : scenes)
 
         \(assets())
 
@@ -300,6 +304,7 @@ public enum AssistantPrompt {
         to; `inside` is the view whose level it is kept in (absent means the screen's level).
         - `cables` are written `from.output -> to.input`, with a view named by its id and a \
         published port by its name.
+        - Over 32 objects, scenes show a page instead of every port. Call `get_document` with `scene` (view id) and optional `object` (name or id) for stored values and drivers or `offset` for the next page. Use `full_scenes:true` only for exhaustive reads.
         - A scene view has `scene`: its `inputs` (camera, light, surroundings) and its \
         `objects`, each with its shape and what is set on it; `in` lists the names `connect` \
         takes. In `cables` a scene input is written `scene.cameraYaw` or `scene.<object id>.rotationY`.
@@ -334,7 +339,7 @@ public enum AssistantPrompt {
         - Design with care: the screen's size from `get_document` (the device \
         sizes people pick are \(DeviceTemplate.all.map { "\($0.name) \($0.dimensions)" }.joined(separator: ", "))), sensible \
         spacing, readable type, real-looking content, and names on views and important patches.
-        - Use the prebuilt iOS components for standard controls instead of drawing them.
+        - Prefer the requested design system for controls. For ambiguous names use Library/Component or Library/Template.
         \(asking)
         - Reply briefly and plainly: what you built and how to try it. No ids, no JSON, no long \
         lists of steps. The person is a designer, not a programmer.
@@ -381,7 +386,7 @@ public enum AssistantPrompt {
         code, sets its inputs, or both. `add_view` with kind `shader` takes `shader` and `inputs` too.
         - `set_scene` {view, inputs?: {input: value}, objects?: [{id?, name, shape?, ...}], remove?: [names]} \
         changes a scene view. An object in `objects` is found by its `id` (from `get_document`), \
-        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too.
+        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too. See scenes for generate, lighting, weather, frame, animate and imports.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
         - `tidy_patches` {inside?, patches?: [..]} lays a level of the graph out afresh: the \
@@ -429,7 +434,7 @@ public enum AssistantPrompt {
 
         # Templates
 
-        \(self.templates(ComponentLibrary.templates))
+        \(self.templates(DesignSystems.shared.enabled.flatMap(\.templates)))
         """
     }
 
@@ -438,7 +443,7 @@ public enum AssistantPrompt {
         # Left out
 
         These instructions are shortened for a model running on this Mac. They leave out shader \
-        and scene views, design tools and the built-in component shelf. Build with views and \
+        views, advanced scene controls, design tools and the built-in component shelf. Build with views and \
         patches; if the person asks for one of those, say that a larger model (Claude, for one) \
         handles it better, and offer a version made of views.
 
@@ -684,18 +689,59 @@ public enum AssistantPrompt {
         """),
     ]
 
+    static let meshGuide = """
+        For complex geometry prefer ONE short JavaScript string in operation field `mesh` on add_view (kind scene) or set_scene. It runs once in isolated JSCore and bakes ordinary editable models grouped by part. No files, imports or Tango tools inside JS. Use compact JS loops instead of writing out objects. Prefer fewer than 80k vertices so previews stay quick. Coordinates are final scene units, Y up, +Z toward viewer. API functions are global:
+        - part("Name",{color:"#915030",roughness:0.75}) begins or resumes a named batch. Use a few parts per material, no new part per copy. Rebuilding a generated part by name replaces its mesh. Omitted parts stay. Add primitives, lights and groups separately via objects. Adjust any part later cheaply with set_scene objects:[{name:"Name",color:"#..." }], omit mesh. Each part pivot is its bounding box center.
+        - sweep([[x,y,z,radius],...], sides=10, stepsPerSegment=3, relief=0) smooth tapered tube through points, relief 0.12 for irregular ridges. bezier(a,b,c,d,steps=12) returns cubic samples (arrays including radii). oval([x,y,z], [rx,ry,rz], sides=12, rings=8).
+        - mesh([[x,y,z,u?,v?],...],[[i,j,k],...]) zero-based faces, CCW outward. grid(cols,rows,(u,v)=>[x,y,z],wrapU=false) subdivides parametric surfaces, uv in 0…1. Automatic smooth normals. noise(x,y,z) continuous -1…1; rand() seeded 0…1.
+        - define("unit",()=>{mesh(...);}) defines local geometry once; instance("unit",[x,y,z],scale=1,[rx,ry,rz]) bakes a copy into current part. Scale scalar or XYZ, rotation optional XYZ degrees. For thousands of copies use tiny 2–6 triangle units, vary scale/orientation/hue by batch. surface(minXYZ,maxXYZ,32,(x,y,z)=>distance) extracts a signed field (negative inside); smoothMin(d1,d2,blendRadius) fuses surfaces.
+        - Limit 32 parts, 150k total vertices, 240k triangles, 2 CPU seconds. Keep scripts compact. Budget vertices BEFORE writing loops: oval uses sides × (rings+1), sweep uses sides × (steps × segments + 1). Prefer low-poly instances for repeated details. Example: `part('Arc',{color:'#605245'});sweep([[-1,0,0,.15],[0,1,0,.1],[1,0,0,.03]],16,10,.08)`
+        Use surfaceGrain:0.8 on natural materials for spatial variation of color, roughness and normals. detailScale controls its frequency (try 1–3). For photographic work lighting:"photo" gives soft warm key, softbox environment, traced shadows, bounce, ACES and subtle depth of field. Set properties.fill for the background and add floor and rim lighting if needed.
+        """
+
+    static let sceneCreation = """
+        [For this 3D creation request only.
+        Start by building the complete composition in one edit_document call. Include preview:{"scene":"Stage","review":true} beside operations to check it. Refine with targeted edits including preview:{"scene":"Stage","shots":[{}]} for a matching hero. If given a reference, compare framing, silhouette, light direction and finish visually. Each edit with preview already renders a fresh image. Compare against the brief at full frame and close up. Correct visible problems in silhouette, proportions, construction, contact, light direction and material response in order of impact. Keep what worked and verify the fix. Stop once the brief is met or explain a concrete limitation. Inspect that preview directly before calling another tool. If an edit fails, fix it immediately. Avoid redundant document reads and previews. Never claim changes a tool did not apply.
+        Example arguments for a full-size scene, using the screen's actual width and height:
+        {"operations":[{"op":"add_view","kind":"scene","name":"Stage","properties":{"width":402,"height":874,"fill":"#000000"},"lighting":"photo","mesh":"part('Orb',{color:'#995533'});oval([0,0,0],.6,48,32)","objects":[{"name":"Floor","shape":"plane","y":-0.6,"scale":20,"color":"#161616"}],"inputs":{"cameraPitch":8,"cameraDistance":3}}],"preview":{"scene":"Stage","review":true}}
+        To adjust use {"op":"set_scene","view":"Stage","objects":[{"name":"Orb","roughness":0.6}],"inputs":{"cameraDistance":3.5}}. Only include changed fields. remove takes object names. delete_view takes view. get_document with scene and optional object returns stored values. set_properties takes view,properties. set_device takes width,height for custom dimensions. For responsive layout connect screen frameWidth and frameHeight to view width and height with {"op":"connect","from":"screen","output":"frameWidth","to":"Stage","input":"width"} using actual screen id.
+        ]
+        """
+
+    static let sceneQuickStart = """
+        \(meshGuide)
+        `add_view` kind `scene` and `set_scene` support lighting (photo, studio, golden, neon), weather (clear, snow, rain, mist), explicit inputs overriding presets, frame (object/group name or * for all), and animate. Example operation
+        \(sceneRecipe)
+        For a three-view contact sheet use `preview:{"scene":"Peak","review":true}`. It shows the hero, a second angle and a crop. For individual images use `preview:{"scene":"Peak","shots":[{},{"yaw":25,"seconds":1}]}` in edit_document or pass the same object to view_prototype. Returns scene diagnostics and up to four independent shots with optional yaw, pitch, distance, seconds (0–30), tap {x,y}. The document camera stays put.
+        """
+
+    static let sceneRecipe = #"""
+        {"op":"add_view","kind":"scene","name":"Peak","properties":{"width":360,"height":540},"lighting":"golden","weather":"snow","generate":[{"kind":"terrain","name":"Ridge","seed":7,"width":24,"depth":24,"height":3.5},{"kind":"forest","name":"Pines","terrainSeed":7,"width":24,"depth":24,"height":3.5,"count":280,"fields":{"size":2.65}}],"inputs":{"cameraPitch":10,"cameraDistance":11,"cameraTargetY":3.05,"lightYaw":177,"lightPitch":8,"fieldOfView":40,"mistDensity":0.1,"mistHeight":2.2,"fogDensity":0.033,"windX":0.12,"shadowSpan":26,"snowCover":0.28,"contrast":1.1},"animate":[{"input":"weatherTime","mode":"clock"},{"input":"snow","to":0,"seconds":3},{"object":"Pines","input":"time","mode":"clock"},{"object":"Crest","input":"drift","mode":"loop","to":2,"seconds":180}],"objects":[{"name":"Crest","shape":"cloud","scaleX":30,"scaleY":3.4,"scaleZ":11,"x":-11,"y":6,"z":-8,"density":0.74,"coverage":0.42}]}
+        """#
+
     /// What agents are told about scene views.
     static var scenes: String {
         """
         # Scenes
 
-        A `scene` view shows things in three dimensions. Nobody writes code for it: it is a \
+        For one top-level scene, use `inspect_material` with an exact object id for effective inputs,
+        then `capture_debug_view` for the normal and diagnostic images. Use `profile_scene` and
+        `compare_render_quality` to measure a slowdown. Keep replay, frames and frame index fixed
+        when verifying fixes. Cite the object id, observed values and effective quality. These tools
+        replay a copy at 1× and leave the open scene unchanged.
+
+        A `scene` view shows things in three dimensions. It is a \
         list of objects, a camera and a light, and everything about them is an input on the \
         view's patch, so a drag can turn an object and a spring can move the camera. It is \
         drawn over the view's `fill` (clear unless you set one) and under the views inside \
         it, so labels and buttons go in it like in any view.
 
+        \(sceneQuickStart)
+        - generate takes 1–32 entries {kind,name,seed?,width?,depth?,height?,count?,fields?}. Use terrain for a displaced plane, forest or scatter for GPU copies (fields.model for an asset, terrainSeed and matching dimensions for relief), city for grouped towers, water for ocean. Fields override object inputs. Use fresh names, then edit by name or id. Limit 512 objects. Explicit objects follow generated ones.
+        - animate takes 1–32 {object?,input,mode?,from?,to?,seconds?,name?}. Omit object for scene inputs. Use the id of a numeric input. tap (default) eases to the target and reverses on the next tap. loop repeats linearly. clock sends raw seconds for weatherTime, ocean time or particle time. Edit existing drivers by patch id.
+        - For Blender, use the manifest from scripts/scene-import.py. Include imports (file name to digest) and/or geometry (digest of a named JSON object list) on the scene operation. Give model and map inputs their file names. Never send paths or binary data.
         - Use shape `group` for a movable assembly. Set a child's `parent` to its group name. Positions and rotations are local. Group Scale is uniform.
+        - Use `materials:{"Metal":"aluminum","Lens":"glass"}` for named presets (also carbon and wax). Set `material` on a surface or generator fields. Customize with an object edit by material name.
         - Define shape `material` once, then set `material` on surfaces to its name. Stored or cabled surface inputs override shared values. Send null for an override to inherit again. Empty parent or material names unlink.
         - Spatial patches carry arrays [x,y,z]. Pack with vector3D, split with split3D. Attach sceneObject, project3D, unproject3D, surfaceSample and drag3D to a Scene. Use stable object IDs for target. sceneObject.position is world space. project3D.point is scene-local on output, so use a child view with top-left anchor. Wire drag3D x/y/z to the object's local axes. orbitCamera takes Pan translation, panning and velocity plus Pinch scale and pinching. Wire yaw, pitch and distance to the camera.
         - For a bouncing sphere chain collider3D.colliders into rigidBody3D.colliders and wire its X, Y, Z to a scene object. Feed force3D.impulse from a tap. Use path3D with cameraFollow for a moving shot. Cable modelAnimation.progress to Animation Progress to play rigid USD transforms.
@@ -742,7 +788,7 @@ public enum AssistantPrompt {
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
         it by `ior` and still mirrors its surroundings. Clear things cast lighter shadows.
         - Add a `light` object for a point source. Set position, `color`, `intensity` and `range`. \
-        For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
+        Use lightRadius 0.5 and castsShadow true for a soft disk source. For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
         (negative points down). Try `haze` 0.1 to see the beam. Up to 12 active lights.
         - For shadows on any GPU set `shadowSpan` to the width in scene units around the camera \
         target. Add `sunShafts` 0.3 for light through branches. For terrain set a plane's \
@@ -781,9 +827,11 @@ public enum AssistantPrompt {
         Interactive for hard shadows and reflections without traced ambient occlusion. \
         Reflections spends rays only on glossy surfaces and transmission. Full gives softer \
         shadows and contact shading. Devices without ray tracing can still use `shadowSpan`.
+        - Set surfaceFinish to Brushed Aluminum, Frosted Glass, Carbon Fiber or Standard. Use detailScale for pattern frequency. scratches, fingerprints, edgeWear and subsurface take 0 to 1. Use scatterColor and thickness to tune translucent solids. A heightMap on a sphere or UV model displaces vertices along normals. Start with relief 0.05.
         - Use clearcoat for lacquer, sheen for fabric, anisotropy for brushed highlights. Local lights can set castsShadow for Full or Interactive tracing. Try contactShade for depth-based shading and bounceLight (0 to 1) for nearby color spill. Softbox and Alpenglow are studio and outdoor environments. Enable refineStill for five temporal samples after motion stops. cameraOrthographic uses parallel rays.
+        - Cable seconds to weatherTime for moving rain and snow. rain, snow, wetness and snowCover each range from 0 to 1. windX and windZ are units per second. Set mistHeight and mistDensity for low drifting fog. With backdrop on, temporal can be MetalFX AA, MetalFX Upscale (1.5×) or MetalFX Performance (2×) for moving previews.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
-        use one that is already among the document's files, and only the person can add one \
+        use one in the document, a staged OBJ or a file the person adds \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \
         "polyhaven:<id>@1k"`, or cable a `polyHavenModel` patch's `model` into "<object> Model" \
         (furniture, plants, food, props, with their own textures). It is fitted to 1 unit and keeps its own colors until you \
@@ -1006,7 +1054,7 @@ public enum AssistantPrompt {
     static func templates(_ templates: [ViewTemplate]) -> String {
         templates.map { template in
             let size = template.root.value(.size).sizeValue
-            var line = "- \(template.name) (\(Value.format(size.width)) × \(Value.format(size.height))): \(template.summary)"
+            var line = "- \(template.name) (\(Value.format(size.width)) × \(Value.format(size.height))) [\(template.id)]: \(template.summary)"
             if let content = template.contentName { line += " Your views go in `\(content)`." }
             let inputs = template.publishedInputs.map { "\($0.name):\($0.type.rawValue)" }
             let outputs = template.publishedOutputs.map { "\($0.name):\($0.type.rawValue)" }
@@ -1017,15 +1065,17 @@ public enum AssistantPrompt {
     }
 
     static func components(_ components: [ComponentDefinition]) -> String {
-        var seen: Set<String> = []
+        var seen = Set<UUID>()
         var lines: [String] = []
-        for component in components + ComponentLibrary.iOS where seen.insert(component.name).inserted {
+        let all = components + DesignSystems.shared.enabled.flatMap(\.offered)
+        for component in all where seen.insert(component.id).inserted {
             func describe(_ port: ComponentPort) -> String {
                 let options = port.options.isEmpty ? "" : " (\(port.options.joined(separator: " | ")))"
                 return "\(port.name):\(port.type.rawValue)\(options)"
             }
             let size = component.root.value(.size).sizeValue
             var line = "- \(component.name) (\(Value.format(size.width)) × \(Value.format(size.height)))"
+            line += " [\(component.library ?? "This Document")/\(component.name)]"
             if let summary = component.summary { line += ": \(summary)" }
             if !component.inputs.isEmpty { line += " Inputs: " + component.inputs.map(describe).joined(separator: ", ") + "." }
             if !component.outputs.isEmpty { line += " Outputs: " + component.outputs.map(describe).joined(separator: ", ") + "." }

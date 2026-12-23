@@ -158,13 +158,23 @@ Not in the spec. Generate Text (`aiText`: Claude or OpenAI, chosen by the model'
 
 Like Network Request the runtime does no I/O.
 
-- Role `.ai(task)` runs `evaluateAI`, which hands an `AIRequest` (phases send, startRecording, stopRecording, cancel) to `aiHandler`; the host reports with `runtime.update(ai:_:)` (`partial`, `recording`, `playing`, `finished`, `failed`).
+- Role `.ai(task)` runs `evaluateAI`, which hands an `AIRequest` (phases send, startRecording, stopRecording, cancel) to `aiHandler`; the host reports with `runtime.update(ai:_:)` (`partial`, `recording`, `audio`, `playing`, `finished`, `failed`).
 - Nothing sends without a Send pulse, so opening a document costs nothing.
 - A request the patch no longer waits on is forgotten; `restart()`, and deleting or replacing the patch (`compile`), cancel what is in flight.
 - A Model input goes through `AIRequest.model(_:default:)`: trimmed, the patch's default when empty, and short names (`sonnet`, `Claude Haiku`, `apple`, `on-device`) read as the ids.
 - Generate Text keeps the last exchange in Conversation with Remember off too; the next Send starts over.
 - Transcribe stops a recording with the model it started with (`AIState.recordingModel`, and `AIService.recordingModels` again), so a Model changed while Record is held cannot send what was heard on the device to the cloud.
 - Transcribe keeps a let-go recording being transcribed (`AIState.transcribing`) while a new one records.
+
+### Live voice and Audio Envelope
+
+[Designing with voice](voice-design.md) walks through the standalone Resonance example. Only Microphone requests the continuous device meter through `Runtime.capabilities`. The Mac Viewer's `VoiceInput` shares one input tap between this meter and Transcribe. Each authorized take owns a temporary mono AAC file. The serial writer trims samples before Record, flushes on release and counts input frames for duration. A missing host timestamp fails the take. Transcribe publishes meter readings only for full buffers captured during the take. A cancelled take is discarded. When the input engine changes configuration, the Viewer discards active takes, reports Failed to each Transcribe patch and restarts continuous metering if needed.
+
+`SpeechPlayback` (PaperHost) plays both OpenAI MP3 responses and system speech. The system synthesizer writes buffers into an audio player node. A tap on each player measures its own output. The last buffer must finish playback before Done. Stop cancels queued playback and clears readings without Done. Generate Object's Stop cancels generation and retains the fields already received. For both patches Stop takes precedence over a simultaneous trigger.
+
+`AudioAnalyzer` measures the first channel off the main actor. A 1,024-point Hann-windowed Fourier transform supplies Low, Mid, High and dominant Frequency. The whole interval supplies Level, Peak and 32 waveform points. `AudioReading` carries only these values. The runtime coalesces successive `AIUpdate.audio` readings to the latest values and largest peak between frames. Readings are scoped to the active request, so an older transcript cannot clear a newer meter.
+
+Audio Envelope (`audioEnvelope` in Media) smooths a number with exponential attack and release in seconds. A time constant covers about 63% of the remaining distance. The patch requests frames until the output settles and any hold ends. It has no hardware dependency. Active and its edge pulses track the smoothed value against Threshold with Hold in seconds.
 
 ### AI patches in loops
 
@@ -201,7 +211,7 @@ Keys and models:
 Not in the spec. `AIProvider.apple`, chosen by a model name starting `apple` (`AIRequest.onDevice`, "apple-on-device"), runs on the device that plays the prototype with no key, no question and no cost.
 
 - **Generate Text** uses Foundation Models, streamed, with a picture as an `Attachment` (pictures of earlier turns are not shown again). Its conversation is a `Transcript` cut from its oldest exchange until it fits the model's small context (`fitting`, by `tokenCount`, searching the places an exchange starts by halving). On `contextSizeExceeded` it tries one exchange fewer before the first word, and half the chat once it was answering, since the answer counts too. So a long chat with Remember on keeps answering.
-- **Speak** uses the system's voices (`AVSpeechSynthesizer`); **Transcribe** uses SpeechAnalyzer (the Mac records as before and hands the file over).
+- **Speak** uses the system's voices (`AVSpeechSynthesizer`); **Transcribe** uses SpeechAnalyzer (the Mac hands over the finished recording).
 - Two patches run only on it:
   - **Generate Object** (`aiObject`, task `object`; Send empties Object, as it empties Generate Text's Text): guided generation into the fields listed one a line in Fields (`AIField.parse`, pure and tested: `name: kind - what it is`, kinds text, number, whole, yes/no, list, `list of 3 number`, `a | b` choices), which become a `DynamicGenerationSchema` and stream as JSON (`.partial` carries the JSON so far).
   - **Translate** (`aiTranslate`, task `translation`): the Translation framework between installed languages, `NLLanguageRecognizer` for From Detect, languages by name or code (`AIRequest.languageCode`).
@@ -218,6 +228,8 @@ Two gallery showcases exercise it:
 Building `chat` found four gaps in the engine, each now fixed and held by `EngineGapTests` (and `TextMeasurerTests`): see the notes on rows ([Components and loops](#components-and-loops)), pulses (AGENTS.md), [text fields](#text-fields-scroll-views-and-layout) and [text measuring](#what-a-busy-frame-costs).
 
 ## Components and loops
+
+[Design systems](design-system-components-plan.md) store library metadata in the source document. Imported definitions can carry a library ID and two fingerprints for update review. The engine only needs the copied graph and its assets. Imported Receive patches carry literal workspace Broadcast values as `libraryDefault`. Component expansion uses that fallback only when no matching Broadcast exists in the instance or an enclosing component.
 
 - **Components are expanded, not interpreted.** `ComponentExpansion` replaces every instance with a private copy of the definition's layers and patches, with ids derived from the instance id, so the runtime only ever sees a flat tree and graph. A component's interface is its `component.input` / `component.output` patches.
 - **A view whose input receives a loop is repeated** once per value; everything inside a repeated view repeats with it. Layout then arranges the copies.
@@ -341,7 +353,7 @@ In a running prototype, connect a Tap or Button pulse to the Photo Library patch
 
 ## Copying patches
 
-- A copied scene carries the stored local HDRI, models, color, normal, ARM and emission maps, height maps and scatter masks. `DocumentFragment.sceneFiles` lists object file inputs for collection and renaming when the receiving document already uses a name.
+- A copied scene carries the stored local HDRI, models, color, normal, ARM and emission maps, height maps and scatter masks. `DocumentFragment.sceneFiles` lists object file inputs for collection and renaming when the receiving document already uses a name. Applying a chat or MCP variation uses the same renaming rules for scenes in views and components.
 
 - Copying a shader view carries its stored texture assets and remaps their names on paste.
 - Copying a Play Sound patch carries the audio file referenced by its Sound input, including inside copied components. Pasting resolves file name collisions and updates the copied references.

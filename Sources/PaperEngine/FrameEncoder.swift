@@ -272,9 +272,7 @@ public final class FrameEncoder {
         if let scene = layer.scene {
             if slot.scene != scene {
                 slot.scene = scene
-                // With each shared Material's values given to the objects that use it, as the Mac's
-                // renderer reads them: the page knows nothing of materials.
-                slot.sceneJSON = Self.json(of: scene.applyingMaterials())
+                slot.sceneJSON = Self.json(of: Self.forThePage(scene))
             }
             body.string(slot.sceneJSON)
         }
@@ -346,6 +344,19 @@ public final class FrameEncoder {
         case "Right": 2
         default: 0
         }
+    }
+
+    /// The scene as the page reads it, which knows nothing of shared Materials or Finishes:
+    /// each Material's values given to the objects that use it, as the Mac's renderer reads
+    /// them, and what a Finish sets of the values the page draws stored on its object.
+    static func forThePage(_ scene: SceneUse) -> SceneUse {
+        var scene = scene.applyingMaterials()
+        for index in scene.objects.indices where scene.objects[index].values["surfaceFinish"] != nil {
+            for key in ["metalness", "roughness", "transmission"] where scene.objects[index].values[key] == nil {
+                scene.objects[index].values[key] = scene.objects[index].value(key)
+            }
+        }
+        return scene
     }
 
     /// The scene as JSON, as the document writes it, with any number that is not finite as 0.

@@ -383,7 +383,7 @@ nonisolated public struct ShareBundle: Sendable {
         if walk.sceneShapesNotDrawn.contains(.ocean) { notes.append("An Ocean in a 3D scene is not drawn on the web.") }
         if walk.sceneShapesNotDrawn.contains(.light) { notes.append("Lights placed in a 3D scene do not light it on the web; the sun and the environment do.") }
         if walk.hasSceneEffectsNotDrawn {
-            notes.append("Some 3D scene effects are not drawn on the web, such as fog, depth of field, sun shafts, relief, color grading, coated, sheen and brushed materials, models' animation, or maps set one by one (normal, ARM, emission, scatter).")
+            notes.append("Some 3D scene effects are not drawn on the web, such as fog, weather, depth of field, sun shafts, relief, color grading, coated, sheen, brushed and worn materials, models' animation, or maps set one by one (normal, ARM, emission, scatter).")
         }
         if walk.kinds.contains(PatchKind.unsplashPhoto) {
             notes.append("Unsplash photos need the key kept on the Mac, so they do not load here.")
@@ -726,7 +726,7 @@ nonisolated struct DocumentWalk {
         if let scene = layer.scene {
             hasScenes = true
             if let file = scene.environmentFile { sceneNames.insert(file) }
-            if ["fogDensity", "aperture", "sunShafts", "vignette", "bounceLight", "contactShade"].contains(where: { (scene.values[$0]?.numberValue ?? 0) > 0 })
+            if ["fogDensity", "aperture", "sunShafts", "vignette", "bounceLight", "contactShade", "rain", "snow", "wetness", "snowCover", "mistDensity"].contains(where: { (scene.values[$0]?.numberValue ?? 0) > 0 })
                 || ["saturation", "contrast", "bloomThreshold"].contains(where: { (scene.values[$0]?.numberValue ?? 1) != 1 })
                 || (scene.values["toneMap"]?.textValue ?? "ACES") != "ACES" {
                 hasSceneEffectsNotDrawn = true
@@ -735,7 +735,7 @@ nonisolated struct DocumentWalk {
                 if ["heightMap", "normalMap", "armMap", "emissionMap", "scatterMask"].contains(where: { !(object.values[$0]?.textValue ?? "").isEmpty }) {
                     hasSceneEffectsNotDrawn = true
                 }
-                if ["clearcoat", "sheen", "anisotropy"].contains(where: { (object.values[$0]?.numberValue ?? 0) > 0 })
+                if ["clearcoat", "sheen", "anisotropy", "surfaceGrain", "scratches", "fingerprints", "edgeWear", "subsurface"].contains(where: { (object.values[$0]?.numberValue ?? 0) > 0 })
                     || ["animationProgress", "animationSecond", "animationBlend"].contains(where: { (object.values[$0]?.numberValue ?? 0) > 0 }) {
                     hasSceneEffectsNotDrawn = true
                 }

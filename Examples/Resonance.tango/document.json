@@ -1,0 +1,2160 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "4CD75623-221C-4B54-9F0E-ED795C389F0F",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 420,
+          "width" : 528
+        },
+        "text" : "Listen · Follow voice while held"
+      },
+      {
+        "id" : "EB866DF8-43DE-4CD9-BFA7-9D98DE2FE35E",
+        "origin" : {
+          "x" : 600,
+          "y" : 456
+        },
+        "size" : {
+          "height" : 276,
+          "width" : 528
+        },
+        "text" : "Interpret · Send one request per phrase"
+      },
+      {
+        "id" : "6F32950D-37BD-41D6-8CB1-9B174BEB9E97",
+        "origin" : {
+          "x" : 888,
+          "y" : 876
+        },
+        "size" : {
+          "height" : 864,
+          "width" : 240
+        },
+        "text" : "Try · Tap a sound"
+      },
+      {
+        "id" : "3F456131-9042-4314-8417-23703962E483",
+        "origin" : {
+          "x" : 888,
+          "y" : 1752
+        },
+        "size" : {
+          "height" : 288,
+          "width" : 240
+        },
+        "text" : "Replay · Tap the rings"
+      },
+      {
+        "id" : "EE56B88A-D9AF-4700-8D2D-25814B8C8DE8",
+        "origin" : {
+          "x" : 312,
+          "y" : 552
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 240
+        },
+        "text" : "Interrupt · On press"
+      },
+      {
+        "id" : "57E56D25-CF3E-401D-92F6-D4330C925CCD",
+        "origin" : {
+          "x" : 1224,
+          "y" : 456
+        },
+        "size" : {
+          "height" : 756,
+          "width" : 576
+        },
+        "text" : "Answer · A new press stops speech"
+      },
+      {
+        "id" : "91D93BA9-15E0-4821-8953-EF9128BCFDDC",
+        "origin" : {
+          "x" : 1896,
+          "y" : 552
+        },
+        "size" : {
+          "height" : 396,
+          "width" : 864
+        },
+        "text" : "Play · Give each sound its own turn"
+      },
+      {
+        "id" : "1A9A0F34-EA55-43BB-B055-A5636B1589E2",
+        "origin" : {
+          "x" : 1896,
+          "y" : 24
+        },
+        "size" : {
+          "height" : 324,
+          "width" : 864
+        },
+        "text" : "Move · Follow both voices"
+      },
+      {
+        "id" : "E8E6EBA1-EF83-4F34-A263-793E3B0FB5EF",
+        "origin" : {
+          "x" : 2208,
+          "y" : 1632
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 552
+        },
+        "text" : "Draw · Show the latest 32 peaks"
+      },
+      {
+        "id" : "B978A9D0-1CB2-4706-AA93-FE6E51FC0377",
+        "origin" : {
+          "x" : 1896,
+          "y" : 1080
+        },
+        "size" : {
+          "height" : 372,
+          "width" : 240
+        },
+        "text" : "Show · Report progress"
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "9486BC5D-E72A-4276-975E-048A2246D257",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "record"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "recording"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "recording"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "peak"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "peak"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "text"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "done"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "done"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9486BC5D-E72A-4276-975E-048A2246D257",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "held"
+        }
+      },
+      {
+        "from" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "prompt"
+        },
+        "to" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "prompt"
+        }
+      },
+      {
+        "from" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "send"
+        },
+        "to" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "send"
+        }
+      },
+      {
+        "from" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "object"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "object"
+        }
+      },
+      {
+        "from" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "done"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "done"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9486BC5D-E72A-4276-975E-048A2246D257",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "held"
+        }
+      },
+      {
+        "from" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "send"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "sent"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5874A96A-08EC-42BC-BEA0-69FFF032B3D0",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "glass"
+        }
+      },
+      {
+        "from" : {
+          "node" : "090B6EA8-6ABF-48CE-97A3-2C31A6BF226A",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "wood"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B6116CEC-0B39-45AA-96E4-90A167DC9898",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+          "port" : "air"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5874A96A-08EC-42BC-BEA0-69FFF032B3D0",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "glass"
+        }
+      },
+      {
+        "from" : {
+          "node" : "090B6EA8-6ABF-48CE-97A3-2C31A6BF226A",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "wood"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B6116CEC-0B39-45AA-96E4-90A167DC9898",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "air"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0E281D37-E643-4CC1-9F9B-20352EC4492E",
+          "port" : "tap"
+        },
+        "to" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "preview"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9486BC5D-E72A-4276-975E-048A2246D257",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "B7D3ACBB-C50D-45AC-87FF-75A4C401BC51",
+          "port" : "value"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B7D3ACBB-C50D-45AC-87FF-75A4C401BC51",
+          "port" : "turnedOn"
+        },
+        "to" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "stop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B7D3ACBB-C50D-45AC-87FF-75A4C401BC51",
+          "port" : "turnedOn"
+        },
+        "to" : {
+          "node" : "89E5162D-5325-4B85-8FF0-B4A7563A0728",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "play"
+        },
+        "to" : {
+          "node" : "89E5162D-5325-4B85-8FF0-B4A7563A0728",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "response"
+        },
+        "to" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "speak"
+        },
+        "to" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "speak"
+        }
+      },
+      {
+        "from" : {
+          "node" : "89E5162D-5325-4B85-8FF0-B4A7563A0728",
+          "port" : "pulse"
+        },
+        "to" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "stop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "done"
+        },
+        "to" : {
+          "node" : "54AB4BD8-0A70-4603-8B1C-54826E6459FA",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "failed"
+        },
+        "to" : {
+          "node" : "54AB4BD8-0A70-4603-8B1C-54826E6459FA",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "54AB4BD8-0A70-4603-8B1C-54826E6459FA",
+          "port" : "pulse"
+        },
+        "to" : {
+          "node" : "F8E8F284-8D29-4454-908D-E860AB4FBCA8",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "play"
+        },
+        "to" : {
+          "node" : "F8E8F284-8D29-4454-908D-E860AB4FBCA8",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "sound"
+        },
+        "to" : {
+          "node" : "BE6ADEEF-8612-4F77-B87A-856FA7E2979B",
+          "port" : "sound"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "volume"
+        },
+        "to" : {
+          "node" : "BE6ADEEF-8612-4F77-B87A-856FA7E2979B",
+          "port" : "volume"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F8E8F284-8D29-4454-908D-E860AB4FBCA8",
+          "port" : "pulse"
+        },
+        "to" : {
+          "node" : "BE6ADEEF-8612-4F77-B87A-856FA7E2979B",
+          "port" : "trigger"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F8E8F284-8D29-4454-908D-E860AB4FBCA8",
+          "port" : "pulse"
+        },
+        "to" : {
+          "node" : "11A029C2-B28F-44D9-BEDB-F7052A0CD881",
+          "port" : "trigger"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "tone"
+        },
+        "to" : {
+          "node" : "81794720-E6FB-4EB5-8898-5F4ACBE4A50F",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "level"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "level"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "level"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "replyLevel"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "low"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "low"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "low"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "replyLow"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "high"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "high"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "high"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "replyHigh"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "waveform"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "wave"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "waveform"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "replyWave"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "speaking"
+        },
+        "to" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "speaking"
+        }
+      },
+      {
+        "from" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "amplitude"
+        },
+        "to" : {
+          "node" : "C9031764-18C8-47AD-95CA-37933D10B988",
+          "port" : "level"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C9031764-18C8-47AD-95CA-37933D10B988",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+          "port" : "shader.level"
+        }
+      },
+      {
+        "from" : {
+          "node" : "81794720-E6FB-4EB5-8898-5F4ACBE4A50F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+          "port" : "shader.tone"
+        }
+      },
+      {
+        "from" : {
+          "node" : "11A029C2-B28F-44D9-BEDB-F7052A0CD881",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+          "port" : "shader.strike"
+        }
+      },
+      {
+        "from" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "treble"
+        },
+        "to" : {
+          "node" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+          "port" : "shader.treble"
+        }
+      },
+      {
+        "from" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "bass"
+        },
+        "to" : {
+          "node" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+          "port" : "shader.bass"
+        }
+      },
+      {
+        "from" : {
+          "node" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+          "port" : "samples"
+        },
+        "to" : {
+          "node" : "85730E95-09C9-4EC8-971A-C701F9DF6352",
+          "port" : "array"
+        }
+      },
+      {
+        "from" : {
+          "node" : "85730E95-09C9-4EC8-971A-C701F9DF6352",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "9CD750EF-31F4-4346-BFBC-8CC3CDB51C93",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "85730E95-09C9-4EC8-971A-C701F9DF6352",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "9CD750EF-31F4-4346-BFBC-8CC3CDB51C93",
+          "port" : "sample"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9CD750EF-31F4-4346-BFBC-8CC3CDB51C93",
+          "port" : "height"
+        },
+        "to" : {
+          "node" : "DC43D8C6-0A7B-4D69-A948-357E5B3B51AF",
+          "port" : "height"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9CD750EF-31F4-4346-BFBC-8CC3CDB51C93",
+          "port" : "position"
+        },
+        "to" : {
+          "node" : "DC43D8C6-0A7B-4D69-A948-357E5B3B51AF",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "name"
+        },
+        "to" : {
+          "node" : "80AB8C4C-A9C8-4CFA-8DAD-91A6039C5996",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "recording"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "recording"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "loading"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "loading"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "done"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "done"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "text"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+          "port" : "error"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "recordError"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+          "port" : "speaking"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "speaking"
+        }
+      },
+      {
+        "from" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "error"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "modelError"
+        }
+      },
+      {
+        "from" : {
+          "node" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+          "port" : "loading"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "thinking"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9486BC5D-E72A-4276-975E-048A2246D257",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "held"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "response"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "response"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+          "port" : "play"
+        },
+        "to" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "play"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "message"
+        },
+        "to" : {
+          "node" : "CCE005FD-90C3-415D-B98C-EEE1021AFA67",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+          "port" : "action"
+        },
+        "to" : {
+          "node" : "7F1C52D0-6A80-49F1-A071-4D0979BF5404",
+          "port" : "text"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "964F4C48-2A80-444B-8C8D-E2F4A4292DE4",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "58DFF16A-1158-4F88-86C2-7EB7AF9544D4",
+        "position" : {
+          "x" : 3180,
+          "y" : 72
+        }
+      },
+      {
+        "id" : "9D82E532-9AD8-456C-B0E2-91677D4FBE81",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D4234DC5-C533-4938-96BB-0430153CE605",
+        "position" : {
+          "x" : 3468,
+          "y" : 72
+        }
+      },
+      {
+        "id" : "BDC669FF-D4E2-4072-B235-CAA652964D80",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F62052B6-0F31-4CCD-B0C1-DEF2E56D77EB",
+        "position" : {
+          "x" : 2892,
+          "y" : 96
+        },
+        "script" : "\/\/ A family of nested contours. Level expands the rings, tone changes their shape.\nstruct Inputs { float level = 0; float strike = 0; float tone = 0; float treble = 0; float bass = 0; };\nfloat4 shader(Frame frame, Inputs in) {\n    float2 p = frame.uv * 2.0 - 1.0;\n    float r = length(p);\n    float a = atan2(p.y, p.x + 0.00001);\n    float energy = saturate(in.level + in.strike * 0.65);\n    float wood = saturate(1.0 - abs(in.tone - 1.0));\n    float air = saturate(in.tone - 1.0);\n    float3 base = float3(13,16,21) \/ 255.0;\n    float3 lo = mix(mix(float3(.20,.34,1.),float3(.98,.23,.05),wood),float3(.50,.23,.94),air);\n    float3 hi = mix(mix(float3(.38,1.,.93),float3(1.,.83,.40),wood),float3(1.,.64,.90),air);\n    float3 glow = mix(lo,hi,.5+.5*cos(a+1.4));\n    float3 rgb = base + glow*.15*exp(-23.*pow(abs(r-.56),2.0));\n    float phase = energy * 2.2 + in.tone + .6*in.bass;\n    for (int i=0; i<42; ++i) {\n        float k = float(i)\/41.;\n        float turn = k*4.0 + phase;\n        float rad = .30 + .36*k + energy*.12;\n        rad += (.070+.04*energy)*sin(3.*a+turn) + .058*sin(5.*a-turn*.8+1.3);\n        rad += (.02 + .045*wood + .06*in.treble)*sin(8.*a+turn*1.4) + .07*air*cos(2.*a-turn);\n        float d = abs(r-rad);\n        float line = 1.-smoothstep(.0004,.0048,d);\n        float light = .54+.46*sin(a*2.+turn*.9);\n        rgb += mix(lo,hi,.5+.5*cos(3.*k-a-1.1))*(line*(.22+.62*light) + .018*exp(-d*80.));\n    }\n    float marks = pow(max(0.,cos(96.*a)),7.) * (1.-smoothstep(.007,.012,abs(r-.938)));\n    rgb += marks * float3(.32,.36,.39);\n    return float4(mix(rgb,base,smoothstep(.96,1.,r)),1.);\n}"
+      },
+      {
+        "id" : "DC43D8C6-0A7B-4D69-A948-357E5B3B51AF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "8A981C0B-E6B6-4C71-90F7-8092892104EA",
+        "position" : {
+          "x" : 2892,
+          "y" : 1680
+        }
+      },
+      {
+        "id" : "80AB8C4C-A9C8-4CFA-8DAD-91A6039C5996",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "18C9D6D8-22B1-462E-8834-B33A473E27D4",
+        "position" : {
+          "x" : 2892,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "CCE005FD-90C3-415D-B98C-EEE1021AFA67",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1A689534-3953-4CE0-9D06-C7365AF9710F",
+        "position" : {
+          "x" : 2892,
+          "y" : 1080
+        }
+      },
+      {
+        "id" : "8F065176-5174-48E4-ACCE-D474A6FACE8A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2CF3107C-9364-4E79-9096-BC7ED935A89D",
+        "position" : {
+          "x" : 3132,
+          "y" : 168
+        }
+      },
+      {
+        "id" : "1AAF46F8-4212-464E-8E9B-EDEC1F056E25",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B316FF59-71EC-4B17-8A1A-9130B5F96083",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "D1CBDCC7-E871-4653-A12B-349607FE16BC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "31342599-A499-44D7-BFE8-8C5252A0258F",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "3B1358BE-818F-405A-8796-7DB6EA5BDC0A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BD200103-4783-475E-A63B-5351CE1EDF79",
+        "position" : {
+          "x" : 3132,
+          "y" : 360
+        }
+      },
+      {
+        "id" : "05CB39BB-FC95-43AB-868E-54A89E3EDFED",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D08D070C-0492-48D6-93E7-5B3BB963BF77",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "57C5D55D-4924-4226-AD75-456274C65BA6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "8DC85FBC-45B7-43E1-B405-5BEB2EDC7297",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "C3D80398-7D81-4272-9AD4-FAEFA2BA45EC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "728E84B6-5569-4288-A0DB-1F2ED759DC87",
+        "position" : {
+          "x" : 3132,
+          "y" : 552
+        }
+      },
+      {
+        "id" : "B841C051-1218-48BC-A7C0-E7BF52F30401",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E0F74B39-7845-481B-B231-FD5E8914CE42",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "09070C63-F350-4F4D-8BD1-E10C8DED8867",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C24C9E9E-90E1-447A-A3E6-1AC514873250",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "79629A4E-31E4-4546-BB6B-BA30D54FE1F8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "AAC86F0D-8C6F-4887-B30C-2C06A05688BC",
+        "position" : {
+          "x" : 3132,
+          "y" : 744
+        }
+      },
+      {
+        "id" : "C6399000-9FD0-4C55-8150-ACA74EAC30D5",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "92F181CA-A4C4-4D23-9E50-B7D84C5D0062",
+        "position" : {
+          "x" : 3180,
+          "y" : 1452
+        }
+      },
+      {
+        "id" : "7F1C52D0-6A80-49F1-A071-4D0979BF5404",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "840B22E8-8686-4A26-B4A2-2E4D9FB3C73B",
+        "position" : {
+          "x" : 2892,
+          "y" : 1452
+        }
+      },
+      {
+        "id" : "7932A061-516B-4513-AD28-AFBABC472F70",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B3C48031-30BC-4E32-8D81-C46FC0B77BEF",
+        "position" : {
+          "x" : 3132,
+          "y" : 936
+        }
+      },
+      {
+        "id" : "9486BC5D-E72A-4276-975E-048A2246D257",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "AAC86F0D-8C6F-4887-B30C-2C06A05688BC",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "BF9E9EAC-6DB7-495C-9591-03145559598E",
+        "inputs" : {
+          "model" : {
+            "type" : "text",
+            "value" : "apple-on-device"
+          }
+        },
+        "kind" : "aiTranscribe",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "C9031764-18C8-47AD-95CA-37933D10B988",
+        "inputs" : {
+          "attack" : {
+            "type" : "number",
+            "value" : 0.032
+          },
+          "release" : {
+            "type" : "number",
+            "value" : 0.13
+          }
+        },
+        "kind" : "audioEnvelope",
+        "position" : {
+          "x" : 2232,
+          "y" : 156
+        }
+      },
+      {
+        "id" : "64CB441A-E389-4623-89B4-C128D1E7B190",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Voice prompt",
+        "position" : {
+          "x" : 624,
+          "y" : 540
+        },
+        "script" : "\/\/ Keep the latest recording's peak. Older transcripts must not borrow it.\ninputs = { recording:false, peak:0, text:\"\", done:pulse(), held:false, glass:pulse(), wood:pulse(), air:pulse() };\noutputs = { prompt:\"\", send:pulse() };\nvar maxPeak = 0, pressed = false, completedPeak = 0, dismissed = false;\nfunction evaluate(i,o) {\n  if (i.held && !pressed) { maxPeak = 0; dismissed = false; }\n  if (i.glass || i.wood || i.air) dismissed = true;\n  if (i.recording) maxPeak = Math.max(maxPeak,i.peak);\n  if (!i.held && pressed) completedPeak = maxPeak;\n  pressed = i.held;\n  if (!dismissed && !i.held && i.done && i.text.trim()) {\n    o.prompt = i.text.trim() + \"\\nPeak level (0 to 1): \" + completedPeak.toFixed(2);\n    o.send = true;\n  }\n}"
+      },
+      {
+        "id" : "171E96E3-A7B5-47A1-BF6C-E8E5B3DE3FA3",
+        "inputs" : {
+          "fields" : {
+            "type" : "text",
+            "value" : "tone: Glass | Wood | Air\nstrength: soft | medium | full\nreply: text"
+          },
+          "instructions" : {
+            "type" : "text",
+            "value" : "Choose a sound to match the request. Glass is a chime, Wood is a pair of warm knocks, Air is a floating chord. Respect the requested loudness. If unspecified, use soft for peak below 0.4, full for peak above 0.8, otherwise medium. Reply with a description of the selected sound in up to six words."
+          }
+        },
+        "kind" : "aiObject",
+        "name" : "Choose a sound",
+        "position" : {
+          "x" : 912,
+          "y" : 504
+        }
+      },
+      {
+        "id" : "5874A96A-08EC-42BC-BEA0-69FFF032B3D0",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "2CF3107C-9364-4E79-9096-BC7ED935A89D",
+        "position" : {
+          "x" : 912,
+          "y" : 924
+        }
+      },
+      {
+        "id" : "090B6EA8-6ABF-48CE-97A3-2C31A6BF226A",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "BD200103-4783-475E-A63B-5351CE1EDF79",
+        "position" : {
+          "x" : 912,
+          "y" : 1212
+        }
+      },
+      {
+        "id" : "B6116CEC-0B39-45AA-96E4-90A167DC9898",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "728E84B6-5569-4288-A0DB-1F2ED759DC87",
+        "position" : {
+          "x" : 912,
+          "y" : 1500
+        }
+      },
+      {
+        "id" : "C1FE2F95-84CB-40E2-B1B5-6D320F9F94DC",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Play selection",
+        "position" : {
+          "x" : 1248,
+          "y" : 504
+        },
+        "script" : "\/\/ Accept only complete choices from the model. A tap auditions a sound directly.\ninputs = { object:{}, done:pulse(), glass:pulse(), wood:pulse(), air:pulse(), held:false, sent:pulse(), preview:pulse() };\noutputs = { tone:0, name:\"Glass\", sound:\"Glass.wav\", volume:0.7, response:\"A clear, bell-like shimmer.\", play:pulse(), speak:pulse() };\nvar waiting = false;\nfunction evaluate(i,o) {\n  var names = [\"Glass\",\"Wood\",\"Air\"];\n  if (i.sent) waiting = true;\n  if (i.held) { waiting = false; return; }\n  if (i.preview) { waiting = false; o.speak = true; return; }\n  var n = i.glass ? 0 : i.wood ? 1 : i.air ? 2 : -1;\n  var chosen = n < 0 && i.done && waiting;\n  if (chosen) n = names.indexOf(i.object.tone);\n  if (n < 0) return;\n  waiting = false;\n  o.name = names[n];\n  o.tone = n;\n  o.sound = o.name + \".wav\";\n  o.volume = chosen && i.object.strength === \"soft\" ? .32 : chosen && i.object.strength === \"full\" ? .95 : .70;\n  var reply = chosen && i.object.reply;\n  o.response = reply && reply.length <= 43 ? reply : [\"A clear, bell-like shimmer.\",\"Two warm, hollow taps.\",\"A chord that drifts away.\"][n];\n  if (chosen) o.speak = true;\n  else o.play = true;\n}"
+      },
+      {
+        "id" : "0E281D37-E643-4CC1-9F9B-20352EC4492E",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "F62052B6-0F31-4CCD-B0C1-DEF2E56D77EB",
+        "position" : {
+          "x" : 912,
+          "y" : 1800
+        }
+      },
+      {
+        "id" : "B7D3ACBB-C50D-45AC-87FF-75A4C401BC51",
+        "inputs" : {
+
+        },
+        "kind" : "pulse",
+        "position" : {
+          "x" : 336,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "89E5162D-5325-4B85-8FF0-B4A7563A0728",
+        "inputs" : {
+
+        },
+        "kind" : "eitherPulse",
+        "name" : "Talk or audition",
+        "position" : {
+          "x" : 1584,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "E1FA8020-3C4D-4263-B83A-E01A52CED738",
+        "inputs" : {
+          "model" : {
+            "type" : "text",
+            "value" : "apple-on-device"
+          },
+          "voice" : {
+            "type" : "text",
+            "value" : ""
+          }
+        },
+        "kind" : "aiSpeech",
+        "name" : "Say the description",
+        "position" : {
+          "x" : 1584,
+          "y" : 504
+        }
+      },
+      {
+        "id" : "54AB4BD8-0A70-4603-8B1C-54826E6459FA",
+        "inputs" : {
+
+        },
+        "kind" : "eitherPulse",
+        "name" : "Voice finished or failed",
+        "position" : {
+          "x" : 1920,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "F8E8F284-8D29-4454-908D-E860AB4FBCA8",
+        "inputs" : {
+
+        },
+        "kind" : "eitherPulse",
+        "name" : "Play after voice or tap",
+        "position" : {
+          "x" : 2232,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "BE6ADEEF-8612-4F77-B87A-856FA7E2979B",
+        "inputs" : {
+
+        },
+        "kind" : "playSound",
+        "position" : {
+          "x" : 2544,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "11A029C2-B28F-44D9-BEDB-F7052A0CD881",
+        "inputs" : {
+          "duration" : {
+            "type" : "number",
+            "value" : 1.1
+          }
+        },
+        "kind" : "impulse",
+        "position" : {
+          "x" : 2544,
+          "y" : 840
+        }
+      },
+      {
+        "id" : "81794720-E6FB-4EB5-8898-5F4ACBE4A50F",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.37
+          }
+        },
+        "kind" : "spring",
+        "name" : "Change timbre",
+        "position" : {
+          "x" : 2544,
+          "y" : 156
+        }
+      },
+      {
+        "id" : "13536374-5B88-46CD-B271-37AE8C0775B9",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Active voice",
+        "position" : {
+          "x" : 1920,
+          "y" : 72
+        },
+        "script" : "\/\/ Use one set of meters for the talker and the reply.\ninputs = { speaking:false, level:0, low:0, high:0, wave:[], replyLevel:0, replyLow:0, replyHigh:0, replyWave:[] };\noutputs = { amplitude:0, bass:0, treble:0, samples:[] };\nfunction evaluate(i,o) {\n  o.amplitude = i.speaking ? i.replyLevel : i.level;\n  o.bass = i.speaking ? i.replyLow : i.low;\n  o.treble = i.speaking ? i.replyHigh : i.high;\n  o.samples = i.speaking ? i.replyWave : i.wave;\n}"
+      },
+      {
+        "id" : "85730E95-09C9-4EC8-971A-C701F9DF6352",
+        "inputs" : {
+
+        },
+        "kind" : "loopOverArray",
+        "name" : "Signed peaks",
+        "position" : {
+          "x" : 2232,
+          "y" : 1680
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "9CD750EF-31F4-4346-BFBC-8CC3CDB51C93",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Wave bars",
+        "position" : {
+          "x" : 2544,
+          "y" : 1680
+        },
+        "script" : "\/\/ Each signed peak gets a short bar centered on the midline.\ninputs = { sample:0, index:0 };\noutputs = { height:2, position:point(0,0) };\nfunction evaluate(i,o) {\n  o.height = 2 + Math.sqrt(Math.abs(i.sample)) * 37;\n  o.position = point(161.5 + i.index*2.5,318 - o.height\/2);\n}"
+      },
+      {
+        "id" : "0387A8FD-542C-4AF9-A320-8E140B7EB644",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Listening state",
+        "position" : {
+          "x" : 1920,
+          "y" : 1128
+        },
+        "script" : "\/\/ Keep the manual pads usable if the Mac cannot record or answer.\ninputs = { recording:false, loading:false, thinking:false, recordError:\"\", modelError:\"\", response:\"\", done:pulse(), text:\"\", play:pulse(), speaking:false, held:false };\noutputs = { action:\"Hold to speak\", message:\"\" };\nvar notice = \"\";\nfunction evaluate(i,o) {\n  if (i.held || i.play) notice = \"\";\n  else if (i.recordError) notice = \"Check microphone and speech access.\";\n  else if (i.modelError) notice = \"Apple Intelligence unavailable. Try a pad.\";\n  else if (i.done && !i.text.trim()) notice = \"No words heard. Try a longer phrase.\";\n  o.action = i.recording ? \"Listening…\" : i.loading ? \"Transcribing…\" : i.thinking ? \"Choosing…\" : i.speaking ? \"Interrupt\" : \"Hold to speak\";\n  o.message = i.recording ? \"Release to hear your sound.\" : notice || i.response;\n}"
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "D4234DC5-C533-4938-96BB-0430153CE605",
+        "kind" : "text",
+        "name" : "Title",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 26
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 20,
+              "y" : 76
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 33.800000000000004,
+              "width" : 362
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Resonance"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9490196078431372,
+              "green" : 0.9607843137254902,
+              "red" : 0.9607843137254902
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Fixed"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "F62052B6-0F31-4CCD-B0C1-DEF2E56D77EB",
+        "kind" : "view",
+        "name" : "Resonator",
+        "properties" : {
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 9,
+              "y" : 126
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 384,
+              "width" : 384
+            }
+          }
+        },
+        "shader" : {
+          "inputs" : {
+
+          },
+          "source" : "\/\/ A family of nested contours. Level expands the rings, tone changes their shape.\nstruct Inputs { float level = 0; float strike = 0; float tone = 0; float treble = 0; float bass = 0; };\nfloat4 shader(Frame frame, Inputs in) {\n    float2 p = frame.uv * 2.0 - 1.0;\n    float r = length(p);\n    float a = atan2(p.y, p.x + 0.00001);\n    float energy = saturate(in.level + in.strike * 0.65);\n    float wood = saturate(1.0 - abs(in.tone - 1.0));\n    float air = saturate(in.tone - 1.0);\n    float3 base = float3(13,16,21) \/ 255.0;\n    float3 lo = mix(mix(float3(.20,.34,1.),float3(.98,.23,.05),wood),float3(.50,.23,.94),air);\n    float3 hi = mix(mix(float3(.38,1.,.93),float3(1.,.83,.40),wood),float3(1.,.64,.90),air);\n    float3 glow = mix(lo,hi,.5+.5*cos(a+1.4));\n    float3 rgb = base + glow*.15*exp(-23.*pow(abs(r-.56),2.0));\n    float phase = energy * 2.2 + in.tone + .6*in.bass;\n    for (int i=0; i<42; ++i) {\n        float k = float(i)\/41.;\n        float turn = k*4.0 + phase;\n        float rad = .30 + .36*k + energy*.12;\n        rad += (.070+.04*energy)*sin(3.*a+turn) + .058*sin(5.*a-turn*.8+1.3);\n        rad += (.02 + .045*wood + .06*in.treble)*sin(8.*a+turn*1.4) + .07*air*cos(2.*a-turn);\n        float d = abs(r-rad);\n        float line = 1.-smoothstep(.0004,.0048,d);\n        float light = .54+.46*sin(a*2.+turn*.9);\n        rgb += mix(lo,hi,.5+.5*cos(3.*k-a-1.1))*(line*(.22+.62*light) + .018*exp(-d*80.));\n    }\n    float marks = pow(max(0.,cos(96.*a)),7.) * (1.-smoothstep(.007,.012,abs(r-.938)));\n    rgb += marks * float3(.32,.36,.39);\n    return float4(mix(rgb,base,smoothstep(.96,1.,r)),1.);\n}"
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "8A981C0B-E6B6-4C71-90F7-8092892104EA",
+        "kind" : "view",
+        "name" : "Waveform",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 0.8
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9490196078431372,
+              "green" : 0.9607843137254902,
+              "red" : 0.9607843137254902
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 2,
+              "width" : 1.6
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "18C9D6D8-22B1-462E-8834-B33A473E27D4",
+        "kind" : "text",
+        "name" : "Sound",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 36
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 20,
+              "y" : 511
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 46.800000000000004,
+              "width" : 362
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Glass"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9490196078431372,
+              "green" : 0.9607843137254902,
+              "red" : 0.9607843137254902
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Fixed"
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "1A689534-3953-4CE0-9D06-C7365AF9710F",
+        "kind" : "text",
+        "name" : "Response",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 400
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 20,
+              "y" : 561
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 20.8,
+              "width" : 362
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "A clear, bell-like shimmer."
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.7294117647058823,
+              "green" : 0.6745098039215687,
+              "red" : 0.6352941176470588
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Fixed"
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "B316FF59-71EC-4B17-8A1A-9130B5F96083",
+            "kind" : "symbol",
+            "name" : "Glyph",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9215686274509803,
+                  "green" : 0.9058823529411765,
+                  "red" : 0.5294117647058824
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 15,
+                  "y" : 18
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 18
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "sparkles"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "31342599-A499-44D7-BFE8-8C5252A0258F",
+            "kind" : "text",
+            "name" : "Label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 550
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 40,
+                  "y" : 17
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Glass"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9490196078431372,
+                  "green" : 0.9607843137254902,
+                  "red" : 0.9607843137254902
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "2CF3107C-9364-4E79-9096-BC7ED935A89D",
+        "kind" : "view",
+        "name" : "Play Glass",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 17
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1607843137254902,
+              "green" : 0.12549019607843137,
+              "red" : 0.10588235294117647
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 24,
+              "y" : 618
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 54,
+              "width" : 110
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "D08D070C-0492-48D6-93E7-5B3BB963BF77",
+            "kind" : "symbol",
+            "name" : "Glyph",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.4196078431372549,
+                  "green" : 0.6745098039215687,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 15,
+                  "y" : 18
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 18
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "tree.fill"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "8DC85FBC-45B7-43E1-B405-5BEB2EDC7297",
+            "kind" : "text",
+            "name" : "Label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 550
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 40,
+                  "y" : 17
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Wood"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9490196078431372,
+                  "green" : 0.9607843137254902,
+                  "red" : 0.9607843137254902
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "BD200103-4783-475E-A63B-5351CE1EDF79",
+        "kind" : "view",
+        "name" : "Play Wood",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 17
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1607843137254902,
+              "green" : 0.12549019607843137,
+              "red" : 0.10588235294117647
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 146,
+              "y" : 618
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 54,
+              "width" : 110
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "E0F74B39-7845-481B-B231-FD5E8914CE42",
+            "kind" : "symbol",
+            "name" : "Glyph",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9803921568627451,
+                  "green" : 0.6470588235294118,
+                  "red" : 0.8392156862745098
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 15,
+                  "y" : 18
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 18
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "wind"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "C24C9E9E-90E1-447A-A3E6-1AC514873250",
+            "kind" : "text",
+            "name" : "Label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 550
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 40,
+                  "y" : 17
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Air"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9490196078431372,
+                  "green" : 0.9607843137254902,
+                  "red" : 0.9607843137254902
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          }
+        ],
+        "id" : "728E84B6-5569-4288-A0DB-1F2ED759DC87",
+        "kind" : "view",
+        "name" : "Play Air",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 17
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.1607843137254902,
+              "green" : 0.12549019607843137,
+              "red" : 0.10588235294117647
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 268,
+              "y" : 618
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 54,
+              "width" : 110
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "92F181CA-A4C4-4D23-9E50-B7D84C5D0062",
+            "kind" : "symbol",
+            "name" : "Microphone",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.08235294117647059,
+                  "green" : 0.06274509803921569,
+                  "red" : 0.050980392156862744
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 28,
+                  "y" : 19
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 26,
+                  "width" : 26
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "waveform"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "840B22E8-8686-4A26-B4A2-2E4D9FB3C73B",
+            "kind" : "text",
+            "name" : "Action",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 18
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 68,
+                  "y" : 21
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 23.400000000000002,
+                  "width" : 148
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Hold to speak"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.08235294117647059,
+                  "green" : 0.06274509803921569,
+                  "red" : 0.050980392156862744
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Fixed"
+              }
+            }
+          }
+        ],
+        "id" : "AAC86F0D-8C6F-4887-B30C-2C06A05688BC",
+        "kind" : "view",
+        "name" : "Talk",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 32
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9490196078431372,
+              "green" : 0.9607843137254902,
+              "red" : 0.9607843137254902
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 82,
+              "y" : 717
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 64,
+              "width" : 238
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "B3C48031-30BC-4E32-8D81-C46FC0B77BEF",
+        "kind" : "text",
+        "name" : "Prompt",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 14
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 400
+          },
+          "heightMode" : {
+            "type" : "text",
+            "value" : "Auto"
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 20,
+              "y" : 799
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 18.2,
+              "width" : 362
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Tap the rings to hear the description"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.7294117647058823,
+              "green" : 0.6745098039215687,
+              "red" : 0.6352941176470588
+            }
+          },
+          "widthMode" : {
+            "type" : "text",
+            "value" : "Fixed"
+          }
+        }
+      }
+    ],
+    "id" : "58DFF16A-1158-4F88-86C2-7EB7AF9544D4",
+    "kind" : "screen",
+    "name" : "Resonance",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.08235294117647059,
+          "green" : 0.06274509803921569,
+          "red" : 0.050980392156862744
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 874,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "version" : 5
+}

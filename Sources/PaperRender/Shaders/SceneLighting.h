@@ -32,10 +32,14 @@ struct SceneUniforms {
     float4 fog;
     float4x4 sunlight;
     float4 shadow; // span, shaft strength, resolved depth for clouds, refinement index
+    float4 weather; // rain, snow, seconds, render height
+    float4 surfaceWeather; // standing water, settled snow, mist height and density
+    float4 wind; // xy: world XZ velocity, z: temporal area-light sample
+    float4 clearBounds; // center and radius of mask 2
 };
 
 // Apply extinction in linear light, preserving coverage for compositing over other views.
-static float3 scene_fog(constant SceneUniforms &scene, float3 light, float cover, float distance_) {
+static inline float3 scene_fog(constant SceneUniforms &scene, float3 light, float cover, float distance_) {
     if (scene.fog.w <= 0.0) { return light; }
     float transmittance = exp(-scene.fog.w * max(distance_ - scene.environment.w, 0.0));
     return mix(scene.fog.rgb * cover, light, transmittance);
@@ -62,7 +66,7 @@ static float2 scene_equirect(float3 direction) {
 // surface gathers light from all round its direction, so for it everything is blurred:
 // the horizon softens and each lamp spreads out and dims by as much as it spreads.
 // With an HDRI, the picture instead: sharp for a mirror, then its blurred levels.
-static float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS, float3 direction, float roughness) {
+static inline float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS, float3 direction, float roughness) {
     if (scene.environment.x > 0.5) {
         float turn = scene.environment.y;
         float c = cos(turn), s = sin(turn);
@@ -112,4 +116,17 @@ static float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS
         color += scene.lampColor[index].rgb * (wide / tight) * lobe;
     }
     return color * scene.environment.z;
+}
+
+// Integrate a low bank of mist along the portion of a ray below the
+// wind-driven boundary. The soft transition keeps horizontal rays stable.
+static inline float3 scene_mist(constant SceneUniforms &scene, float3 light, float cover, float3 point) {
+    if (scene.surfaceWeather.w <= 0.0) { return light; }
+    float3 ray = point - scene.camera.xyz;
+    float2 flow = point.xz - scene.wind.xy * scene.weather.z;
+    float top = scene.surfaceWeather.z + 0.22 * sin(flow.x * 0.87 + flow.y * 0.45) + 0.13 * sin(flow.y * 1.39);
+    float low = min(point.y, scene.camera.y);
+    float fraction = saturate((top - low + 0.35) / (abs(ray.y) + 0.7));
+    float extinction = scene.surfaceWeather.w * fraction * length(ray);
+    return mix(scene.fog.rgb * cover, light, exp(-extinction));
 }

@@ -36,13 +36,13 @@ extension JSValue: ScriptValue {
 
 final class JavaScriptCoreContext: ScriptContext {
     private let context: JSContext
-    private let watchdog: Watchdog
+    private let watchdog: JavaScriptCoreWatchdog
     private let objectKeys: JSValue?
 
     init?() {
         guard let context = JSContext() else { return nil }
         self.context = context
-        self.watchdog = Watchdog(context)
+        self.watchdog = JavaScriptCoreWatchdog(context)
         self.objectKeys = context.objectForKeyedSubscript("Object")?.objectForKeyedSubscript("keys")
     }
 
@@ -133,41 +133,47 @@ final class JavaScriptCoreContext: ScriptContext {
         case let .object(fields): return fields.mapValues { object(from: $0) }
         }
     }
+}
 
-    /// Attaches JavaScriptCore's execution time limit to a context and records when JSC
-    /// actually terminates a runaway script, avoiding wall-clock `Date()` false positives.
-    final class Watchdog {
-        private let context: JSContext
-        private let timedOut: UnsafeMutablePointer<Bool>
+/// Attaches JavaScriptCore's execution time limit to a context and records when JSC
+/// actually terminates a runaway script, avoiding wall-clock `Date()` false positives.
+package final class JavaScriptCoreWatchdog {
+    private let context: JSContext
+    private let timedOut: UnsafeMutablePointer<Bool>
 
-        init(_ context: JSContext) {
-            self.context = context
-            self.timedOut = .allocate(capacity: 1)
-            self.timedOut.initialize(to: false)
-            JSContextGroupSetExecutionTimeLimit(
-                JSContextGetGroup(context.jsGlobalContextRef),
-                Script.timeLimit,
-                { _, pointer in
-                    pointer?.assumingMemoryBound(to: Bool.self).pointee = true
-                    return true
-                },
-                timedOut
-            )
-        }
-
-        /// Runs `body` and returns true if JavaScriptCore terminated execution for exceeding `timeLimit`.
-        @discardableResult
-        func run(_ body: () -> Void) -> Bool {
-            timedOut.pointee = false
-            body()
-            return timedOut.pointee
-        }
-
-        deinit {
-            JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
-            timedOut.deinitialize(count: 1)
-            timedOut.deallocate()
-        }
+    package init(_ context: JSContext, seconds: Double? = nil) {
+        self.context = context
+        self.timedOut = .allocate(capacity: 1)
+        self.timedOut.initialize(to: false)
+        JSContextGroupSetExecutionTimeLimit(
+            JSContextGetGroup(context.jsGlobalContextRef),
+            seconds ?? Script.timeLimit,
+            { _, pointer in
+                pointer?.assumingMemoryBound(to: Bool.self).pointee = true
+                return true
+            },
+            timedOut
+        )
     }
+
+    /// Runs `body` and returns true if JavaScriptCore terminated execution for exceeding `timeLimit`.
+    @discardableResult
+    package func run(_ body: () -> Void) -> Bool {
+        timedOut.pointee = false
+        body()
+        return timedOut.pointee
+    }
+
+    deinit {
+        JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
+        timedOut.deinitialize(count: 1)
+        timedOut.deallocate()
+    }
+}
+
+extension Script {
+    /// JavaScriptCore's time limit for a context of the caller's own (the editor's mesh
+    /// programs): the one the engine's JavaScriptCore contexts run under.
+    package typealias Watchdog = JavaScriptCoreWatchdog
 }
 #endif

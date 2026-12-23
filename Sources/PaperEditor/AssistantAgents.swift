@@ -175,6 +175,7 @@ public final class AgentTeam: Identifiable, Equatable {
         public var references: [AssistantReference]
         /// The selection note as the lead's message carried it; empty when nothing was selected.
         public var selection: String
+        public var force3D = false
 
         public init(text: String, references: [AssistantReference] = [], selection: String = "") {
             self.text = text
@@ -358,6 +359,7 @@ public final class AgentTeam: Identifiable, Equatable {
         // One stopped before it began stays stopped.
         let sends = runs.filter { $0.state == .working }.map { run in
             Task {
+                run.session.force3D = request?.force3D == true && mode == .variations
                 await run.send(
                     Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil, context: context, request: request),
                     references: request?.references ?? []
@@ -413,7 +415,7 @@ public final class AgentTeam: Identifiable, Equatable {
         return """
             \(opening)\(partBlock)
 
-            \(craft)
+            \(request?.force3D == true && part == nil ? "Review the rendered scene and verify targeted corrections." : craft)
 
             \(ending)\(contextBlock)\(asked(request))
 
@@ -595,6 +597,7 @@ public final class AgentTeam: Identifiable, Equatable {
 
     /// Points everything that names a file by an old name at its new one.
     private static func rename(_ names: [String: String], in layer: inout Layer) {
+        DocumentFragment.renameSceneFiles(in: &layer, names)
         for (property, value) in layer.properties {
             if case let .text(text) = value, let name = names[text] { layer.properties[property] = .text(name) }
         }
