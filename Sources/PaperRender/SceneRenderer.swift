@@ -236,7 +236,10 @@ final class SceneRendering {
         var withRays: (MTLRenderPipelineState, MTLRenderPipelineState)?
         var withFinish: (MTLRenderPipelineState, MTLRenderPipelineState)?
         do {
-            if device.supportsRaytracing {
+            // `TANGO_NO_RAY_TRACING=1` draws every scene without rays, as a GPU without them
+            // does: what the web player draws, so its pictures can be compared (Web/SCENES.md).
+            let raysOff = ProcessInfo.processInfo.environment["TANGO_NO_RAY_TRACING"] == "1"
+            if device.supportsRaytracing, !raysOff {
                 withRays = (try make(traced: true), try make(traced: true, blending: true))
                 withFinish = (try make(traced: true, fragment: "scene_fragment_finish"),
                               try make(traced: true, blending: true, fragment: "scene_fragment_finish"))

@@ -1,5 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
+import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// The same transform chain drives rendering, editing and runtime hit testing.
 /// Only groups have descendants. Their scale is uniform, so no inherited shear.

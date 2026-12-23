@@ -14,9 +14,9 @@ import UniformTypeIdentifiers
 ///
 /// Files are written off the main thread, one after another on one queue, so a prototype
 /// with a large video does not stop the phone while it is kept, and two saves of the same
-/// prototype land in the order they were made. `entries` changes at once. A file is read
-/// and checked off the main thread too (`add(fileAt:)`): a `.tangoz`'s checksums over
-/// hundreds of megabytes would otherwise stop the phone.
+/// prototype land in the order they were made. `entries` changes at once. A file or a
+/// download is read and checked off the main thread too (`add(fileAt:)`, `add(archive:)`):
+/// a `.tangoz`'s checksums over hundreds of megabytes would otherwise stop the phone.
 @Observable
 public final class PlayerLibrary {
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
@@ -24,17 +24,23 @@ public final class PlayerLibrary {
         public let id: String
         public var name: String
         public var saved: Date
+        /// The host of the web link it was opened from (`SharedPrototype`), or nil for one
+        /// from the Mac, Files or AirDrop. Absent from older libraries.
+        public var link: String?
         /// Whether what it plays may reach this device and others on its network
         /// (`PrototypeHost.reachesLocalNetwork`): off for a file opened from Files or AirDrop,
-        /// a `.tangoz` or a `.tango`, and once off for an id, off until the entry is deleted.
-        /// On for what the paired Mac sends. Absent from older libraries, which read as on.
+        /// a `.tangoz` or a `.tango`, and for one downloaded from a link, and once off for an
+        /// id, off until the entry is deleted. On for what the paired Mac sends. Kept apart
+        /// from `link`, which a file has none of. Absent from older libraries, which read as
+        /// on for all but a link's.
         public var reachesLocalNetwork: Bool
 
-        public init(id: String, name: String, saved: Date, reachesLocalNetwork: Bool = true) {
+        public init(id: String, name: String, saved: Date, link: String? = nil, reachesLocalNetwork: Bool? = nil) {
             self.id = id
             self.name = name
             self.saved = saved
-            self.reachesLocalNetwork = reachesLocalNetwork
+            self.link = link
+            self.reachesLocalNetwork = reachesLocalNetwork ?? (link == nil)
         }
 
         public init(from decoder: Decoder) throws {
@@ -42,7 +48,8 @@ public final class PlayerLibrary {
             id = try container.decode(String.self, forKey: .id)
             name = try container.decode(String.self, forKey: .name)
             saved = try container.decode(Date.self, forKey: .saved)
-            reachesLocalNetwork = try container.decodeIfPresent(Bool.self, forKey: .reachesLocalNetwork) ?? true
+            link = try container.decodeIfPresent(String.self, forKey: .link)
+            reachesLocalNetwork = try container.decodeIfPresent(Bool.self, forKey: .reachesLocalNetwork) ?? (link == nil)
         }
     }
 
@@ -190,13 +197,13 @@ public final class PlayerLibrary {
     /// whatever arrives under that id later, until the entry is deleted.
     @discardableResult
     public func save(
-        _ package: DocumentPackage, id: String, name: String, at date: Date = Date(),
+        _ package: DocumentPackage, id: String, name: String, at date: Date = Date(), link: String? = nil,
         reachesLocalNetwork: Bool = true, afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
     ) -> Bool {
         guard !safe(id).isEmpty else { return false }
         let wasShared = entries.contains { $0.id == id && !$0.reachesLocalNetwork }
         entries.removeAll { $0.id == id }
-        entries.insert(Entry(id: id, name: name, saved: date, reachesLocalNetwork: reachesLocalNetwork && !wasShared), at: 0)
+        entries.insert(Entry(id: id, name: name, saved: date, link: link, reachesLocalNetwork: reachesLocalNetwork && !wasShared), at: 0)
         problem = nil
         let save = (saves[id] ?? 0) + 1
         saves[id] = save
@@ -285,10 +292,10 @@ public final class PlayerLibrary {
 
     /// Keeps a package that came from outside under the id made from what it holds.
     private func keep(
-        _ package: DocumentPackage, id: String, name: String, reachesLocalNetwork: Bool,
+        _ package: DocumentPackage, id: String, name: String, link: String? = nil, reachesLocalNetwork: Bool,
         afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
     ) -> Entry? {
-        guard save(package, id: id, name: name, reachesLocalNetwork: reachesLocalNetwork, afterWrite: afterWrite) else { return nil }
+        guard save(package, id: id, name: name, link: link, reachesLocalNetwork: reachesLocalNetwork, afterWrite: afterWrite) else { return nil }
         return entries.first
     }
 
@@ -311,6 +318,44 @@ public final class PlayerLibrary {
         }
         let hex = hash.finalize().map { String(format: "%02x", $0) }.joined()
         return (package, "file-" + hex.prefix(24))
+    }
+
+    /// A shared prototype's bytes (a `.tangoz`), as a page's link downloaded them: read and
+    /// checked off the main thread, up to what a download may be (`SharedPrototype.mostBytes`),
+    /// and kept as a `.tangoz` opened from Files is, kept from this device's network,
+    /// remembering the `link` host it came from.
+    /// Nil, with the reason in `problem`, when they are not one.
+    public func add(archive data: Data, name: String, link: String? = nil) async -> Entry? {
+        let read = await Task.detached(priority: .userInitiated) {
+            Result { try Self.identified(DocumentPackage(archive: data, mostBytes: SharedPrototype.mostBytes)) }
+        }.value
+        switch read {
+        case let .success((package, id)):
+            problem = nil
+            return keep(package, id: id, name: name, link: link, reachesLocalNetwork: false)
+        case let .failure(error):
+            report(error, name: name)
+            return nil
+        }
+    }
+
+    /// Downloads a shared prototype from an https link (`SharedPrototype.link(from:)`) and
+    /// keeps it, as one from that link's host. Nil, with the reason in `problem`, when it
+    /// could not be downloaded or read. `configuration` is replaced in tests.
+    public func add(
+        downloadingFrom url: URL, configuration: URLSessionConfiguration = SharedPrototype.configuration()
+    ) async -> Entry? {
+        let name = SharedPrototype.name(for: url)
+        let data: Data
+        do {
+            data = try await SharedPrototype.download(url, configuration: configuration)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            problem = "“\(name)” could not be opened. " + error.localizedDescription
+            return nil
+        }
+        return await add(archive: data, name: name, link: url.host(percentEncoded: false) ?? "the web")
     }
 
     /// Whether `url` is inside the inbox; a file opened anywhere else is not this app's to delete.

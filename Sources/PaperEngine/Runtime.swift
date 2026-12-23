@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// Something a person did, in screen coordinates.
@@ -2299,9 +2304,9 @@ public final class Runtime {
             if let reading, !state.tracking || (reading.isActive && arrived) {
                 state.pendingModels.removeAll()
                 let start = reading.position - reading.translation
-                let p = CGPoint(x: start.x, y: start.y).applying(view.local)
+                let p = view.local.applying(to: start)
                 let children = item.shape == .group ? scene.descendants(of: item.id) : []
-                if let hit = SceneSpace(scene.applyingMaterials()).pick(Point2(x: p.x, y: p.y), size: view.layer.size, models: sceneModels),
+                if let hit = SceneSpace(scene.applyingMaterials()).pick(p, size: view.layer.size, models: sceneModels),
                    hit.id == item.id || children.contains(hit.id) {
                     let axis = inputs[1].isEmpty ? "Free" : inputs[1][i % inputs[1].count].textValue
                     state.drag = SceneDrag(scene: scene, object: item, mode: .move, size: view.layer.size,
@@ -2315,7 +2320,8 @@ public final class Runtime {
                 }
             }
             if let reading, let drag = state.drag {
-                let delta = CGSize(width: reading.translation.x, height: reading.translation.y).applying(view.local)
+                let by = reading.translation, turn = view.local
+                let delta = CGSize(width: turn.a * by.x + turn.c * by.y, height: turn.b * by.x + turn.d * by.y)
                 let values = drag.changes(delta)
                 for (axis, name) in ["x", "y", "z"].enumerated() {
                     if let value = values[name], value.isFinite { state.point[axis] = value }

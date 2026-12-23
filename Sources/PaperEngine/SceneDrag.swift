@@ -1,6 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// Freeze the camera and parent frame for one drag. In particular, doubling
 /// the parent's scale must halve the local distance covered by the pointer.

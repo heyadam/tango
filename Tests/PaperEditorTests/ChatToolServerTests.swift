@@ -113,8 +113,14 @@ struct ChatToolServerTests {
         defer { client.cancel() }
         let whole = post("slow", port: port, close: true)
         client.send(content: whole.prefix(whole.count - 2), completion: .contentProcessed { _ in })
-        try await Task.sleep(for: .milliseconds(100))
-        client.send(content: whole.suffix(2), completion: .contentProcessed { _ in })
+        // The rest follows 0.1 s later from another queue, not after a sleep here: this test
+        // runs on the main actor, where another test's long stretch would hold the sleep's
+        // return past the listener's 0.25 s for a request, and the listener would rightly
+        // drop a request that never finished arriving (on CI's runner it did).
+        let rest = whole.suffix(2)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            client.send(content: rest, completion: .contentProcessed { _ in })
+        }
         guard await eventually(within: 60, { gate != nil }) else {
             Issue.record("the request never reached the handler")
             return

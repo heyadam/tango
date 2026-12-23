@@ -73,6 +73,42 @@ import PaperModel
         #expect(regular.image(width: 0, height: 48, color: CGColor(gray: 0, alpha: 1)) == nil)
     }
 
+    @Test func everyLucideIconIsAlsoPathDataThatDrawsTheSameShapes() throws {
+        #expect(LucideIcons.pathData("no-such-icon") == nil)
+        let heart = try #require(LucideIcons.pathData("heart", weight: 100))
+        #expect(heart.viewBox == "0 0 24 24" && heart.lineWidth == 0.5)
+        for name in LucideIcons.names {
+            let data = try #require(LucideIcons.pathData(name), "\(name)")
+            let glyph = try #require(LucideIcons.glyph(name))
+            #expect(data.lineWidth == glyph.lineWidth)
+            // Each string is path data, and together they cover what the glyph draws.
+            func union(_ paths: [String]) throws -> CGRect? {
+                try paths.map { d in try #require(SVGPath.parse(d), "\(name): \(d)").boundingBoxOfPath }
+                    .reduce(nil) { (sum: CGRect?, next: CGRect) in sum.map { $0.union(next) } ?? next }
+            }
+            for (strings, path) in [(data.stroked, glyph.stroked), (data.filled, glyph.filled)] {
+                let box = try union(strings)
+                #expect((box == nil) == (path == nil), "\(name)")
+                if let box, let expected = path?.boundingBoxOfPath {
+                    #expect(abs(box.minX - expected.minX) < 0.01 && abs(box.minY - expected.minY) < 0.01
+                        && abs(box.maxX - expected.maxX) < 0.01 && abs(box.maxY - expected.maxY) < 0.01,
+                        "\(name): \(box) is not \(expected)")
+                }
+            }
+        }
+    }
+
+    @Test func aCatalogCanBeProvidedRatherThanReadFromTheBundle() {
+        #expect(Catalogs.names == ["lucide", "material-symbols", "google-fonts"])
+        #expect(Catalogs.json("no-such-catalog-anywhere") == .object([:]))
+        Catalogs.provide("provided-test-catalog", data: Data(#"{"version":"1","icons":{"dot":["C 12 12 2"]}}"#.utf8))
+        #expect(Catalogs.json("provided-test-catalog")["version"]?.string == "1")
+        Catalogs.provide("provided-test-catalog-broken", data: Data("not json".utf8))
+        #expect(Catalogs.json("provided-test-catalog-broken") == .object([:]))
+        // The shipped catalogs still come from the bundle.
+        #expect(Catalogs.json("lucide")["icons"] != nil)
+    }
+
     @Test func aSymbolValueNamesItsSet() {
         #expect(IconName("heart.fill") == IconName(set: .sf, name: "heart.fill", filled: true))
         #expect(IconName("lucide:heart") == IconName(set: .lucide, name: "heart"))
@@ -113,6 +149,10 @@ import PaperModel
         #expect(glyph.box == CGRect(x: 0, y: -960, width: 960, height: 960))
         #expect(glyph.filled?.boundingBoxOfPath == CGRect(x: 120, y: -840, width: 720, height: 720))
         #expect(MaterialSymbols.glyph(svg: Data("not svg".utf8)) == nil)
+        let data = try #require(MaterialSymbols.pathData(svg: Data(svg.utf8)))
+        #expect(data.viewBox == "0 -960 960 960")
+        #expect(data.filled == ["M480-120 120-480l360-360 360 360-360 360Z"] && data.stroked.isEmpty)
+        #expect(MaterialSymbols.pathData(svg: Data("<svg></svg>".utf8)) == nil)
         #expect(MaterialSymbols.known.count > 3000)
     }
 

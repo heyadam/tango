@@ -125,6 +125,19 @@ import PaperFixtures
         #expect(!Value.canConnect(from: .json, to: .number))
     }
 
+    @Test func jsonBooleansStayBooleansAndZeroAndOneStayNumbers() {
+        #expect(Value.parseJSON("true") == .bool(true))
+        #expect(Value.parseJSON("false") == .bool(false))
+        #expect(Value.parseJSON("0") == .number(0))
+        #expect(Value.parseJSON("1") == .number(1))
+        #expect(Value.parseJSON("1.0") == .number(1))
+        #expect(Value.parseJSON("-0") == .number(0))
+        #expect(Value.parseJSON("[true, false, 0, 1, 1.0, 2.5]")
+            == .array([.bool(true), .bool(false), .number(0), .number(1), .number(1), .number(2.5)]))
+        #expect(Value.parseJSON(#"{"on":true,"off":false,"zero":0,"one":1,"oneish":1.0}"#)
+            == .object(["on": .bool(true), "off": .bool(false), "zero": .number(0), "one": .number(1), "oneish": .number(1)]))
+    }
+
     func rows(_ runtime: Runtime) -> [ResolvedLayer] {
         var found: [ResolvedLayer] = []
         func walk(_ layer: ResolvedLayer) {

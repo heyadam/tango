@@ -1,5 +1,9 @@
-import CoreGraphics
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// The Morph style: while one screen gives way to another, a view on both screens under
@@ -12,7 +16,7 @@ extension ResolvedLayer {
     /// A view on a screen that the other screen has too.
     private struct Match {
         /// Its frame on the device, at rest.
-        var rect: CGRect
+        var rect: Rect2
         var layer: ResolvedLayer
     }
 
@@ -30,7 +34,7 @@ extension ResolvedLayer {
         // shares comes from where it was on the other screen.
         children[overIndex].fadeFill(by: t)
         for index in children[overIndex].children.indices {
-            children[overIndex].children[index].blendArriving(matched: matched, from: onUnder, shown: t, parent: children[overIndex].transformToParent)
+            children[overIndex].children[index].blendArriving(matched: matched, from: onUnder, shown: t, parent: children[overIndex].placement)
         }
         // The screen going: what it does not share goes, and what it shares is drawn by the
         // other screen, so it is hidden here.
@@ -44,19 +48,19 @@ extension ResolvedLayer {
     private static func namedViews(in page: ResolvedLayer) -> [String: Match] {
         var found: [String: Match] = [:]
         var twice: Set<String> = []
-        func walk(_ layer: ResolvedLayer, _ transform: CGAffineTransform) {
+        func walk(_ layer: ResolvedLayer, _ transform: Affine2) {
             for child in layer.children {
-                let own = child.transformToParent.concatenating(transform)
+                let own = child.placement.concatenating(transform)
                 if child.instance != 0 || found[child.name] != nil || twice.contains(child.name) {
                     found[child.name] = nil
                     twice.insert(child.name)
                 } else {
-                    found[child.name] = Match(rect: CGRect(origin: .zero, size: CGSize(width: child.size.width, height: child.size.height)).applying(own), layer: child)
+                    found[child.name] = Match(rect: Rect2(width: child.size.width, height: child.size.height).applying(own), layer: child)
                 }
                 walk(child, own)
             }
         }
-        walk(page, page.transformToParent)
+        walk(page, page.placement)
         return found
     }
 
@@ -71,14 +75,14 @@ extension ResolvedLayer {
         overrides[.fill] = .color(faded)
     }
 
-    private mutating func blendArriving(matched: Set<String>, from other: [String: Match], shown t: Double, parent: CGAffineTransform) {
-        let own = transformToParent.concatenating(parent)
+    private mutating func blendArriving(matched: Set<String>, from other: [String: Match], shown t: Double, parent: Affine2) {
+        let own = placement.concatenating(parent)
         if matched.contains(name), let start = other[name] {
             // From its frame on the other screen to its own, in its parent's coordinates
             // (scale and rotation of what holds it are not followed).
-            let end = CGRect(origin: .zero, size: CGSize(width: size.width, height: size.height)).applying(own)
+            let end = Rect2(width: size.width, height: size.height).applying(own)
             let lerp = { (a: Double, b: Double) in (a + (b - a) * t).clampedFinite }
-            let frame = CGRect(
+            let frame = Rect2(
                 x: lerp(start.rect.minX, end.minX), y: lerp(start.rect.minY, end.minY),
                 width: max(lerp(start.rect.width, end.width), 0), height: max(lerp(start.rect.height, end.height), 0)
             )

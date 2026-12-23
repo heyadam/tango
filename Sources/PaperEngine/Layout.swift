@@ -1,5 +1,9 @@
-import CoreText
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 import Synchronization
 
@@ -333,14 +337,17 @@ extension ResolvedLayer {
     }
 }
 
+/// Answers how much room a text takes, for a host that sets type itself (the web player,
+/// where there is no Core Text). It must agree with how that host draws the text.
+public protocol TextMeasuring: Sendable {
+    /// The size of `text`, wrapped at `maxWidth` when there is one; nil to leave it to what
+    /// measures otherwise. Called during layout, so it answers at once; `TextMeasurer`
+    /// remembers the answers until `FontBook.generation` changes.
+    func size(of text: String, fontSize: Double, weight: Double, family: String, italic: Bool, maxWidth: Double?) -> Size2?
+}
+
 /// Measures text the way the renderer draws it, in the font `FontBook` gives both.
 public enum TextMeasurer {
-    /// The font at a size and a weight from 100 to 900, in the same nine steps the
-    /// renderer draws with, so text takes the room it is drawn in.
-    public static func font(size: Double, weight: Double, family: String = "", italic: Bool = false) -> CTFont {
-        FontBook.font(family: family, size: size, weight: weight, italic: italic)
-    }
-
     /// Core Text's weight for a font weight, the values AppKit and UIKit name ultraLight to black.
     public static func weightTrait(_ weight: Double) -> Double {
         switch weight {
@@ -368,15 +375,30 @@ public enum TextMeasurer {
         var fonts: Int
     }
 
+    private struct State: Sendable {
+        var measured: [Asked: Size2] = [:]
+        /// Who measures in place of Core Text, when a host has said so.
+        var measurer: (any TextMeasuring)?
+    }
+
     /// Sizes already measured. Layout asks for every text's size every frame, and setting
     /// type is by far the dearest thing it does, so a text is set once and remembered.
-    private static let measured = Mutex<[Asked: Size2]>([:])
+    private static let state = Mutex(State())
     /// The most sizes kept; past it they are all let go, since text that changes every
     /// frame (a counter, an answer being written) would otherwise fill it for ever.
     static let mostKept = 4096
     /// How many sizes are kept now.
     static var kept: Int {
-        measured.withLock(\.count)
+        state.withLock(\.measured.count)
+    }
+
+    /// Has `measurer` answer from now on, in place of Core Text; nil goes back to it. What
+    /// was measured before is forgotten.
+    public static func use(_ measurer: (any TextMeasuring)?) {
+        state.withLock { state in
+            state.measurer = measurer
+            state.measured.removeAll(keepingCapacity: true)
+        }
     }
 
     public static func measure(
@@ -386,17 +408,30 @@ public enum TextMeasurer {
             text: text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth,
             fonts: FontBook.generation
         )
-        if let known = measured.withLock({ $0[asked] }) { return known }
-        let size = set(text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth)
-        measured.withLock { cache in
-            if cache.count >= mostKept { cache.removeAll(keepingCapacity: true) }
-            cache[asked] = size
+        let (known, measurer) = state.withLock { ($0.measured[asked], $0.measurer) }
+        if let known { return known }
+        let size = measurer?.size(of: text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth)
+            ?? set(text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth)
+        state.withLock { state in
+            if state.measured.count >= mostKept { state.measured.removeAll(keepingCapacity: true) }
+            state.measured[asked] = size
         }
         return size
     }
+}
+
+#if canImport(CoreText)
+import CoreText
+
+extension TextMeasurer {
+    /// The font at a size and a weight from 100 to 900, in the same nine steps the
+    /// renderer draws with, so text takes the room it is drawn in.
+    public static func font(size: Double, weight: Double, family: String = "", italic: Bool = false) -> CTFont {
+        FontBook.font(family: family, size: size, weight: weight, italic: italic)
+    }
 
     /// Sets the text with Core Text and reads its size: what `measure` remembers.
-    private static func set(
+    fileprivate static func set(
         _ text: String, fontSize: Double, weight: Double, family: String, italic: Bool, maxWidth: Double?
     ) -> Size2 {
         let font = font(size: fontSize, weight: weight, family: family, italic: italic)
@@ -423,3 +458,31 @@ public enum TextMeasurer {
         return Size2(width: ceil(fitted.width), height: max(ceil(fitted.height), ceil(Double(lines) * lineHeight)))
     }
 }
+#else
+
+extension TextMeasurer {
+    /// With no Core Text and no host measuring, a guess from the size of the type: half an
+    /// em a character, lines 1.2 em tall. Enough to lay a document out; a host that draws
+    /// text sets its own measurer with `use`.
+    fileprivate static func set(
+        _ text: String, fontSize: Double, weight: Double, family: String, italic: Bool, maxWidth: Double?
+    ) -> Size2 {
+        let size = fontSize.isFinite ? min(max(fontSize, 1), 2000) : 17
+        let advance = size * 0.5, lineHeight = size * 1.2
+        let lines = (text.isEmpty ? " " : text).split(separator: "\n", omittingEmptySubsequences: false)
+        var widest = 0.0, count = 0
+        for line in lines {
+            let width = Double(line.count) * advance
+            if let maxWidth, width > max(maxWidth, 1) {
+                let perLine = max((max(maxWidth, 1) / advance).rounded(.down), 1)
+                count += Int((Double(line.count) / perLine).rounded(.up))
+                widest = max(widest, perLine * advance)
+            } else {
+                count += 1
+                widest = max(widest, width)
+            }
+        }
+        return Size2(width: widest.rounded(.up), height: (Double(max(count, 1)) * lineHeight).rounded(.up))
+    }
+}
+#endif

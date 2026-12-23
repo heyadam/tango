@@ -1,6 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// A spatial cable carries one Array, never three loop rows. The scalar outlets
 /// plug directly into ordinary scene properties. All angles are degrees.

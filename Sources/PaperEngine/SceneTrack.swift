@@ -1,5 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
+import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// A mesh's global rigid motion sampled by the file loader. Both the renderer
 /// and hit testing evaluate the same pose. Progress runs from 0 to 1.

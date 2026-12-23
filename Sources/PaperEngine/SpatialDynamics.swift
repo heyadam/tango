@@ -1,6 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// Small deterministic 3D systems (spec 6.2, 6.4, 8). Each body has its own
 /// state and consumes an explicit list of kinematic colliders. No global world.

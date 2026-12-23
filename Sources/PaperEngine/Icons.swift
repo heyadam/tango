@@ -1,5 +1,10 @@
-import CoreGraphics
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
+import PaperModel
 import Synchronization
 
 /// The sets of icons a Symbol view can show. Its `symbol` names one: a plain name is an
@@ -101,78 +106,127 @@ public struct IconName: Hashable, Sendable {
     }
 }
 
-/// An icon drawn from vector shapes: what a Symbol view shows for any set but SF Symbols.
-public struct VectorGlyph: @unchecked Sendable {
-    /// The box the shapes are drawn in (Lucide's 24-point square, Material's 960).
-    public var box: CGRect
-    /// Lines, drawn `lineWidth` wide (in the box's units) with round ends and joins.
-    public var stroked: CGPath?
+/// An icon as SVG path data, for drawing it with anything that reads SVG paths (a browser's
+/// canvas, an SVG element) rather than CoreGraphics: the box it is drawn in, the lines to
+/// stroke `lineWidth` wide with round ends and joins, and the shapes to fill whole. Every
+/// string is the `d` of an SVG path in the box's units, y down.
+public struct GlyphPaths: Hashable, Sendable {
+    /// The box the shapes are drawn in, as an SVG `viewBox`: Lucide's `0 0 24 24`,
+    /// Material's `0 -960 960 960`.
+    public var minX: Double
+    public var minY: Double
+    public var width: Double
+    public var height: Double
+    public var stroked: [String]
     public var lineWidth: Double
-    /// Shapes filled whole.
-    public var filled: CGPath?
+    public var filled: [String]
 
-    public init(box: CGRect, stroked: CGPath? = nil, lineWidth: Double = 0, filled: CGPath? = nil) {
-        self.box = box
-        self.stroked = stroked?.copy()
+    public init(minX: Double, minY: Double, width: Double, height: Double, stroked: [String] = [], lineWidth: Double = 0, filled: [String] = []) {
+        self.minX = minX
+        self.minY = minY
+        self.width = width
+        self.height = height
+        self.stroked = stroked
         self.lineWidth = lineWidth
-        self.filled = filled?.copy()
+        self.filled = filled
     }
 
-    /// Draws the glyph in one color, fitted into `width` × `height` pixels and centered,
-    /// with y down as views are. Nil for a size that is no picture.
-    public func image(width: Int, height: Int, color: CGColor) -> CGImage? {
-        guard width > 0, height > 0, width <= 8192, height <= 8192, box.width > 0, box.height > 0,
-              let context = CGContext(
-                  data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              )
-        else { return nil }
-        let scale = min(Double(width) / box.width, Double(height) / box.height)
-        context.translateBy(x: 0, y: Double(height))
-        context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: (Double(width) - box.width * scale) / 2, y: (Double(height) - box.height * scale) / 2)
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: -box.minX, y: -box.minY)
-        context.setFillColor(color)
-        context.setStrokeColor(color)
-        if let filled {
-            context.addPath(filled)
-            context.fillPath()
-        }
-        if let stroked, lineWidth > 0 {
-            context.setLineWidth(lineWidth)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            context.addPath(stroked)
-            context.strokePath()
-        }
-        return context.makeImage()
+    /// The box as an SVG `viewBox` attribute's value.
+    public var viewBox: String {
+        [minX, minY, width, height].map(GlyphPaths.number).joined(separator: " ")
+    }
+
+    /// A number as path data writes it: whole numbers without a decimal point.
+    static func number(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
+        if value == value.rounded(), abs(value) < 1e15 { return String(Int64(value)) }
+        return String(value)
     }
 }
 
-/// The catalogs in `Catalogs/`, read once when first asked for.
-enum Catalogs {
-    static func json(_ name: String) -> [String: Any] {
+/// The catalogs in `Catalogs/`, read once when first asked for. A host that has no bundle
+/// to read them from (a browser) hands them over with `provide` before anything asks for
+/// icons or fonts; what is provided is read before the bundle is.
+public enum Catalogs {
+    /// The catalogs the engine reads: `lucide`, `material-symbols` and `google-fonts`, each
+    /// `Catalogs/<name>.json`.
+    public static let names = ["lucide", "material-symbols", "google-fonts"]
+
+    private static let provided = Mutex<[String: Data]>([:])
+
+    /// Gives the engine the JSON of the catalog `name` (one of `names`). It takes effect
+    /// for what has not yet read that catalog: call it before the first use of icons or fonts.
+    public static func provide(_ name: String, data: Data) {
+        provided.withLock { $0[name] = data }
+    }
+
+    /// The JSON of the catalog `name` as the engine reads it: what was provided, else what
+    /// ships. For a host that hands the catalogs on (a shared page, `ShareBundle`).
+    public static func data(_ name: String) -> Data? {
+        if let data = provided.withLock({ $0[name] }) { return data }
+        #if os(WASI)
+        return nil
+        #else
+        guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Catalogs") else { return nil }
+        return try? Data(contentsOf: url)
+        #endif
+    }
+
+    static func json(_ name: String) -> JSONValue {
+        if let data = provided.withLock({ $0[name] }) { return object(data) }
+        #if os(WASI)
+        // No resource bundle here, and SwiftPM's `Bundle.module` stops the program when its
+        // bundle is missing: without a provided catalog there is none.
+        return .object([:])
+        #else
         guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Catalogs"),
-              let data = try? Data(contentsOf: url),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return [:] }
-        return object
+              let data = try? Data(contentsOf: url)
+        else { return .object([:]) }
+        return object(data)
+        #endif
+    }
+
+    private static func object(_ data: Data) -> JSONValue {
+        guard let read = JSONValue.parse(data), read.object != nil else { return .object([:]) }
+        return read
+    }
+
+    /// A list of lists of text, or nil if it is anything else.
+    static func rows(_ value: JSONValue?) -> [[String]]? {
+        guard let items = value?.array else { return nil }
+        var rows: [[String]] = []
+        rows.reserveCapacity(items.count)
+        for item in items {
+            guard let row = item.strings else { return nil }
+            rows.append(row)
+        }
+        return rows
     }
 }
 
 /// Every Lucide icon, shipped with the app (`scripts/update-catalogs.py`).
 public enum LucideIcons {
-    nonisolated(unsafe) private static let catalog = Catalogs.json("lucide")
+    private static let catalog = Catalogs.json("lucide")
 
     /// Each icon's shapes, as the catalog writes them.
-    static let shapes: [String: [String]] = catalog["icons"] as? [String: [String]] ?? [:]
+    static let shapes: [String: [String]] = {
+        guard let icons = catalog["icons"]?.object else { return [:] }
+        var shapes: [String: [String]] = [:]
+        shapes.reserveCapacity(icons.count)
+        for (name, value) in icons {
+            guard let list = value.strings else { return [:] }
+            shapes[name] = list
+        }
+        return shapes
+    }()
     /// Words each icon is also found by.
-    public static let tags: [String: String] = catalog["tags"] as? [String: String] ?? [:]
+    public static let tags: [String: String] = catalog["tags"]?.stringFields ?? [:]
     /// Every icon's name, in order.
     public static let names: [String] = shapes.keys.sorted()
     /// The version of `lucide-static` the catalog was made from.
-    public static var version: String { catalog["version"] as? String ?? "" }
+    public static var version: String { catalog["version"]?.string ?? "" }
+    /// The side of the square box every Lucide icon is drawn in.
+    public static let boxSize: Double = 24
 
     /// Lucide draws its lines 2 wide in a 24-point box at a regular weight. A Symbol view's
     /// weight thickens or thins them: 100 is half a point, 900 four and a half.
@@ -181,87 +235,76 @@ public enum LucideIcons {
         return min(max(weight / 200, 0.5), 4.5)
     }
 
-    private struct BuiltPaths: @unchecked Sendable {
-        let stroked: CGPath?
-        let filled: CGPath?
-    }
-
-    private static let paths = Mutex<[String: BuiltPaths]>([:])
-
-    /// The icon `name` drawn at a weight, or nil when Lucide has no such icon.
-    public static func glyph(_ name: String, weight: Double = 400) -> VectorGlyph? {
-        let built: BuiltPaths
-        if let known = paths.withLock({ $0[name] }) {
-            built = known
-        } else {
-            guard let shapes = shapes[name] else { return nil }
-            let created = build(shapes)
-            let entry = BuiltPaths(stroked: created.stroked, filled: created.filled)
-            built = paths.withLock { cache in
-                if let existing = cache[name] { return existing }
-                cache[name] = entry
-                return entry
-            }
+    /// The icon `name` as SVG path data at a weight, or nil when Lucide has no such icon:
+    /// the same lines and fills `glyph` draws, for a renderer without CoreGraphics.
+    public static func pathData(_ name: String, weight: Double = 400) -> GlyphPaths? {
+        guard let shapes = shapes[name] else { return nil }
+        var stroked: [String] = [], filled: [String] = []
+        let f = GlyphPaths.number
+        func ellipse(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double) -> String? {
+            guard rx > 0, ry > 0, [cx, cy, rx, ry].allSatisfy(\.isFinite) else { return nil }
+            let arc = "A\(f(rx)) \(f(ry)) 0 1 0 "
+            return "M\(f(cx - rx)) \(f(cy))" + arc + "\(f(cx + rx)) \(f(cy))" + arc + "\(f(cx - rx)) \(f(cy))Z"
         }
-        return VectorGlyph(
-            box: CGRect(x: 0, y: 0, width: 24, height: 24),
-            stroked: built.stroked, lineWidth: lineWidth(forWeight: weight), filled: built.filled
-        )
-    }
-
-    static func build(_ shapes: [String]) -> (stroked: CGPath?, filled: CGPath?) {
-        let stroked = CGMutablePath(), filled = CGMutablePath()
         for shape in shapes {
             guard let kind = shape.first else { continue }
             let rest = shape.dropFirst(2)
             let n = SVGPath.numbers(rest)
             switch kind {
             case "p":
-                if let path = SVGPath.parse(String(rest)) { stroked.addPath(path) }
+                stroked.append(String(rest))
             case "c", "C":
-                guard n.count >= 3 else { continue }
-                let circle = CGRect(x: n[0] - n[2], y: n[1] - n[2], width: n[2] * 2, height: n[2] * 2)
-                stroked.addEllipse(in: circle)
-                if kind == "C" { filled.addEllipse(in: circle) }
+                guard n.count >= 3, let circle = ellipse(n[0], n[1], n[2], n[2]) else { continue }
+                stroked.append(circle)
+                if kind == "C" { filled.append(circle) }
             case "r":
                 guard n.count >= 4 else { continue }
-                let rect = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
-                let rx = min(max(n.count > 4 ? n[4] : 0, 0), rect.width / 2)
-                let ry = min(max(n.count > 5 ? n[5] : rx, 0), rect.height / 2)
+                let x = n[0], y = n[1], w = n[2], h = n[3]
+                let rx = min(max(n.count > 4 ? n[4] : 0, 0), w / 2)
+                let ry = min(max(n.count > 5 ? n[5] : rx, 0), h / 2)
                 if rx > 0, ry > 0 {
-                    stroked.addRoundedRect(in: rect, cornerWidth: rx, cornerHeight: ry)
+                    let arc = "A\(f(rx)) \(f(ry)) 0 0 1 "
+                    stroked.append(
+                        "M\(f(x + rx)) \(f(y))H\(f(x + w - rx))" + arc + "\(f(x + w)) \(f(y + ry))"
+                            + "V\(f(y + h - ry))" + arc + "\(f(x + w - rx)) \(f(y + h))"
+                            + "H\(f(x + rx))" + arc + "\(f(x)) \(f(y + h - ry))"
+                            + "V\(f(y + ry))" + arc + "\(f(x + rx)) \(f(y))Z"
+                    )
                 } else {
-                    stroked.addRect(rect)
+                    stroked.append("M\(f(x)) \(f(y))H\(f(x + w))V\(f(y + h))H\(f(x))Z")
                 }
             case "l":
                 guard n.count >= 4 else { continue }
-                stroked.move(to: CGPoint(x: n[0], y: n[1]))
-                stroked.addLine(to: CGPoint(x: n[2], y: n[3]))
+                stroked.append("M\(f(n[0])) \(f(n[1]))L\(f(n[2])) \(f(n[3]))")
             case "e":
-                guard n.count >= 4 else { continue }
-                stroked.addEllipse(in: CGRect(x: n[0] - n[2], y: n[1] - n[3], width: n[2] * 2, height: n[3] * 2))
+                guard n.count >= 4, let oval = ellipse(n[0], n[1], n[2], n[3]) else { continue }
+                stroked.append(oval)
             case "o", "g":
                 guard n.count >= 4 else { continue }
-                stroked.move(to: CGPoint(x: n[0], y: n[1]))
+                var d = "M\(f(n[0])) \(f(n[1]))"
                 for index in stride(from: 2, to: n.count - 1, by: 2) {
-                    stroked.addLine(to: CGPoint(x: n[index], y: n[index + 1]))
+                    d += "L\(f(n[index])) \(f(n[index + 1]))"
                 }
-                if kind == "g" { stroked.closeSubpath() }
+                if kind == "g" { d += "Z" }
+                stroked.append(d)
             default: continue
             }
         }
-        return (stroked.isEmpty ? nil : stroked.copy(), filled.isEmpty ? nil : filled.copy())
+        return GlyphPaths(
+            minX: 0, minY: 0, width: boxSize, height: boxSize,
+            stroked: stroked, lineWidth: lineWidth(forWeight: weight), filled: filled
+        )
     }
 }
 
 /// Google's Material Symbols. The list of names ships with the app; each glyph is fetched
 /// from Google's servers when first used (`url`) and kept in the document (`assetName`).
 public enum MaterialSymbols {
-    nonisolated(unsafe) private static let catalog = Catalogs.json("material-symbols")
+    private static let catalog = Catalogs.json("material-symbols")
 
     /// Every icon: its name, its categories and a few words it is also found by, most used first.
     public static let icons: [(name: String, categories: String, tags: String)] =
-        (catalog["icons"] as? [[String]] ?? []).compactMap { $0.count >= 3 ? ($0[0], $0[1], $0[2]) : nil }
+        (Catalogs.rows(catalog["icons"]) ?? []).compactMap { $0.count >= 3 ? ($0[0], $0[1], $0[2]) : nil }
     public static let known: Set<String> = Set(icons.map(\.name))
 
     /// The weights a glyph is drawn at: Material's from 100 to 700.
@@ -302,23 +345,25 @@ public enum MaterialSymbols {
         return URL(string: "https://fonts.gstatic.com/s/i/short-term/release/\(family)/\(icon.name)/\(variant(filled: icon.filled, weight: weight))/24px.svg")
     }
 
-    /// A glyph read from the SVG Google serves: the `viewBox` and every path, filled.
-    public static func glyph(svg data: Data) -> VectorGlyph? {
+    /// A glyph read from the SVG Google serves, as path data: the `viewBox` and every
+    /// path's `d`, all filled. Nil when it is not such an SVG or has no path.
+    public static func pathData(svg data: Data) -> GlyphPaths? {
         guard data.count < 200_000, let text = String(data: data, encoding: .utf8), text.contains("<svg") else { return nil }
-        var box = CGRect(x: 0, y: -960, width: 960, height: 960)
+        var box = (x: 0.0, y: -960.0, width: 960.0, height: 960.0)
         if let viewBox = attribute("viewBox", in: Substring(text)) {
             let n = SVGPath.numbers(Substring(viewBox))
-            if n.count == 4, n[2] > 0, n[3] > 0 { box = CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) }
+            if n.count == 4, n[2] > 0, n[3] > 0 { box = (n[0], n[1], n[2], n[3]) }
         }
-        let filled = CGMutablePath()
+        var paths: [String] = []
         var rest = Substring(text)
         while let range = rest.range(of: "<path") {
             rest = rest[range.upperBound...]
             guard let end = rest.firstIndex(of: ">") else { break }
-            if let d = attribute("d", in: rest[..<end]), let path = SVGPath.parse(d) { filled.addPath(path) }
+            if let d = attribute("d", in: rest[..<end]) { paths.append(d) }
             rest = rest[end...]
         }
-        return filled.isEmpty ? nil : VectorGlyph(box: box, filled: filled.copy())
+        guard !paths.isEmpty else { return nil }
+        return GlyphPaths(minX: box.x, minY: box.y, width: box.width, height: box.height, filled: paths)
     }
 
     private static func attribute(_ name: String, in text: Substring) -> String? {

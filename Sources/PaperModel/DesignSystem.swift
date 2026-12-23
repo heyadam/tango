@@ -1,4 +1,8 @@
+#if os(WASI)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 
 /// Kept with an adopted definition so that moving the checkout never breaks the link.
 public struct LibraryOrigin: Codable, Hashable, Sendable {
@@ -117,6 +121,8 @@ public struct DesignSystem: Codable, Hashable, Identifiable, Sendable {
 }
 
 extension DocumentPackage {
+    // Reading and writing a library as files: what has a file system and `FileWrapper`.
+    #if !os(WASI)
     public func libraryWrapper() throws -> FileWrapper {
         guard let system = document.designSystem else {
             throw DesignSystem.Problem.invalid("Create a design system before saving a library.")
@@ -206,6 +212,7 @@ extension DocumentPackage {
     public init(libraryAt url: URL) throws {
         try self.init(library: FileWrapper(url: url, options: []))
     }
+    #endif
 
     public func duplicatingLibrary(named name: String) -> Self {
         var copy = self

@@ -1,6 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// Triangles a scene view draws: plain arrays, so the shapes are made and tested with no
 /// GPU. Every shape made here fits a box one unit across, centered on the origin, y up,

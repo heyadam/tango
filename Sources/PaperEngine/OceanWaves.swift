@@ -1,6 +1,13 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
+#if canImport(simd)
 import simd
+#endif
 
 /// Shared by the Ocean Sample patch and the water renderer. One unit is a meter.
 public struct OceanWaves: Sendable {

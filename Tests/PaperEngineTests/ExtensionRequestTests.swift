@@ -5,7 +5,9 @@ import PaperModel
 
 /// Web requests from an extension's script: asked for with `paper.fetch`, made by the
 /// runtime's host, answered on a later frame.
-@Suite struct ExtensionRequestTests {
+// One at a time: two of these clear and then read the one log their extension writes to
+// (`ExtensionLog.shared`), and side by side one's clear lands between the other's two steps.
+@Suite(.serialized) struct ExtensionRequestTests {
     static let manifest = """
     {
       "format": 1, "id": "com.example.net", "name": "Net", "version": "1.0.0",

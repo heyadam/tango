@@ -1,5 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
-import JavaScriptCore
+#endif
 import PaperModel
 import Synchronization
 
@@ -111,31 +115,35 @@ extension DrawCommand {
     /// name and its numbers. Anything that is not what it should be is left out; numbers
     /// are made finite, since a drawing with NaN in it cannot be drawn.
     static func read(_ json: String, images: (String) -> String?) -> [DrawCommand] {
-        guard let steps = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[Any]] else { return [] }
+        // An array of arrays, or nothing at all.
+        guard let list = JSONValue.parse(json)?.array else { return [] }
+        let steps = list.compactMap(\.array)
+        guard steps.count == list.count else { return [] }
         var commands: [DrawCommand] = []
         commands.reserveCapacity(steps.count)
         for step in steps.prefix(Drawing.limit) {
-            guard let name = step.first as? String else { continue }
+            guard let name = step.first?.string else { continue }
             func n(_ index: Int) -> Double {
-                guard index < step.count, let number = step[index] as? NSNumber else { return 0 }
-                let value = number.doubleValue
+                guard index < step.count, let value = step[index].double else { return 0 }
                 return value.isFinite ? min(max(value, -1e7), 1e7) : 0
             }
-            func s(_ index: Int) -> String { index < step.count ? step[index] as? String ?? "" : "" }
+            func s(_ index: Int) -> String { index < step.count ? step[index].string ?? "" : "" }
             func style(_ index: Int) -> Style {
                 var shadow: Shadow?
-                if index + 2 < step.count, let given = step[index + 2] as? [Any], given.count == 4,
-                   let hex = given[0] as? String, let color = ColorValue(hex: hex), color.alpha > 0 {
-                    func part(_ at: Int) -> Double { ((given[at] as? NSNumber)?.doubleValue).flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+                if index + 2 < step.count, let given = step[index + 2].array, given.count == 4,
+                   let hex = given[0].string, let color = ColorValue(hex: hex), color.alpha > 0 {
+                    func part(_ at: Int) -> Double { given[at].double.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
                     shadow = Shadow(color: color, blur: min(max(part(1), 0), 200), offset: Point2(x: part(2), y: part(3)))
                 }
-                return Style(paint: paint(index < step.count ? step[index] : "#000000"), alpha: min(max(n(index + 1), 0), 1), shadow: shadow)
+                return Style(paint: paint(index < step.count ? step[index] : .string("#000000")), alpha: min(max(n(index + 1), 0), 1), shadow: shadow)
             }
             func line(_ index: Int) -> Line {
-                let dash = (index + 3 < step.count ? step[index + 3] as? [NSNumber] : nil) ?? []
+                // A list of numbers, or none.
+                let given = index + 3 < step.count ? step[index + 3].array ?? [] : []
+                let dash = given.allSatisfy { $0.double != nil } ? given.compactMap(\.double) : []
                 return Line(
                     width: min(max(n(index), 0), 1000), cap: s(index + 1), join: s(index + 2),
-                    dash: dash.prefix(16).map { max($0.doubleValue.isFinite ? $0.doubleValue : 0, 0) }
+                    dash: dash.prefix(16).map { max($0.isFinite ? $0 : 0, 0) }
                 )
             }
             switch name {
@@ -171,13 +179,16 @@ extension DrawCommand {
         return commands
     }
 
-    private static func paint(_ value: Any) -> Paint {
-        if let hex = value as? String { return .color(ColorValue(hex: hex) ?? .black) }
-        guard let spec = value as? [String: Any], let kind = spec["kind"] as? String else { return .color(.black) }
-        func n(_ key: String) -> Double { ((spec[key] as? NSNumber)?.doubleValue).flatMap { $0.isFinite ? $0 : nil } ?? 0 }
-        let stops: [Stop] = (spec["stops"] as? [[Any]] ?? []).prefix(32).compactMap { stop in
-            guard stop.count == 2, let at = (stop[0] as? NSNumber)?.doubleValue, at.isFinite,
-                  let hex = stop[1] as? String, let color = ColorValue(hex: hex) else { return nil }
+    private static func paint(_ value: JSONValue) -> Paint {
+        if let hex = value.string { return .color(ColorValue(hex: hex) ?? .black) }
+        guard value.object != nil, let kind = value["kind"]?.string else { return .color(.black) }
+        func n(_ key: String) -> Double { value[key]?.double.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+        // A list of lists, or none.
+        let given = value["stops"]?.array ?? []
+        let lists = given.allSatisfy { $0.array != nil } ? given.compactMap(\.array) : []
+        let stops: [Stop] = lists.prefix(32).compactMap { stop in
+            guard stop.count == 2, let at = stop[0].double, at.isFinite,
+                  let hex = stop[1].string, let color = ColorValue(hex: hex) else { return nil }
             return Stop(at: min(max(at, 0), 1), color: color)
         }.sorted { $0.at < $1.at }
         guard !stops.isEmpty else { return .color(.black) }
@@ -196,11 +207,11 @@ extension DrawCommand {
 /// One view kind's script, ready to draw. Drawing keeps nothing between calls that the
 /// script does not keep itself, so every view of the kind shares it.
 final class DrawScript {
-    private let context: JSContext
-    private let watchdog: Script.Watchdog
-    private var draw: JSValue?
-    private var begin: JSValue?
-    private var take: JSValue?
+    /// Nil where JavaScript cannot be run: the view then draws nothing and says why.
+    private let context: (any ScriptContext)?
+    private var draw: (any ScriptValue)?
+    private var begin: (any ScriptValue)?
+    private var take: (any ScriptValue)?
     private let inputKeys: [String]
     private let extensionID: String
     private let report: Script.Instance.Report?
@@ -211,31 +222,37 @@ final class DrawScript {
         self.extensionID = extensionID
         self.report = report
         inputKeys = inputs.map(\.id)
-        let context = JSContext()!
-        self.context = context
-        self.watchdog = Script.Watchdog(context)
-        var failure: String?
-        context.exceptionHandler = { _, exception in failure = Script.Instance.describe(exception) }
-        context.evaluateScript(Script.Instance.prelude)
-        // Text is measured the way it will be drawn.
-        let measure: @convention(block) (String, Double, Double) -> Double = { text, size, weight in
-            guard size.isFinite, size > 0 else { return 0 }
-            return TextMeasurer.measure(String(text.prefix(Drawing.longestText)), fontSize: min(size, 2000), weight: weight, maxWidth: nil).width
+        guard let context = ScriptEngines.makeContext() else {
+            context = nil
+            error = Script.unavailable
+            report?(Script.unavailable, true)
+            return
         }
-        context.setObject(measure, forKeyedSubscript: "__measure" as NSString)
-        if let functions = context.evaluateScript(DrawScript.canvasPrelude), functions.isArray {
-            begin = functions.objectAtIndexedSubscript(0)
-            take = functions.objectAtIndexedSubscript(1)
+        self.context = context
+        var failure: String?
+        context.exceptionHandler = { exception in failure = Script.Instance.describe(exception) }
+        context.evaluate(Script.Instance.prelude)
+        // Text is measured the way it will be drawn.
+        context.installFunction("__measure") { arguments in
+            let text = arguments.count > 0 ? arguments[0].toString() ?? "" : "undefined"
+            let size = arguments.count > 1 ? arguments[1].toDouble() : .nan
+            let weight = arguments.count > 2 ? arguments[2].toDouble() : .nan
+            guard size.isFinite, size > 0 else { return .number(0) }
+            return .number(TextMeasurer.measure(String(text.prefix(Drawing.longestText)), fontSize: min(size, 2000), weight: weight, maxWidth: nil).width)
+        }
+        if let functions = context.evaluate(DrawScript.canvasPrelude), functions.isArray {
+            begin = functions.element(0)
+            take = functions.element(1)
         }
         // Cut off at its top, or while what it declared is read (a getter can run), it is
         // never entered again.
-        var function: JSValue?
+        var function: (any ScriptValue)?
         var frames = false
-        var cutOff = watchdog.run({ context.evaluateScript(source) })
+        var cutOff = context.runWithTimeLimit { context.evaluate(source) }
         if !cutOff {
-            cutOff = watchdog.run {
-                function = context.objectForKeyedSubscript("draw")
-                frames = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+            cutOff = context.runWithTimeLimit {
+                function = context.global("draw")
+                frames = context.global("everyFrame")?.toBool() ?? false
             }
         }
         if failure != nil { function = nil }
@@ -249,19 +266,19 @@ final class DrawScript {
         if failure == nil, draw == nil { failure = "The script needs a function named draw." }
         error = failure
         if let failure { report?(failure, true) }
-        context.exceptionHandler = { _, exception in report?(Script.Instance.describe(exception), true) }
+        context.exceptionHandler = { exception in report?(Script.Instance.describe(exception), true) }
     }
 
     /// Calls the script's `draw` and returns what it drew, or nil when it cannot draw.
     func run(inputs: [Value], size: Size2, time: Double) -> [DrawCommand]? {
-        guard let draw, let begin, let take else { return nil }
-        let arguments = JSValue(newObjectIn: context)!
+        guard let context, let draw, let begin, let take else { return nil }
+        let arguments = context.makeObject()
         for (key, value) in zip(inputKeys, inputs) {
-            arguments.setObject(Script.Instance.object(from: value, in: context), forKeyedSubscript: key as NSString)
+            context.set(key, of: arguments, to: value)
         }
-        var canvas: JSValue?
-        let beginCutOff = watchdog.run {
-            canvas = begin.call(withArguments: [size.width, size.height])
+        var canvas: (any ScriptValue)?
+        let beginCutOff = context.runWithTimeLimit {
+            canvas = context.call(begin, [.plain(.number(size.width)), .plain(.number(size.height))])
         }
         if beginCutOff {
             error = Script.tooLong
@@ -270,12 +287,17 @@ final class DrawScript {
             return nil
         }
         guard let canvas else { return nil }
-        let drawCutOff = watchdog.run {
-            draw.call(withArguments: [canvas, arguments, ["width": size.width, "height": size.height], time])
+        let drawCutOff = context.runWithTimeLimit {
+            context.call(draw, [
+                .value(canvas), .value(arguments),
+                .plain(.object(["width": .number(size.width), "height": .number(size.height)])), .plain(.number(time)),
+            ])
+            // What a promise in `draw` does before it is written out, as JavaScriptCore does.
+            context.drainJobs()
         }
         var written: String?
-        let takeCutOff = drawCutOff ? true : watchdog.run {
-            written = take.call(withArguments: [])?.toString()
+        let takeCutOff = drawCutOff ? true : context.runWithTimeLimit {
+            written = context.call(take, [])?.toString()
         }
         guard !drawCutOff, !takeCutOff else {
             // As with a patch: one that ran out of time is not run again.
