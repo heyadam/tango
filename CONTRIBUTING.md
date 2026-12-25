@@ -57,7 +57,7 @@ Fork the repository, branch from `main`, and open the pull request against `main
 - "Drop or paste a picture on the patch graph to add an image view"
 - "Keep a stale working observer from clearing a variation's overlay"
 
-**Description:** a useful description covers:
+**Description:** a useful description covers (also in [`.github/pull_request_template.md`](.github/pull_request_template.md)):
 
 ```markdown
 ## What changed
