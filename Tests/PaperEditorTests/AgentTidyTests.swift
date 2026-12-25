@@ -228,4 +228,14 @@ import PaperModel
         for text in [core, whole] { #expect(text.contains("`tidy_patches` {inside?, patches?: [..]}")) }
         #expect(AssistantProgress.operation(["op": "tidy_patches"]) == "Tidying patches")
     }
+
+    @Test func onlyTheBuiltInChatIsToldToRecord() {
+        // Outside agents reading get_reference have no record_prototype tool.
+        let core = AssistantPrompt.reference(topics: [.core], registry: .standard, components: [])
+        let whole = AssistantPrompt.reference(registry: .standard, components: [])
+        for text in [core, whole] { #expect(!text.contains("record_prototype")) }
+        let chat = AssistantPrompt.system(registry: .standard, components: [])
+        #expect(chat.contains("To debug motion, use `record_prototype`"))
+        #expect(!core.contains("\n\n- For something that is held"))
+    }
 }

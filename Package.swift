@@ -28,7 +28,7 @@ let package = Package(
             name: "PaperGallery",
             dependencies: ["PaperModel", "PaperEngine"],
             // The examples, as `.tango` files made in Tango (`docs/authoring-examples.md`).
-            resources: [.copy("Examples")]
+            resources: [.copy("Examples"), .copy("DesignSystems")]
         ),
         .target(
             name: "PaperRender",
@@ -49,18 +49,19 @@ let package = Package(
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
             // And elkjs, the engine that lays out patches agents add and Tidy (`ElkLayout`).
-            resources: [.copy("Assistant"), .copy("Elk")],
+            // The forest generator embeds this mesh in the document for the player.
+            resources: [.copy("Assistant"), .copy("Elk"), .copy("Spruce.obj")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.
         .target(
             name: "PaperPlayer",
-            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperHost", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .executableTarget(
             name: "papertool",
-            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperEditor", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperEditor", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // Test fixtures for engine and editor features that no longer ship in the gallery.

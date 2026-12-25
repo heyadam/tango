@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import PaperEngine
 import PaperGallery
+import PaperHost
 import PaperFixtures
 import PaperModel
 @testable import PaperRender
@@ -56,6 +57,43 @@ import Testing
             renderer.render(runtime.resolved)
         }
         return (CACurrentMediaTime() - start) / Double(frames) * 1000
+    }
+
+    /// Use the same texture, globe and glass controls on both paths. Include
+    /// completing the last frame so queued work counts against both.
+    @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))
+    func flightTrackerGlass() {
+        let flight = SampleDocuments.flightTracker()
+        let package = flight.package
+        func run(metal: Bool) -> Double {
+            let runtime = Runtime(document: package.document)
+            let renderer = LayerRenderer()
+            SceneAssetClient(assets: { package.assets }, fetches: false).attach(to: renderer)
+            renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
+            renderer.contentsScale = 2
+            renderer.waitsForGPU = false
+            renderer.usesMetalBackdrop = metal
+            func frames(_ count: Int) {
+                for _ in 0..<count {
+                    runtime.tick(dt: 1.0 / 60)
+                    renderer.render(runtime.resolved)
+                }
+                renderer.finishGPUWork()
+            }
+            runtime.tick(dt: 1.0 / 60)
+            let play = Point2(x: 338, y: 651)
+            runtime.send(.touchDown(play))
+            runtime.tick(dt: 1.0 / 60)
+            runtime.send(.touchUp(play))
+            frames(10)
+            let initial = runtime.resolved.find(flight.earth)?.shader?.values["progress"]
+            let start = CACurrentMediaTime()
+            frames(90)
+            let average = (CACurrentMediaTime() - start) * 1000 / 90
+            #expect(runtime.resolved.find(flight.earth)?.shader?.values["progress"] != initial)
+            return average
+        }
+        print("SCENE_PERF flight glass, bitmap \(run(metal: false)) ms, Metal \(run(metal: true)) ms")
     }
 
     /// A few frames of each scene the benchmarks time, so the paths they take stay sound

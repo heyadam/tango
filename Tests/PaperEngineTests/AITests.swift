@@ -139,11 +139,19 @@ import PaperModel
         #expect(out(runtime, ai, "loading") == .bool(false))
         #expect(out(runtime, ai, "speaking") == .bool(true))
         #expect(!out(runtime, ai, "done").pulseValue)
+        let reading = AudioReading(level: 0.8, peak: 1, low: 0.2, mid: 0.9, high: 0.3, frequency: 880, waveform: [-0.5, 0.25])
+        runtime.update(ai: request.id, .audio(reading))
+        runtime.tick(dt: frame)
+        #expect(out(runtime, ai, "frequency") == .number(880))
+        #expect(out(runtime, ai, "mid") == .number(0.9))
+        #expect(out(runtime, ai, "waveform") == .array([.number(-0.5), .number(0.25)]))
         runtime.update(ai: request.id, .playing(false))
         runtime.tick(dt: frame)
         #expect(out(runtime, ai, "speaking") == .bool(false))
         #expect(out(runtime, ai, "done").pulseValue)
 
+        #expect(out(runtime, ai, "level") == .number(0))
+        #expect(out(runtime, ai, "waveform") == .array([]))
         // Speaking again stops what is playing first.
         tap(runtime)
         tap(runtime)
@@ -152,7 +160,8 @@ import PaperModel
 
     @Test func holdingRecordListensThenTranscribes() {
         let (runtime, ai, sent) = setUp("aiTranscribe", from: "down", to: "record")
-        #expect(runtime.capabilities.contains(.microphone))
+        // Transcribe owns its recorder. Only a Microphone patch needs the continuous tap.
+        #expect(!runtime.capabilities.contains(.microphone))
         runtime.send(.touchDown(Point2(x: 50, y: 50)))
         runtime.tick(dt: frame)
         #expect(sent.value.map(\.phase) == [.startRecording])
@@ -174,6 +183,36 @@ import PaperModel
         #expect(out(runtime, ai, "done").pulseValue)
     }
 
+    @Test func meterFollowsOnlyAnActiveRecorder() throws {
+        let (runtime, ai, sent) = setUp("aiTranscribe", from: "down", to: "record")
+        runtime.send(.touchDown(Point2(x: 50, y: 50)))
+        runtime.tick(dt: frame)
+        let id = try #require(sent.value.first?.id)
+        runtime.update(ai: id, .meter(level: 1, peak: 1))
+        runtime.tick(dt: frame)
+        #expect(out(runtime, ai, "level") == .number(0))
+        runtime.update(ai: id, .recording(true))
+        runtime.update(ai: id, .meter(level: 0.6, peak: 0.9))
+        runtime.update(ai: id, .meter(level: 0.3, peak: 0.5))
+        #expect(runtime.aiUpdates[id]?.count == 2)
+        runtime.tick(dt: frame)
+        #expect(out(runtime, ai, "level") == .number(0.3))
+        #expect(out(runtime, ai, "peak") == .number(0.9))
+        runtime.update(ai: id, .meter(level: .nan, peak: .infinity))
+        runtime.tick(dt: frame)
+        #expect(out(runtime, ai, "level") == .number(0))
+        #expect(out(runtime, ai, "peak") == .number(1))
+        runtime.update(ai: id, .failed("Input disconnected"))
+        runtime.tick(dt: frame)
+        #expect(out(runtime, ai, "peak") == .number(0))
+        #expect(!out(runtime, ai, "recording").boolValue)
+        runtime.send(.touchUp(Point2(x: 50, y: 50)))
+        runtime.tick(dt: frame)
+        runtime.update(ai: id, .meter(level: 1, peak: 1))
+        #expect(runtime.settle(within: 1))
+        #expect(out(runtime, ai, "level") == .number(0))
+    }
+
     @Test func recordingAgainKeepsWhatIsBeingTranscribed() {
         let (runtime, ai, sent) = setUp("aiTranscribe", from: "down", to: "record")
         func hold() {
@@ -187,7 +226,11 @@ import PaperModel
         hold()
         let first = sent.value[0].id
         runtime.update(ai: first, .recording(true))
+        runtime.update(ai: first, .meter(level: 0.6, peak: 1))
+        runtime.tick(dt: frame)
         letGo()
+        #expect(out(runtime, ai, "level") == .number(0))
+        #expect(out(runtime, ai, "peak") == .number(0))
         runtime.update(ai: first, .recording(false))
         // A second recording starts before the first is heard.
         hold()
@@ -195,9 +238,13 @@ import PaperModel
         #expect(second != first)
         #expect(!sent.value.contains { $0.phase == .cancel })
         runtime.update(ai: second, .recording(true))
+        runtime.update(ai: second, .meter(level: 0.3, peak: 0.4))
+        runtime.update(ai: first, .meter(level: 1, peak: 1))
         runtime.update(ai: first, .finished(text: "First", picture: ""))
         runtime.tick(dt: frame)
         #expect(out(runtime, ai, "text") == .text("First"))
+        #expect(out(runtime, ai, "level") == .number(0.3))
+        #expect(out(runtime, ai, "peak") == .number(0.4))
         #expect(out(runtime, ai, "recording") == .bool(true))
         #expect(out(runtime, ai, "loading") == .bool(false))
         letGo()

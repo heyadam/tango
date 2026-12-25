@@ -129,6 +129,69 @@ import Testing
         }
     }
 
+    @Test func menuRefreshUpdatesAccountModelsWithoutStartingChat() async throws {
+        let setup = Setup()
+        setup.defaults.set("gpt-6.2-astra", forKey: AssistantSettings.codexModelsKey)
+        setup.line.answers["model/list"] = ["data": [["id": "gpt-6.3-astra"], ["id": "gpt-6.2-astra"]]]
+        setup.line.held.insert("model/list")
+        let refresh = Task { try await setup.transport.refreshModels() }
+        await eventually(within: 10) { !setup.line.requests("model/list").isEmpty }
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.2-astra"])
+        setup.line.answer("model/list")
+        #expect(try await refresh.value)
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["gpt-6.3-astra", "gpt-6.2-astra"])
+        #expect(setup.line.requests("thread/start").isEmpty)
+        #expect(setup.line.stopped)
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.path))
+    }
+
+    @Test func menuOpensShareOneProbeAndWaitAMinuteAfterSuccess() async {
+        let menu = CodexTransport.MenuRefresh()
+        let first = Setup(), second = Setup()
+        let start = ContinuousClock.now
+        first.line.held.insert("model/list")
+        let opening = Task { await menu.run(now: { start }) { first.transport } }
+        await eventually(within: 10) { !first.line.requests("model/list").isEmpty }
+        await menu.run(now: { start }) { second.transport }
+        #expect(second.line.written.isEmpty)
+        first.line.answer("model/list")
+        await opening.value
+        await menu.run(now: { start.advanced(by: .seconds(59)) }) { second.transport }
+        #expect(second.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(60)) }) { second.transport }
+        #expect(second.line.requests("model/list").count == 1)
+    }
+
+    @Test func signedOutMenuWaitsAMinuteBeforeLaunchingAgain() async {
+        let menu = CodexTransport.MenuRefresh()
+        let signedOut = Setup(), retry = Setup()
+        signedOut.line.answers["account/read"] = ["account": NSNull(), "requiresOpenaiAuth": true]
+        let start = ContinuousClock.now
+        await menu.run(now: { start }) { signedOut.transport }
+        #expect(signedOut.line.stopped && signedOut.line.requests("model/list").isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(59)) }) { retry.transport }
+        #expect(retry.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(60)) }) { retry.transport }
+        #expect(retry.line.requests("model/list").count == 1)
+    }
+
+    @Test func incompleteMenuRefreshKeepsCachedModels() async {
+        let setup = Setup()
+        setup.defaults.set("cached", forKey: AssistantSettings.codexModelsKey)
+        setup.line.answers["model/list"] = ["data": [["id": "partial"]], "nextCursor": "again"]
+        let menu = CodexTransport.MenuRefresh()
+        let start = ContinuousClock.now
+        await menu.run(now: { start }) { setup.transport }
+        #expect(setup.line.requests("model/list").count == 10)
+        #expect(AssistantSettings.accountModels(.openAI, setup.defaults) == ["cached"])
+        #expect(setup.line.stopped)
+        let retry = Setup()
+        await menu.run(now: { start.advanced(by: .seconds(4)) }) { retry.transport }
+        #expect(retry.line.written.isEmpty)
+        await menu.run(now: { start.advanced(by: .seconds(5)) }) { retry.transport }
+        #expect(retry.line.requests("model/list").count == 1)
+    }
+
     @Test func theHandshakeKeepsTheModelsAndOpensAThreadWithTangosToolsOnly() async throws {
         let setup = Setup()
         try await setup.opened([
@@ -428,6 +491,27 @@ import Testing
         line.ask(1, "item/tool/call", ["threadId": "t1", "turnId": "u1", "callId": "call-2", "tool": "edit_document", "arguments": [:] as [String: Any]])
         setup.transport.send(["type": "tool_result", "id": "call-2", "text": "No such view.", "isError": true])
         #expect((line.reply(to: 1)?["result"] as? [String: Any])?["success"] as? Bool == false)
+    }
+
+    @Test func codexCanInspectFramesFromTheActualPrototypeRecorder() async throws {
+        let setup = Setup()
+        let session = AssistantSession(store: DocumentStore()) { setup.transport }
+        defer { session.close() }
+        await session.send("Watch the transition")
+        let line = setup.line
+        await eventually { !line.requests("turn/start").isEmpty }
+        let tools = try #require(line.params("thread/start")["dynamicTools"] as? [[String: Any]])
+        #expect(tools.contains { $0["name"] as? String == "record_prototype" })
+        line.ask(7, "item/tool/call", [
+            "threadId": "t1", "turnId": "u1", "callId": "capture", "tool": "record_prototype",
+            "arguments": ["seconds": 0.4, "samples": 3],
+        ])
+        await eventually { line.reply(to: 7) != nil }
+        let result = try #require(line.reply(to: 7)?["result"] as? [String: Any])
+        let items = try #require(result["contentItems"] as? [[String: Any]])
+        #expect(items.map { $0["type"] as? String } == ["inputText", "inputImage", "inputImage", "inputImage"])
+        #expect((items.first?["text"] as? String)?.contains("0.000s, 0.200s, 0.400s") == true)
+        #expect(items.dropFirst().allSatisfy { ($0["imageUrl"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true })
     }
 
     @Test func everyApprovalIsDeclinedAndUnknownRequestsRefused() async throws {

@@ -48,6 +48,104 @@ public final class ViewerView: NSView {
     private var handlingMirroredInput = false
     /// The glow and sweep over the screen while an agent changes this prototype.
     private let workingOverlay = ViewerWorkingOverlay()
+
+    private var timingBadge: CALayer?
+    private var timingLabel: CATextLayer?
+    private(set) var debuggerPanel: RendererDebugger?
+    private(set) var inspectionFrozen = false
+
+    /// Live assistant snapshots always show the prototype at its current pose.
+    func normalPicture(scale: CGFloat) -> CGImage? {
+        let mode = host.sceneDebugMode
+        host.renderer.finishGPUWork()
+        // The user may have closed the debugger before the next display
+        // callback. The selected mode can already be normal while the layer
+        // still holds a diagnostic image.
+        if !host.renderer.hasPresentedScenes(in: .normal) {
+            host.renderer.sceneDebugMode = .normal
+            host.renderCurrent()
+        }
+        defer {
+            if mode != .normal {
+                host.renderer.sceneDebugMode = mode
+                host.renderCurrent(waits: false)
+            }
+        }
+        guard host.renderer.hasPresentedScenes(in: .normal) else { return nil }
+        return host.picture(scale: scale)
+    }
+
+    func openRendererDebugger() {
+        guard !isRecording else { return }
+        if debuggerPanel == nil {
+            debuggerPanel = RendererDebugger(viewer: self)
+            updateDiagnostics()
+        }
+        debuggerPanel?.show()
+    }
+
+    func freezeInspection(_ freeze: Bool) {
+        inspectionFrozen = freeze
+        if freeze { link?.isPaused = true }
+        else { lastTimestamp = nil; wake() }
+    }
+
+    func endInspection() {
+        debuggerPanel = nil
+        freezeInspection(false)
+        host.sceneDebugMode = .normal
+        updateDiagnostics()
+    }
+
+    private func updateDiagnostics() {
+        guard showsGPUTiming || debuggerPanel != nil else { host.showSceneDiagnostics(nil); return }
+        host.showSceneDiagnostics { [weak self] report in
+            self?.debuggerPanel?.receive(report)
+            self?.updateBadge(report.compactText)
+        }
+    }
+
+    var showsGPUTiming = false {
+        didSet {
+            guard oldValue != showsGPUTiming else { return }
+            timingBadge?.removeFromSuperlayer()
+            timingBadge = nil
+            timingLabel = nil
+            defer { updateDiagnostics() }
+            guard showsGPUTiming else { return }
+            let badge = CALayer()
+            let label = CATextLayer()
+            badge.addSublayer(label)
+            badge.zPosition = 12
+            label.contentsScale = window?.backingScaleFactor ?? 2
+            badge.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
+            badge.cornerRadius = 7
+            layer?.addSublayer(badge)
+            timingBadge = badge
+            timingLabel = label
+        }
+    }
+
+    private func updateBadge(_ text: String) {
+        guard let label = timingLabel, let badge = timingBadge else { return }
+        let title = NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor.white,
+        ])
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        label.string = title
+        label.frame = CGRect(x: 7, y: 5, width: ceil(title.size().width), height: ceil(title.size().height) + 2)
+        badge.bounds = label.frame.insetBy(dx: -7, dy: -5)
+        self.placeTimingBadge()
+        CATransaction.commit()
+    }
+
+    private func placeTimingBadge() {
+        guard let badge = timingBadge else { return }
+        badge.position = CGPoint(x: bounds.midX, y: bounds.height - 46 - badge.bounds.height / 2)
+    }
+
     /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
     let ai: AIService
 
@@ -67,7 +165,7 @@ public final class ViewerView: NSView {
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
             registry: store.runtimeRegistry, sendsRequests: sendsRequests,
-            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false
+            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false, loadsModelsInBackground: true
         )
         ai = AIService(apple: host.apple)
         restartToken = store.restartToken
@@ -86,7 +184,7 @@ public final class ViewerView: NSView {
         firstFinger.borderWidth = 1
         firstFinger.zPosition = 10
         layer?.addSublayer(firstFinger)
-        let services = DeviceServices(runtime: host.runtime)
+        let services = DeviceServices(runtime: host.runtime, voiceInput: ai.voiceInput)
         self.services = services
         // The document's assets change as the person adds pictures: read them from the store.
         host.assetSource = { [weak store] in store?.assets ?? [:] }
@@ -295,6 +393,7 @@ public final class ViewerView: NSView {
         guard isActive != active else { return }
         isActive = active
         if !active {
+            debuggerPanel?.close()
             closePhotoSheet()
             host.photoPicker.cancel()
             releasePressedKeys()
@@ -318,6 +417,7 @@ public final class ViewerView: NSView {
     /// requests in flight, display link, active recording, event monitors and observers.
     /// The store's live values and replays pass to the Viewer opened before it, if any.
     public func stop() {
+        debuggerPanel?.close()
         closePhotoSheet()
         mirror?.leave(self)
         isActive = false
@@ -387,6 +487,9 @@ public final class ViewerView: NSView {
     // MARK: Document updates
 
     public func update(document: PaperModel.Document, restartToken: Int) {
+        if inspectionFrozen && (self.restartToken != restartToken || lastDocumentRevision != store.documentRevision) {
+            debuggerPanel?.resume()
+        }
         if restartToken != self.restartToken {
             self.restartToken = restartToken
             // Starting over is the person's call: what the assistant was showing ends, and
@@ -539,6 +642,7 @@ public final class ViewerView: NSView {
             keepsDensity: inLiveResize || holdsDensity
         )
         layoutWorkingOverlay()
+        placeTimingBadge()
         placeAgentBadge()
     }
 
@@ -572,6 +676,7 @@ public final class ViewerView: NSView {
             self.occlusionObserver = nil
         }
         if let window {
+            store.openPendingDebugger(in: self)
             occlusionObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
             ) { [weak self] _ in
@@ -683,7 +788,7 @@ public final class ViewerView: NSView {
     }
 
     private func wake() {
-        guard isActive, window != nil else { return }
+        guard !inspectionFrozen, isActive, window != nil else { return }
         if link == nil {
             let created = displayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.step(_:)))
             created.add(to: .main, forMode: .common)
@@ -694,6 +799,8 @@ public final class ViewerView: NSView {
     }
 
     private func step(_ link: CADisplayLink) {
+        guard !inspectionFrozen else { link.isPaused = true; return }
+        host.displayCallback()
         let dt: Double
         if let last = lastTimestamp {
             dt = min(max(link.targetTimestamp - last, 0), 1.0 / 20.0)
@@ -705,7 +812,7 @@ public final class ViewerView: NSView {
         // the GPU to finish it, unless it is being recorded, which reads it back at once.
         advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart, waits: recorder != nil)
         // A touch that just lifted is still fading out of the recording.
-        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
+        if !host.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
             link.isPaused = true
         }
     }
@@ -746,6 +853,7 @@ public final class ViewerView: NSView {
             secondFinger.isHidden = true
             // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
             highlightLayer.isHidden = true
+            timingBadge?.isHidden = true
             workingOverlay.setHiddenForCapture(true)
             // Mirrored fingers are touches too: a movie without touches shows none of them.
             if !recordsTouches {
@@ -768,6 +876,7 @@ public final class ViewerView: NSView {
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
             highlightLayer.isHidden = false
+            timingBadge?.isHidden = false
             workingOverlay.setHiddenForCapture(false)
             CATransaction.commit()
             if !recordsTouches { drawGhosts() }
@@ -1231,6 +1340,7 @@ public final class ViewerView: NSView {
     /// hidden copy (`ViewerSnapshot`), not that run itself. A replay asked for while one is
     /// playing waits for it.
     public func replay(_ steps: [ViewerSnapshot.Step], from start: LayerID? = nil) {
+        debuggerPanel?.close()
         // The prototype is the person's first: not while they are touching it, and not in
         // a Viewer that is out of sight, where it would sit waiting to play later.
         guard !isTouching, !secondFingerDown, !isMagnifying, !isRotating else { return }
@@ -1421,6 +1531,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = 0
         layer.masksToBounds = false
         highlightLayer.isHidden = true
+        timingBadge?.isHidden = true
         workingOverlay.setHiddenForCapture(true)
         CATransaction.commit()
         recorder.append(layer, at: seconds)
@@ -1429,6 +1540,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = savedCornerRadius
         layer.masksToBounds = savedMasksToBounds
         highlightLayer.isHidden = false
+        timingBadge?.isHidden = false
         workingOverlay.setHiddenForCapture(false)
         CATransaction.commit()
     }
@@ -1437,6 +1549,11 @@ public final class ViewerView: NSView {
     /// where fingers touch; left out, the app's setting decides.
     public func startRecording(to url: URL, wallClock: Bool = true, touches: Bool? = nil) throws {
         guard recorder == nil, let layer else { return }
+        if debuggerPanel != nil {
+            debuggerPanel?.close()
+            // The first frame is appended before the next display callback.
+            host.renderCurrent()
+        }
         recordsTouches = touches ?? Self.recordsTouchesByDefault
         lifted = nil
         let created = try PrototypeRecorder(size: bounds.size, url: url)

@@ -33,6 +33,24 @@ import PaperModel
         return result
     }
 
+    @Test func offlineSnapshotPreservesDefinitionsAndAssetsAndRejectsCorruption() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var original = ComponentLibrary.bundled
+        original.assets["example.png"] = Data([1, 2, 3])
+        let revision = ComponentLibrary.bundledCommit
+        #expect(revision.count == 40 && revision.allSatisfy(\.isHexDigit))
+        try IOSSnapshot.write(original, commit: revision, to: dir)
+        let manifest = try JSONDecoder().decode(IOSSnapshot.self, from: Data(contentsOf: dir.appending(path: "iOS.json")))
+        let data = try Data(contentsOf: dir.appending(path: "iOS.snapshot"))
+        let decoded = try manifest.unpack(data)
+        #expect(manifest.commit == revision)
+        #expect(decoded.document == original.document)
+        #expect(decoded.assets == original.assets)
+        #expect(throws: DesignSystem.Problem.self) { try manifest.unpack(data.dropLast()) }
+    }
+
     @Test func everyIDThatShippedIsStillTheSame() throws {
         let now = Self.current()
         let shipped = (try? JSONDecoder().decode([String: Entry].self, from: Data(contentsOf: Self.file))) ?? [:]

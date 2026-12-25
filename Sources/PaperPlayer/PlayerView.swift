@@ -181,6 +181,7 @@ public final class PlayerView: UIView, UIKeyInput {
     }
 
     private func step(_ link: CADisplayLink) {
+        host.displayCallback()
         let dt: Double
         if let last = lastTimestamp {
             dt = min(max(link.targetTimestamp - last, 0), 1.0 / 20)
@@ -194,7 +195,7 @@ public final class PlayerView: UIView, UIKeyInput {
         // runtime is asked after that, not what the step returned before it.
         device?.sync(host.runtime.capabilities)
         followFocus()
-        if !host.runtime.needsAnotherFrame { link.isPaused = true }
+        if !host.needsAnotherFrame { link.isPaused = true }
     }
 
     // MARK: Touches

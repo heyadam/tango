@@ -28,7 +28,7 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 ### Components and templates
 
 - **A component** (`ComponentDefinition`, in `ComponentLibrary.iOS`) is a control with inputs and outputs.
-- **A template** (`ViewTemplate`, in `ComponentLibrary.templates`) is a container that holds a person's own views, which a component cannot: a tree of plain views, the patches that run it (kept inside its root: `template(…)` sets their `home`), and the ports its root publishes. `store.insertTemplate` copies it in under new ids through `Clipboard.insert`, as a paste does.
+- **A template** (`ViewTemplate`, in `ComponentLibrary.templates`) is a container that holds a person's own views, which a component cannot: a tree of plain views, the patches that run it (their `home` is inside its root), and the ports its root publishes. `store.insertTemplate` copies it in under new ids through `Clipboard.insert`, as a paste does.
 - `ComponentLibrary.groups` (Controls, Bars, Lists, Presentations, Materials) is the order both are listed in.
 
 ### What is on it
@@ -41,17 +41,22 @@ A view drawn by Apple's own code was tried as a spike and is not built:
 
 ### Files
 
-All in `Sources/PaperGallery/Library/`:
+[Tango iOS](https://github.com/heyadam/tango-ios) is the source for controls and templates. The [bundled snapshot](../Sources/PaperGallery/DesignSystems/iOS.snapshot) supplies the player, offline startup, tools and tests. The Mac editor also follows the official main branch when automatic sync is enabled. See [Design system libraries](design-system-components-plan.md) for authoring and update behavior. `Sources/PaperGallery/Library/ComponentLibrary.swift` reads groups and projects editable template subtrees into `ViewTemplate`. The builder helpers, `Lists.swift`, `SystemStyle.swift`, `Glass.swift`, `ReferenceCase` and `ReferenceMotion` support tests and the SwiftUI comparison rig.
 
-- `ComponentLibrary.swift`: the list, `make`, `stabilized`, the layer helpers, the Builder's `input`/`output`/`bound`/`place`/`wire`.
-- `SystemStyle.swift`: tokens and `Look`.
-- `Controls.swift`, `Bars.swift`, `Lists.swift`, `Presentations.swift`, `Templates.swift`.
-- `Glass.swift` (the glass shader and the Glass template) and `Sliding.swift` (the sliding pill).
-- `ReferenceCases.swift` and `ReferenceMotions.swift`: our side of the SwiftUI rig (below).
+### Refreshing the offline snapshot
+
+Edit `iOS.tangolibrary` in [heyadam/tango-ios](https://github.com/heyadam/tango-ios). After reviewing the upstream diff, run these commands in Tango with the full commit SHA.
+
+```sh
+swift run papertool snapshot-ios <40-character-commit-sha>
+swift test --filter 'LibraryIDTests|DesignSystemTests|LibraryQATests|LibraryTemplateTests'
+```
+
+The refresh command fetches that commit in a temporary checkout, validates the library ID and checks that compression preserves the document and assets. Commit both `iOS.snapshot` (a zlib-compressed Tango archive) and [iOS.json](../Sources/PaperGallery/DesignSystems/iOS.json) (the source commit and SHA-256 checksum). Review changes with the two commit IDs at `https://github.com/heyadam/tango-ios/compare/OLD...NEW`. Normal builds and offline tests use the committed files directly.
 
 ### Tokens and measures
 
-`SystemStyle` has the system colors in both appearances (`Dynamic`), the text styles and the measures. A new control takes its numbers from there.
+The iOS package stores each control’s colors and measures in its views and patches. `SystemStyle` supplies reference colors in both appearances (`Dynamic`), text styles and measures for the comparison rig.
 
 The measures were taken from a phone: a screenshot of Settings on an iPhone 17 Pro with iOS 26 (402 × 874 points), read pixel by pixel beside a picture of the `kit` example at the same scale until the two agreed to about a point.
 
@@ -67,14 +72,13 @@ The measures were taken from a phone: a screenshot of Settings on an iPhone 17 P
 
 A document stores a component's id and the ids of the ports it cables (the Component Input and Output patches).
 
-- `stabilized` names a view's patch after its view and every other patch after its place among those, so a control can be given another view at any time. A patch is only ever added after the ones a shipped control has.
-- `shippedViews` is the view count of each of the first eight controls, whose ids were made when views counted.
+- Keep the definition and its Component Input and Output patches when editing the source in `tango-ios`. Their IDs are stored in the component files. A rename preserves the existing ID.
 - `Tests/Fixtures/library/ids.json` holds every id that has shipped, and `LibraryIDTests` fails if one moves. Record new ones with `TANGO_LIBRARY_IDS_OUT=1 swift test --filter LibraryIDTests`.
-- A document keeps the copy of a component it adopted: a control that got better is new for documents that have not used it yet.
+- A document keeps its adopted copy until the designer applies a reviewed update.
 
 ### How the pieces behave
 
-- **Dark is an input, not the Mac's appearance.** What a person draws around a control has fixed colors, so a control that followed the Mac would turn dark alone on a light screen, and only in the Viewer. Every component has a `Dark` input (`Look`, which adds it and one `if` per color); the List Section and the Sheet publish one. Cable Device Info's Dark Mode in to follow the device.
+- **Dark is an input, not the Mac's appearance.** What a person draws around a control has fixed colors, so a control that followed the Mac would turn dark alone on a light screen, and only in the Viewer. Every component has a `Dark` input; the List Section and the Sheet publish one. Cable Device Info's Dark Mode in to follow the device.
 - **Placement** (`ComponentDefinition.Placement`, optional, and on a template):
   - `top` and `bottom` give a new use the screen's width at that edge, against the bars already there (`store.barEdge`: a navigation bar lands under the status bar).
   - `fill` covers the screen (Alert, Action Sheet, Sheet).
@@ -82,8 +86,8 @@ A document stores a component's id and the ids of the ports it cables (the Compo
   - A place that was asked for is kept.
 - **A section's captions are the text views' own words**, published as they are, so the Canvas shows what the Viewer does; whether each shows is its row's `visible`, published too. The footer's row is 4 points high with its words reaching past it: that makes the space after a section right both with a footer and without, with nothing to compute.
 - **A template's port must not be named like a view's own input** (the Sheet's is "Sheet Height"): both are on one patch and found by name. `LibraryTemplateTests` holds that.
-- **A chosen segment or tab is one pill that slides** (`Sliding`), measured against iOS 26's motion (see [Motion](#motion)). A Segmented Control's segments and a Tab Bar's tabs keep their own fill and Pill, clear now, because the loop into a segment's fill is what repeats it and the patches keep their ids.
-- **Presentations** share `Presenting`: a `Presented` input, a `Present` pulse, a Switch that remembers and a spring from 0 to 1, with the root's `visible` off while nothing of it shows, so what is behind it is touched again. Each dismisses itself and says so (`Dismissed`, `Chosen`, `Showing`).
+- **A chosen segment or tab is one pill that slides**, measured against iOS 26's motion (see [Motion](#motion)). A Segmented Control's segments and a Tab Bar's tabs keep their own fill and Pill, clear now, because the loop into a segment's fill is what repeats it and the patches keep their ids.
+- **Presentations** use a `Presented` input, a `Present` pulse, a Switch that remembers and a spring from 0 to 1, with the root's `visible` off while nothing of it shows, so what is behind it is touched again. Each dismisses itself and says so (`Dismissed`, `Chosen`, `Showing`).
 - **Bars are glass, not slabs**, as on iOS 26: the buttons of a Navigation Bar and a Toolbar are glass over the content, and only the Large Title Bar has a material (`SystemStyle.bar` with Background Blur), which comes in as its title collapses.
 - **Patches the shelf needed**, which anyone can use: Counter has Step, Minimum, Maximum and Start (limits count when Minimum is below Maximum); Switch has Starts On; Loop Option Switch has a Picked output (also for the copy already picked); Either joins two pulses; Gate lets a pulse through while a condition is on.
 
@@ -129,7 +133,7 @@ Using it:
 - Alerts and menus are opaque, and a sheet's glass is a translucent fill with Background Blur, not the shader.
 - The keyboard's keys do nothing, and a tap on it takes focus from the field as any tap elsewhere does.
 - A Menu Button's menu and a Context Menu are drawn in their place in the tree, so a later sibling can cover them.
-- A component already in a document is not updated when the shelf's is.
+- An existing component updates only through review. Templates remain editable copies.
 - No Button sizes, date or wheel pickers, or search bar with Cancel.
 
 ## Holding the shelf against real SwiftUI
@@ -228,7 +232,7 @@ How it measures (each side against itself):
 What it found, and what was changed for it (light):
 
 - The sheet (1.1%) and the alert (1.7%) already moved as the real ones do.
-- **Segmented control and tab bar**: the segmented control faded its chosen segment and the tab bar switched its pill at once; on iOS 26 one pill slides and stretches toward the new choice. Both now have one (`Sliding`, `Library/Sliding.swift`), from 10.1% and 17.8% to 4.6% and 4.1%. How `Sliding` works:
+- **Segmented control and tab bar**: the segmented control faded its chosen segment and the tab bar switched its pill at once; on iOS 26 one pill slides and stretches toward the new choice. Both now have one, from 10.1% and 17.8% to 4.6% and 4.1%. The sliding animation works as follows.
   - each edge follows a quick and a slow spring and takes the one further out, so the edge in front leads either way;
   - it reads the copies' frame outputs;
   - until the first choice its springs follow at once, so nothing slides in as the control appears;
@@ -254,6 +258,8 @@ What it found, and what was changed for it (light):
 Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes with the same engine and renderer, under real fingers: the gallery's examples, and the prototype in the Mac's front window, live, as it is edited. What the Mac sent is kept and plays later with no Mac.
 
 ### Running a prototype on the phone
+
+Hold three fingers or shake the simulator to open the player menu. **Show GPU Timing** displays the [compact readout](rendering.md#gpu-timing) without intercepting touches. **3D Debug Views…** selects a [diagnostic display](renderer-debugger.md) with a legend. **Normal Rendering** exits that display. Hide timing and return to normal to stop sampling. The simulator uses single-sample raster rendering because it cannot resolve multisampled depth. Physical devices use four samples. Traced local shadows and [MetalFX temporal previews](rendering.md#weather-and-temporal-previews) require a supported device.
 
 - **The phone runs the real thing**, not a stream of pictures: `PrototypeHost` (PaperHost) with a `Runtime` and a `LayerRenderer`, in `PlayerView`, the player's one UIKit view.
   - The Mac's Viewer and `ViewerSnapshot` run on the same host, so what the phone and the Mac do with a prototype is one piece of code. The Mac adds its own through the host's hooks (`handlesAI`, `forwardsRequest`, `assetSource`, `usesWebAsset`), which the player leaves nil.
@@ -281,6 +287,8 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
 - the camera (`PlayerCamera`): the back camera's live picture in Camera views (`LayerRenderer.cameraLayerProvider`), and photos from the Camera patch, upright, kept by the host's `PictureStore` (`keepPhoto`, the last five) so a live prototype closed and opened again, a new view on the same host, still shows them. Available turns on only once the session runs, and off while it is interrupted or failed; Take Photo does nothing until then, since AVFoundation stops the app when asked for a photo with no live picture. The phone asks for the camera the first time a prototype shows one; the purpose string in `project.yml` names both uses. A phone with no camera (the simulator) does not offer it, and Camera views show their glyph.
 - motion (`PlayerDevice.phoneMotion`, Core Motion's device motion at 60 Hz, which needs no permission) for the Device Motion patch: the tilt is counted from how the phone was held when the prototype began, in its own axes as it was then (`motionAngles`), so a phone held tipped back reads 0 until it moves. Core Motion's attitude matrix is read whichever way round it is, by which way turns the reference frame's down into the gravity the phone feels (`attitudeMapsWorldToDevice`). The simulator has no motion sensors, so there the patch says it is unavailable.
 
+On-device Speak plays through PaperHost’s `SpeechPlayback` and exposes the same [audio readings](voice-design.md#read-the-audio) as the Mac. Stopping speech releases its audio session after the last voice ends.
+
 They run only while the prototype is showing. Not on the phone: the microphone and location, whose patches say they are unavailable. The Mac's `DeviceServices` has them. `PlayerDeviceTests` hold the clock, what starts and the effects, with the iOS parts handed in as closures.
 
 ### The keyboard
@@ -302,6 +310,14 @@ They run only while the prototype is showing. Not on the phone: the microphone a
   - A file that cannot be opened says so in an alert over whatever is up, and the list's footer shows both the link's notice and the library's problem.
 - **Pairing by camera**: `CodeScanner` (`PlayerCamera.swift`) is an `AVCaptureSession` with a metadata output for QR codes and its own preview layer, shown once `CameraAccess.ask` says the camera may be used (it asks only while the answer is not known). It starts its session once it is in a window, and says what went wrong a turn later, never while SwiftUI is making it; a session that fails to start or stops with an error (`SessionWatch`) says so too. VisionKit's `DataScannerViewController` was here before and showed a black picture on a real iPhone. Where it cannot scan (no camera, the camera refused, or the session could not be made), the pairing sheet takes the code's text pasted instead, and a refused camera gets a button to Settings.
 - **The window's size** goes to the Mac in `hello` from the scene's geometry (`PlayerStore.screen`, set by `onGeometryChange`), not from `UIScreen.main` once at launch.
+- **Shared prototypes** travel as one file, a `.tangoz` (`com.tango.prototype`, conforming to `public.data`; exported by the Mac app, imported by the player): a zip of the package's `document.json`, `assets/<name>` and `extensions/<id>/<path>`, every entry stored, not compressed, so any unzip reads it and nothing needs inflate (`DocumentPackage.archived()` and `init(archive:)`, `PackageArchive.swift` in `PaperModel`). A package is a folder, which does not survive a download or AirDrop well. Share on the Mac makes one ("On the Mac", below).
+  - The file is untrusted, and reading it refuses: compressed, encrypted or zip64 entries; names with `..`, `.`, an empty part, a leading `/`, a backslash or a control character; the same name twice (case ignored); symbolic links; sizes that do not fit the file; files whose bytes overlap (each local header must start at or after the end of the file before it, so a small zip cannot read as many copies of one blob); more than 4,000 files besides the document (`archiveMostFiles`, as the link's `Update.mostFiles`); more than 1 GiB in all (`archiveMostBytes`, as `LinkInbox.mostBytes`) on the Mac, or 256 MB on the phone (`PlayerLibrary.mostArchiveBytes`, passed to `init(archive:mostBytes:)`: reading holds the file and a copy of each entry at once, and iOS ends an app that takes much more), added up from the directory before a byte is copied. Writing names two files that differ only in their capitals (`ArchiveError.namesDifferOnlyByCase`), which reading would refuse as one name twice. A file is refused by its size before it is read (`mostArchiveFileSize`), on the phone and on the Mac. Every entry's CRC-32 is checked where it lies, and only then copied, and the document is decoded as a package's is. Entries it does not know (`__MACOSX/`, folders) are passed over; an extension copy over `PaperExtension`'s limits is left out, as from a folder.
+  - **On the phone**, `PlayerLibrary.add(fileAt:)` takes a `.tangoz` from Files or AirDrop as it takes a `.tango` (known by its extension or its first bytes), keeps it as a package and plays it, either one kept from this device's network (below); the inbox copy goes as before. It is `async`: the file is read, checked and hashed in a detached task, off the main actor, and only the keeping comes back to it. A kept prototype's id is a hash of everything in it (document, assets and extension files, by name), so the same prototype as a folder or a `.tangoz` is one entry, and one with the same document but other assets is another (ids made before this hashed the document alone: such a prototype opened again is a second entry).
+  - **A shared prototype may not reach this device's network.** Every file the phone opens (`add(fileAt:)`: from Files, AirDrop or a message), a `.tangoz` or a `.tango` package alike, is kept with `Entry.reachesLocalNetwork` off: trust goes by where a prototype came from, not its form, since a zipped `.tango` in a message expands to a package in Files. Once off for an id it stays off, whatever later arrives under that id, the same prototype as a `.tango` included, until the entry is deleted; the library's saved index keeps it over a relaunch, and an index written before it was kept reads every entry as the person's own. Only what the paired Mac sends is the person's own and reaches the network as before. On the Mac everything does, a `.tangoz` opened there included: it runs as any document does.
+  - The player plays such an entry with `PrototypeHost(reachesLocalNetwork: false)`, and `PrototypeNetwork.restrictedRefusal(for:)` decides what it may reach. A Network Request to a local address or name is answered at once with "A shared prototype cannot reach devices on this network." (`PrototypeNetwork.localRefusal`), and one that is not https on port 443 with "A shared prototype can only reach https and wss addresses on port 443." (`PrototypeNetwork.secureOnly`), with nothing sent; a redirect to either is not followed. The name is checked before the connection, but DNS can answer differently by the time the connection is made, and URLSession cannot be held to the address that was checked: TLS is what keeps the request from a local service a public name now leads to. That service gets a TLS hello and nothing more, since it cannot show a certificate for the name and the request is written only after one is shown; port 443 keeps even the hello (whose session ticket the server chose, and which a text protocol such as memcached's could read as commands) away from other services. The session trusts only the system's certificates, and neither app has an App Transport Security exception. The address the connection reached (`URLSessionTaskMetrics`, which arrive before the request ends; a proxy's address is passed over) still withholds any answer from a local one. A request's name is also looked up before it is sent (`getaddrinfo`, `PrototypeSockets.addresses(of:)`), and one that leads to a local address, or to none that could be found, is refused with nothing sent (`PrototypeNetwork.lookupRefusal`): that is what stops a public name pointing at a local device that holds a certificate for it, which would otherwise read the whole request. A WebSocket goes by the same rules (wss on 443, not local, its name looked up first, `PrototypeSockets.handle(_:refusesLocal:)`; what is sent meanwhile waits, up to `mostWaiting` messages and `mostWaitingBytes`, past which the socket fails; its redirects are never followed), and a video from the web is not played at all (`PrototypeHost`'s `videoURL` gives only files the prototype carries): AVFoundation loads a video's redirects and an HLS playlist's segments itself, where no check sees them. `LocalNetworkTests` sends through the app's session to a real server on 127.0.0.1 with the name and port checks left out, standing for a rebound name, and checks it hears no HTTP request: no connection for http, only a TLS hello for https. Not checked: a redirect through a real https server to a rebound name (the tests' redirects go through a stub `URLProtocol`, which exercises the same redirect check).
+  - **On the Mac, Share makes one** (spec 7.9): Share… in the toolbar, beside Play on iPhone, is a `ShareLink` (`SharePrototypeLink`, `SharePrototype.swift`) whose item, `SharedPrototypeFile`, is `Transferable` as a `.tangoz` file. Nothing is written until the person has chosen where it goes (AirDrop, Mail, Messages, Save to Files); File > Share… writes the same file and shows AppKit's `NSSharingServicePicker` over the window (`SharePrototypeMenu`), since a `ShareLink` is not dependable inside a menu. Either way `DocumentStore.package`, the document as it would be saved, is archived off the main actor into `Tango Share/<uuid>/<Name>.tangoz` in the temporary folder, named after the document with what a file name cannot hold replaced. Files shared more than a day ago are removed the next time one is shared and when the app starts (`TangoAppDelegate`). Not checked by hand: the share sheet in the running app (tests drive the file it writes and its name).
+  - **On the Mac**, a `.tangoz` opens as a gallery example does, an untitled copy named after the file, however it came (the Finder, File > Open, a restored window): the document scene opens the file in place (the app delegate never hears of a document type), and that window makes the copy, reading and staging the file off the main actor, and closes (`opensSharedPrototypeAsCopy`, `SharedPrototypeOpening` in `AppOpening.swift`; seen in the running app, into one already open and at launch). The document the scene makes for a `.tangoz` (`readableContentTypes`) is an empty stand-in, since SwiftUI makes it on the main thread and the file may be a gigabyte: the copy is what reads and checks it, and the window closes whether or not the copy could be made, after saying why not. What follows is the guard under that. AppKit does not treat it as an import: an edited one is autosaved in place, and ⌘S saves in place, both asking for the `.tangoz` type, which with a package writer put a package folder where the `.tangoz` was (seen in a minimal `DocumentGroup` app with the same Info.plist roles). `PaperDocument.writes(as:)` refuses any type but `.tango`, so those fail with "A shared prototype cannot be saved over the file it came in. Choose File > Save As…", the `.tangoz` stays as it came, and Save As (which asks for a `.tango`) writes the package and the document moves to it.
+  - Not checked: AirDrop or Files on a real phone (tests drive the library).
 - **`project.yml`** has the target `TangoPlayer`. `Player/Signing.xcconfig` is committed and includes `Player/Signing.local.xcconfig` if there is one: put `DEVELOPMENT_TEAM` and a `PRODUCT_BUNDLE_IDENTIFIER` you own there to run on a phone. The simulator needs neither.
 
 ### Running it in the simulator

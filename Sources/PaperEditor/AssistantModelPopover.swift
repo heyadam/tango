@@ -279,6 +279,7 @@ struct AssistantModelPopover: View {
         }
         .frame(width: 344)
         .onAppear {
+            if openAIUsesAccount { CodexTransport.refreshModelsForMenu() }
             snapshotRecents = AssistantSettings.recentModels(in: recentModelsText)
             highlightedRowID = session.model.id
             DispatchQueue.main.async { searchFocused = true }

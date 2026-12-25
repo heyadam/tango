@@ -7,6 +7,7 @@ import SwiftUI
 public struct EditorScene: Scene {
     public init() {
         // Only the app listens for agents; papertool and tests never get here.
+        DesignSystems.shared.start()
         AgentService.shared.startIfEnabled()
         DeviceLink.shared.makesPrototype = PhoneDesignRelay.openNewPrototype
         DeviceLink.shared.offersModels = { PhoneDesignRelay.offered() }
@@ -21,6 +22,8 @@ public struct EditorScene: Scene {
                 // (canvas, graph, Viewer, assistant) is made again for it.
                 .id(ObjectIdentifier(file.document.store))
                 .keepsWindowOpener()
+                .opensSharedPrototypeAsCopy(file.fileURL)
+                .task { await DesignSystems.shared.refreshLocalSources() }
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
@@ -46,6 +49,14 @@ public struct EditorScene: Scene {
         }
         .defaultSize(width: 980, height: 760)
 
+        Window("Design Systems", id: DesignSystemsView.windowID) {
+            DesignSystemsView(systems: .shared)
+                .keepsWindowOpener()
+                .onOpenURL { url in DesignSystems.shared.pendingLink = url }
+        }
+        .handlesExternalEvents(matching: ["install"])
+        .defaultSize(width: 850, height: 620)
+
         Window("Extensions", id: ExtensionManagerView.windowID) {
             ExtensionManagerView()
         }
@@ -61,7 +72,7 @@ public struct EditorScene: Scene {
 /// views or the assistant, then the workspace split (`WorkspaceSplitView`): in IDE mode the
 /// patch graph, the Inspector and the docked Viewer at the window's edge.
 /// The graph is the main workspace: every view is a patch in it. The canvas is an optional
-/// pane above it. Tools live in the window toolbar. Only the surfaces themselves (patch
+/// pane above it. Drawing tools sit on the Canvas. Only the surfaces themselves (patch
 /// graph, canvas, viewer) are custom-drawn.
 public struct EditorView: View {
     @Bindable var store: DocumentStore
@@ -103,6 +114,18 @@ public struct EditorView: View {
         case .device(.macBookPro), .resizable: "macwindow"
         default: "iphone"
         }
+    }
+
+    // A fixed ToolbarSpacer can collapse inside NavigationSplitView. Let the
+    // dividers disappear first when macOS needs room for the controls.
+    private func toolbarDivider(placement: ToolbarItemPlacement) -> some ToolbarContent {
+        ToolbarItem(placement: placement) {
+            HStack { Divider() }
+                .frame(width: 1, height: 16)
+                .accessibilityHidden(true)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        .visibilityPriority(.init(lowerThan: .low))
     }
 
     /// `assistant` is given by `papertool`, to show conversations it has prepared.
@@ -306,8 +329,7 @@ public struct EditorView: View {
             (store.scope.flatMap { store.fullDocument.component($0) }.map { ["Editing \($0.name)"] } ?? [])
                 + (store.openView != nil ? [store.openPath.map(\.name).joined(separator: " › ")] : [])
         ).joined(separator: ": "))
-        // Window toolbar: the view mode switcher (IDE | Agents) sits at the trailing edge, just
-        // before the right sidebar's button; mode-specific editing tools sit in the principal island.
+        // Keep the workspace picker independent of the changing tools on either side.
         .toolbar {
             // Going back out of a component is always available in both modes.
             if store.scope != nil, store.openView == nil {
@@ -332,82 +354,26 @@ public struct EditorView: View {
                     .help("Start another chat (Option-Command-N). The document keeps every change.")
                 }
             }
-            if store.viewMode == .design {
-                if store.showsCanvas {
-                    ToolbarItem(placement: .principal) {
-                        Picker("Tool", selection: $store.tool) {
-                            Label("Select", systemImage: "cursorarrow").tag(CanvasTool.select)
-                            Label("View", systemImage: "rectangle").tag(CanvasTool.view)
-                            Label("Ellipse", systemImage: "circle").tag(CanvasTool.ellipse)
-                            Label("Text", systemImage: "textformat").tag(CanvasTool.text)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelStyle(.iconOnly)
-                        .help("Canvas tool: Select (V), View (R), Ellipse (O), Text (T)")
-                    }
-                    ToolbarSpacer(.fixed, placement: .principal)
-                }
-                ToolbarItemGroup(placement: .principal) {
-                    Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store.showsCanvas)
-                        .help("Show or hide the canvas: every screen side by side, to arrange views and draw flows between screens (Option-Command-C)")
-                    Toggle("Patches", systemImage: "point.3.connected.trianglepath.dotted", isOn: $store.showsPatches)
-                        .help("Show or hide the patch graph (Option-Command-P)")
+            toolbarDivider(placement: .navigation)
+            ToolbarItemGroup(placement: .navigation) {
+                Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store[surface: .canvas])
+                    .help(store.viewMode == .design
+                        ? "Show or hide the Canvas (Option-Command-C)"
+                        : "Show or hide the Canvas beside the chat (Option-Command-C)")
+                Toggle("Patches", systemImage: "point.3.connected.trianglepath.dotted", isOn: $store[surface: .patches])
+                    .help(store.viewMode == .design
+                        ? "Show or hide the patch graph (Option-Command-P)"
+                        : "Show or hide the patch graph beside the chat (Option-Command-P)")
+                if store.viewMode == .design {
                     Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
                         store.requestFitPatches()
                         store.requestFitCanvas()
                     }
-                    .help("Fit the whole graph, and every screen on the canvas, in view")
-                }
-                ToolbarSpacer(.fixed, placement: .principal)
-            } else {
-                ToolbarItemGroup(placement: .principal) {
-                    Toggle("Canvas", systemImage: "rectangle.dashed", isOn: Binding(
-                        get: { store.agentPane?.surface == .canvas },
-                        set: { shown in
-                            if shown {
-                                store.setAgentPaneSurface(.canvas)
-                            } else {
-                                store.dismissAgentPane()
-                            }
-                        }
-                    ))
-                    .help("Show or hide the Canvas pane beside the chat (Option-Command-C)")
-                    Toggle("Patches", systemImage: "point.3.connected.trianglepath.dotted", isOn: Binding(
-                        get: { store.agentPane?.surface == .patches },
-                        set: { shown in
-                            if shown {
-                                store.setAgentPaneSurface(.patches)
-                            } else {
-                                store.dismissAgentPane()
-                            }
-                        }
-                    ))
-                    .help("Show or hide the patch graph pane beside the chat (Option-Command-P)")
-                }
-                ToolbarSpacer(.fixed, placement: .principal)
-            }
-            // The screen is sized for a device; a component's root is not a screen.
-            if store.scope == nil {
-                ToolbarItem(placement: .principal) {
-                    DevicePicker(store: store)
+                    .help("Fit the patch graph and Canvas in view")
                 }
             }
-            ToolbarItemGroup(placement: .principal) {
-                if ToolsPanelView.hasAnyControls(store) {
-                    Toggle("Tools", systemImage: "slider.horizontal.3", isOn: $store.showsTools)
-                        .help("Show or hide the design tools in the Viewer")
-                }
-                Button {
-                    store.restartPrototype()
-                } label: {
-                    Label("Restart", systemImage: "arrow.counterclockwise")
-                        .symbolEffect(.rotate.counterClockwise, value: store.restartToken)
-                }
-                .help("Restart the prototype in the Viewer (Command-R)")
-                DeviceLinkButton(link: .shared)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Picker("View Mode", selection: Binding(
+            ToolbarItem(placement: .principal) {
+                Picker("Workspace", selection: Binding(
                     get: { store.viewMode },
                     set: { store.setViewMode($0) }
                 )) {
@@ -429,26 +395,57 @@ public struct EditorView: View {
                     ? "Switch between IDE (Option-Command-1) and Agents (Option-Command-2)"
                     : "Finish recording to switch modes: the movie keeps the Viewer where it began")
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            .visibilityPriority(.high)
+            // The screen is sized for a device; a component's root is not a screen.
+            if store.scope == nil {
+                ToolbarItem {
+                    DevicePicker(store: store)
+                }
+                .visibilityPriority(.low)
+            }
+            ToolbarItemGroup {
+                if ToolsPanelView.hasAnyControls(store) {
+                    Toggle("Tools", systemImage: "slider.horizontal.3", isOn: $store.showsTools)
+                        .help("Show or hide the design tools in the Viewer")
+                }
+                Button {
+                    store.restartPrototype()
+                } label: {
+                    Label("Restart", systemImage: "arrow.counterclockwise")
+                        .symbolEffect(.rotate.counterClockwise, value: store.restartToken)
+                }
+                .help("Restart the prototype in the Viewer (Command-R)")
+            }
+            toolbarDivider(placement: .automatic)
+            ToolbarItemGroup {
+                DeviceLinkButton(link: .shared)
+                SharePrototypeLink(store: store, name: documentName)
+            }
+            .visibilityPriority(.low)
+            toolbarDivider(placement: .automatic)
             if store.viewMode == .design {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem {
                     Toggle("Inspector", systemImage: "sidebar.trailing", isOn: $store.showsInspector)
                         .help("Show or hide the Inspector")
                 }
             } else {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem {
                     Toggle("Sidebar", systemImage: "sidebar.trailing", isOn: $store.showsAgentInspector)
                         .help("Show or hide the right sidebar (Viewer, Inspector, and Views)")
                 }
             }
             // Last in the toolbar, right of the sidebar toggle: the Viewer sits at the window's edge.
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem {
                 Toggle("Viewer", systemImage: viewerSymbol, isOn: Binding(
                     get: { store.isViewerVisible },
                     set: { store.setViewerVisible($0) }
                 ))
                 .help("Show or hide the Viewer (Option-Command-V)")
             }
+            .visibilityPriority(.high)
+        }
+        .sheet(item: $store.reviewingLibrary) { library in
+            LibraryReview(store: store, library: library)
         }
         .sheet(isPresented: Binding(
             get: { store.editingScript != nil },
@@ -490,6 +487,7 @@ public struct EditorView: View {
                     // document has no file, so this is the id it is sent under.
                     PhoneDesignRelay.newPrototypes.opened(prototype: untitledPrototype)
                 }
+                assistant.current.force3D = launch.force3D
                 Task { await assistant.current.send(launch.prompt, references: launch.fromPhone ? launch.references : nil) }
             }
         }
@@ -520,6 +518,27 @@ public struct EditorView: View {
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .focusedSceneValue(\.documentStore, store)
         .focusedSceneValue(\.assistantChats, assistant)
+    }
+}
+
+extension DocumentStore {
+    /// The toolbar and View menu address the same surfaces. IDE can show both,
+    /// while Agents shares one optional pane between them.
+    subscript(surface surface: AgentSurface) -> Bool {
+        get {
+            if viewMode == .agent { return agentPane?.surface == surface }
+            return surface == .canvas ? showsCanvas : showsPatches
+        }
+        set {
+            if viewMode == .agent {
+                guard newValue != self[surface: surface] else { return }
+                if newValue { setAgentPaneSurface(surface) } else { dismissAgentPane() }
+            } else if surface == .canvas {
+                showsCanvas = newValue
+            } else {
+                showsPatches = newValue
+            }
+        }
     }
 }
 
@@ -597,6 +616,7 @@ private struct ViewerPane: View {
     var coveredBySheet = false
     /// Whether an agent is actively modifying this document.
     var isWorking = false
+    @AppStorage("showsGPUTiming") private var showsGPUTiming = false
     @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
     @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
@@ -619,7 +639,7 @@ private struct ViewerPane: View {
             dockVisible: store.isViewerVisibleInDock,
             isWorking: isWorking,
             showsDeviceFrame: showsDeviceFrame,
-            showsDynamicIsland: showsDynamicIsland
+            showsDynamicIsland: showsDynamicIsland, showsGPUTiming: showsGPUTiming
         )
     }
 }
@@ -735,17 +755,21 @@ struct AddViewMenu: View {
     }
 }
 
-/// The toolbar's component picker: the prebuilt iOS controls, the document's own
-/// components, and making a new one from the selection.
-struct ComponentMenu: View {
+/// Shared by the toolbar and the Component menu.
+struct DesignSystemMenus: View {
     let store: DocumentStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Menu("Components", systemImage: "puzzlepiece.extension") {
-            // The iOS controls, then what each extension ships.
-            // The iOS shelf in its groups, each with the templates that belong to it.
-            Section("iOS") {
-                ForEach(ComponentLibrary.groups) { group in
+        Button("Manage Design Systems…", systemImage: "square.stack.3d.up") { openWindow(id: DesignSystemsView.windowID) }
+        ForEach(store.designLibraries) { library in
+            Menu(library.name) {
+                if !library.changed(in: store).isEmpty {
+                    Button("Update Available…") { store.reviewingLibrary = library }
+                    Divider()
+                }
+                ForEach(library.groups.indices, id: \.self) { index in
+                    let group = library.groups[index]
                     Menu(group.name) {
                         ForEach(group.components) { component in
                             Button(component.name) { store.insertComponent(component) }
@@ -760,15 +784,23 @@ struct ComponentMenu: View {
                     }
                 }
             }
-            // What each extension ships.
-            ForEach(store.registry.shelves) { shelf in
-                Section(shelf.name) {
-                    ForEach(shelf.components) { component in
-                        Button(component.name) { store.insertComponent(component) }
-                            .disabled(!store.canInsert(component))
-                    }
+        }
+        ForEach(store.registry.shelves) { shelf in
+            Menu(shelf.name) {
+                ForEach(shelf.components) { component in
+                    Button(component.name) { store.insertComponent(component) }.disabled(!store.canInsert(component))
                 }
             }
+        }
+    }
+}
+
+struct ComponentMenu: View {
+    let store: DocumentStore
+
+    var body: some View {
+        Menu("Components", systemImage: "puzzlepiece.extension") {
+            DesignSystemMenus(store: store)
             let own = store.fullDocument.components.filter { $0.library == nil }
             if !own.isEmpty {
                 Section("This Document") {
@@ -851,6 +883,7 @@ struct EditorCommands: Commands {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage("showsGPUTiming") private var showsGPUTiming = false
     @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
     @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
@@ -872,6 +905,7 @@ struct EditorCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {
+            Button("Design Systems…") { openWindow(id: DesignSystemsView.windowID) }
             Button("Extensions…") { openWindow(id: ExtensionManagerView.windowID) }
                 .keyboardShortcut("e", modifiers: [.command, .option])
         }
@@ -880,6 +914,10 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(after: .saveItem) {
+            Divider()
+            Button("Share…") { store.map(SharePrototypeMenu.share) }
+                .disabled(store == nil)
+                .help("Share the prototype as one file that opens in tango on a Mac or in tango Player on an iPhone")
             Divider()
             Button("Mark as Starting Point") { store?.markBaseline() }
                 .disabled(store == nil)
@@ -902,31 +940,13 @@ struct EditorCommands: Commands {
             .keyboardShortcut("2", modifiers: [.command, .option])
             .disabled(store?.canSwitchViewMode != true)
             Divider()
-            Button(canvasCommandTitle) {
-                guard let store else { return }
-                if store.viewMode == .agent {
-                    if store.agentPane?.surface == .canvas {
-                        store.dismissAgentPane()
-                    } else {
-                        store.setAgentPaneSurface(.canvas)
-                    }
-                } else {
-                    store.showsCanvas.toggle()
-                }
+            Button(surfaceCommandTitle(.canvas)) {
+                store?[surface: .canvas].toggle()
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(store == nil)
-            Button(patchesCommandTitle) {
-                guard let store else { return }
-                if store.viewMode == .agent {
-                    if store.agentPane?.surface == .patches {
-                        store.dismissAgentPane()
-                    } else {
-                        store.setAgentPaneSurface(.patches)
-                    }
-                } else {
-                    store.showsPatches.toggle()
-                }
+            Button(surfaceCommandTitle(.patches)) {
+                store?[surface: .patches].toggle()
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
             .disabled(store == nil)
@@ -1010,29 +1030,12 @@ struct EditorCommands: Commands {
                 .disabled(store?.openView == nil)
         }
         CommandMenu("Component") {
-            ForEach(ComponentLibrary.groups) { group in
-                Menu("Add iOS \(group.name)") {
-                    ForEach(group.components) { component in
-                        Button(component.name) { store?.insertComponent(component) }
-                    }
-                    if !group.templates.isEmpty {
-                        Divider()
-                        ForEach(group.templates) { template in
-                            Button(template.name) { store?.insertTemplate(template) }
-                        }
-                    }
-                }
-                .disabled(store == nil)
-            }
             if let store {
-                ForEach(store.registry.shelves) { shelf in
-                    Menu("Add \(shelf.name) Component") {
-                        ForEach(shelf.components) { component in
-                            Button(component.name) { store.insertComponent(component) }
-                        }
-                    }
-                }
+                DesignSystemMenus(store: store)
+            } else {
+                Button("Manage Design Systems…") { openWindow(id: DesignSystemsView.windowID) }
             }
+            Divider()
             Button("Create Component from Selection") { store?.createComponentFromSelection() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)
@@ -1089,6 +1092,12 @@ struct EditorCommands: Commands {
             }
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
+            Toggle("Show GPU Timing", isOn: $showsGPUTiming)
+            Button("3D Renderer Debugger…") {
+                store?.requestRendererDebugger()
+            }
+            .keyboardShortcut("g", modifiers: [.command, .option])
+            .disabled(store == nil || store?.isRecording == true)
             Toggle("Show 3D iPhone Frame", isOn: $showsDeviceFrame)
             Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
                 .disabled(!showsDeviceFrame)
@@ -1111,20 +1120,10 @@ struct EditorCommands: Commands {
         return layer.id
     }
 
-    private var canvasCommandTitle: String {
-        guard let store else { return "Show Canvas" }
-        if store.viewMode == .agent {
-            return store.agentPane?.surface == .canvas ? "Hide Canvas Pane" : "Show Canvas Pane"
-        }
-        return store.showsCanvas ? "Hide Canvas" : "Show Canvas"
-    }
-
-    private var patchesCommandTitle: String {
-        guard let store else { return "Show Patches" }
-        if store.viewMode == .agent {
-            return store.agentPane?.surface == .patches ? "Hide Patches Pane" : "Show Patches Pane"
-        }
-        return store.showsPatches ? "Hide Patches" : "Show Patches"
+    private func surfaceCommandTitle(_ surface: AgentSurface) -> String {
+        let action = store?[surface: surface] == true ? "Hide" : "Show"
+        let suffix = store?.viewMode == .agent ? " Pane" : ""
+        return "\(action) \(surface.title)\(suffix)"
     }
 
     /// The selected patch, when it is a single JavaScript patch.
@@ -1264,13 +1263,29 @@ struct WindowCloseWatcher: NSViewRepresentable {
 /// IDE mode's first pane: the patch graph, with the Canvas above it when it is shown and a
 /// shader's code below while it is open.
 private struct DesignGraphArea: View {
-    let store: DocumentStore
+    @Bindable var store: DocumentStore
 
     var body: some View {
         VSplitView {
             if store.showsCanvas {
                 CanvasPane(store: store)
                     .surfaceLabel("Canvas", symbol: "rectangle.dashed")
+                    .overlay(alignment: .topTrailing) {
+                        Picker("Tool", selection: $store.tool) {
+                            Label("Select", systemImage: "cursorarrow").tag(CanvasTool.select)
+                            Label("View", systemImage: "rectangle").tag(CanvasTool.view)
+                            Label("Ellipse", systemImage: "circle").tag(CanvasTool.ellipse)
+                            Label("Text", systemImage: "textformat").tag(CanvasTool.text)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelStyle(.iconOnly)
+                        .help("Canvas tool: Select (V), View (R), Ellipse (O), Text (T)")
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .fixedSize()
+                        .glassEffect(.regular, in: .capsule)
+                        .padding(10)
+                    }
                     .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
             }
 

@@ -157,9 +157,19 @@ public struct PatchGuide: Sendable {
 
     // MARK: Patches
 
+    private static let audioOutputs: [String: String] = [
+        "level": "Average loudness from 0 to 1. Connect to Audio Envelope for smooth motion.",
+        "peak": "Strongest sample in the interval, from 0 to 1.",
+        "low": "Bass energy from 40 to 250 Hz, scaled from 0 to 1.",
+        "mid": "Midrange energy from 250 Hz to 2 kHz, scaled from 0 to 1.",
+        "high": "Treble energy above 2 kHz, scaled from 0 to 1.",
+        "frequency": "Strongest frequency in Hz, zero in silence. Harmonics can be stronger than the voice's pitch.",
+        "waveform": "32 signed peaks in time order from −1 to 1. Empty when the source stops.",
+    ]
+
     static let patches: [String: PatchGuide] = {
         var all: [String: PatchGuide] = [:]
-        for group in [input, state, logic, math, animation, loops, data, sockets, media, device, utility] {
+        for group in [input, spatial, dynamics, state, logic, math, animation, loops, data, sockets, media, device, utility] {
             all.merge(group) { first, _ in first }
         }
         return all
@@ -179,6 +189,20 @@ public struct PatchGuide: Sendable {
                 "longPress": "Pulses once a finger has stayed down, without moving, for about half a second.",
             ],
             tags: ["touch", "tap", "click", "press", "gesture", "button", "drag", "pan", "hit area", "on click", "ontap", "touch down", "long press", "double tap", "hold", "pointer"]
+        ),
+        "scenePick": PatchGuide(
+            "Attach to a Scene. A ray from its camera finds the closest solid under the finger. Loaded models use their triangles. Planes and water use a flat surface. Particles and clouds are skipped. Turn off Pickable on a surface to let touches pass through. The last hit stays after release until the next touch.",
+            tip: "Set Target to a door group and connect Tap to a Switch to open it.",
+            inputs: ["target": "An object or group name or ID. Leave empty for any solid. A nearer object blocks the touch."],
+            outputs: [
+                "tap": "Pulses on a tap ending on a matching object.", "down": "On while touching a matching object.",
+                "object": "Name of the touched object, empty on a miss.", "id": "Stable object ID, empty on a miss.",
+                "x": "Hit position along world X.", "y": "Hit height along world Y.", "z": "Hit position along world Z.",
+                "distance": "Distance from the camera in scene units.",
+                "position": "World XYZ as an array.", "local": "XYZ in the hit object's unit space.",
+                "normal": "Surface normal in world space.", "hover": "The pointer is over a matching surface without a touch.",
+            ],
+            tags: ["raycast", "3d", "pick", "hit test", "tap"]
         ),
         "layerSize": PatchGuide(
             "Reports how big a view turned out after layout. That is not always the size you set: a stack sizes to what it holds, and a child set to grow takes up what is left. Use it when something should follow a view whose size changes.",
@@ -609,6 +633,18 @@ public struct PatchGuide: Sendable {
                 outputs: ["point": "The point (X, Y)."],
                 tags: ["point", "vector", "position", "coordinate", "cgpoint", "combine", "pack", "xy"]
             ),
+            "oceanSample": PatchGuide(
+                "Follows a point as a wave lifts it and carries it forward, then draws it back. Share the Ocean’s Time and wave settings.",
+                tip: "Connect X, Y and Z to a buoy. Add the water’s position for a translated Ocean.",
+                inputs: [
+                    "x": "Local X at rest.", "z": "Local Z at rest.", "time": "Time in seconds.",
+                    "waveHeight": "Wave height before scaling.", "wavelength": "Length of the main swell.",
+                    "windDirection": "Degrees from +Z toward +X.", "choppiness": "How far the crest pushes forward.",
+                    "seed": "Which pattern of waves.", "scaleY": "Match the Ocean’s Scale Y. If unset, use its Scale instead."
+                ],
+                outputs: ["x": "Moving local X.", "y": "Height above still water.", "z": "Moving local Z."],
+                tags: ["water", "waves", "float", "buoy", "sea"]
+            ),
             "splitPoint": PatchGuide(
                 "Takes a point apart into its X and Y, such as the Drag of an Interaction, so each can drive something different.",
                 inputs: ["point": "The point to take apart."],
@@ -1000,7 +1036,7 @@ public struct PatchGuide: Sendable {
         ),
         "aiSpeech": PatchGuide(
             "Reads Text out loud in a natural voice with OpenAI when Speak pulses. Instructions say how to say it, such as cheerfully or in a whisper. Speaking is on while it talks and Done pulses when it finishes. OpenAI needs your API key in Settings; the apple-on-device model speaks with the device's own voices, with no key and nothing sent (Voice can name one, such as Samantha; Instructions are not used).",
-            tip: "Generate Text's Done into Speak and its Text into Text, for an assistant that answers aloud.",
+            tip: "Connect Generate Text’s Text and Done to Text and Speak. Drive motion from Level. Connect a new press through Pulse to Stop to interrupt.",
             inputs: [
                 "text": "The words to say.",
                 "voice": "Whose voice: marin and cedar sound best.",
@@ -1009,31 +1045,31 @@ public struct PatchGuide: Sendable {
                 "speak": "A pulse says Text.",
                 "stop": "A pulse stops talking.",
             ],
-            outputs: [
+            outputs: audioOutputs.merging([
                 "speaking": "On while the voice plays.",
                 "loading": "On while the speech is being made.",
                 "done": "Pulses when it has finished speaking.",
                 "failed": "Pulses when the request fails.",
                 "error": "What went wrong, in words.",
-            ],
-            tags: ["ai", "text to speech", "tts", "voice", "speak", "say", "read aloud", "openai", "audio", "narration"]
+            ]) { first, _ in first },
+            tags: ["waveform", "frequency", "spectrum", "ai", "text to speech", "tts", "voice", "speak", "say", "read aloud", "openai", "audio", "narration"]
         ),
         "aiTranscribe": PatchGuide(
             "Records from the microphone while Record is on, then turns what it heard into words in Text: with OpenAI, which needs your API key in Settings, or with apple-on-device, on this device, with no key and nothing sent. macOS asks for the microphone the first time.",
-            tip: "An Interaction's Down into Record makes a hold-to-talk button; Done into Generate Text's Send with Text as its Prompt.",
+            tip: "Wire Down to Record, Level to Audio Envelope for live motion, then Text and Done to Generate Text’s Prompt and Send.",
             inputs: [
                 "record": "Listens while on; turning it off sends the recording.",
                 "model": "The transcription model: OpenAI's, or apple-on-device to transcribe on this device.",
             ],
-            outputs: [
+            outputs: audioOutputs.merging([
                 "text": "What was said.",
                 "recording": "On while the microphone is listening.",
                 "loading": "On while the words are being worked out.",
                 "done": "Pulses when Text is ready.",
                 "failed": "Pulses when it fails.",
                 "error": "What went wrong, in words.",
-            ],
-            tags: ["ai", "speech to text", "transcribe", "dictation", "voice input", "microphone", "listen", "whisper", "openai", "audio", "recognize speech"]
+            ]) { first, _ in first },
+            tags: ["waveform", "frequency", "spectrum", "ai", "speech to text", "transcribe", "dictation", "voice input", "microphone", "listen", "whisper", "openai", "audio", "recognize speech"]
         ),
         "aiObject": PatchGuide(
             "Asks Apple's on-device model for an object with exactly the fields you list, when Send pulses: the model is held to them (guided generation), so the answer is always data you can use, not prose to pick apart. Object fills in field by field as it streams. Fields has one field a line, `name: kind - what it is`: kinds are text, number, whole, yes/no, list (or list of numbers, 3 text) and choices written with bars, such as happy | sad | calm. It needs no key, costs nothing and never leaves the device; it runs where Apple Intelligence is on.",
@@ -1045,6 +1081,7 @@ public struct PatchGuide: Sendable {
                 "model": "Apple's model on this device.",
                 "image": "A picture to show the model with the prompt.",
                 "send": "A pulse asks.",
+                "stop": "Cancels the pending answer without pulsing Done. Keeps the fields received so far.",
             ],
             outputs: [
                 "object": "The object, as JSON, its fields filled in as they are written.",
@@ -1257,14 +1294,31 @@ public struct PatchGuide: Sendable {
             ],
             tags: ["audio", "sound effect", "sfx", "beep", "chime", "play", "noise", "alert", "click"]
         ),
+        "audioEnvelope": PatchGuide(
+            "Follows the sound level with separate rise and fall times. Active stays on through short pauses. Any loud sound can trigger it, including background noise.",
+            tip: "Connect Transcribe or Microphone to Level. Run Value through a Transition into Scale and Started into an Impulse.",
+            inputs: [
+                "level": "Loudness from 0 to 1.",
+                "attack": "Rise time in seconds. Zero follows increases immediately.",
+                "release": "Fall time in seconds. Zero follows decreases immediately.",
+                "threshold": "Active turns on when the smoothed value exceeds this level.",
+                "hold": "Seconds at or below the threshold before Active turns off.",
+            ],
+            outputs: [
+                "value": "Smoothed level from 0 to 1.",
+                "active": "On above the threshold and during the hold.",
+                "started": "Pulses when Active turns on.",
+                "ended": "Pulses when Active turns off.",
+            ],
+            tags: ["audio", "voice", "sound", "meter", "smoothing", "attack", "release", "gate", "loudness"]
+        ),
         "microphone": PatchGuide(
             "Listens to the Mac's microphone and reports how loud it is. macOS asks for access the first time.",
             tip: "Level through a Transition into a circle's Scale makes a voice meter.",
-            outputs: [
-                "level": "How loud it is, from 0 for silence to 1.",
+            outputs: audioOutputs.merging([
                 "available": "On when the microphone can be used.",
-            ],
-            tags: ["audio", "mic", "voice", "volume", "loudness", "level", "meter", "record", "sound input"]
+            ]) { first, _ in first },
+            tags: ["waveform", "frequency", "spectrum", "audio", "mic", "voice", "volume", "loudness", "level", "meter", "record", "sound input"]
         ),
         "location": PatchGuide(
             "Reports where the Mac is, standing in for the phone's position. macOS asks for access the first time.",

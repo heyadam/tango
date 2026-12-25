@@ -497,8 +497,8 @@ enum ChatRequest {
     /// The assistant's built-in tools, from the schemas outside agents are given
     /// (`AgentServer.tools`), without the argument that picks a document.
     static let tools: [(name: String, description: String, parameters: Any)] = {
-        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"]
-        return AgentServer.tools.compactMap { tool in
+        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"] + AssistantToolbox.diagnosticNames
+        var list: [(name: String, description: String, parameters: Any)] = AgentServer.tools.compactMap { tool in
             guard let name = tool["name"] as? String, names.contains(name),
                   var schema = tool["inputSchema"] as? [String: Any] else { return nil }
             var properties = schema["properties"] as? [String: Any] ?? [:]
@@ -509,6 +509,21 @@ enum ChatRequest {
             let description = (tool["description"] as? String ?? "").replacingOccurrences(of: "get_reference", with: "your instructions")
             return (name, description, plain(schema))
         }
+        // Recordings are asynchronous and belong to the built-in chat. Share the
+        // interaction vocabulary, including view targeting and multi-touch.
+        if let schema = list.first(where: { $0.name == "interact_prototype" })?.parameters as? [String: Any],
+           var properties = schema["properties"] as? [String: Any] {
+            properties.removeValue(forKey: "frames")
+            properties["seconds"] = ["type": "number", "description": "Total clip length including steps, 0.25–8 seconds (default 3)."]
+            properties["review"] = ["type": "array", "items": ["type": "number"],
+                                    "description": "Send this alone to inspect 1–12 timestamps in seconds from this chat’s latest clip. Returns nearest frames without recording again."] as [String: Any]
+            properties["samples"] = ["type": "integer", "description": "Number of frames to inspect, 2–12 (default 8)."]
+            properties["live"] = ["type": "boolean", "description": "Observe the running Viewer. Defaults to true if available and no steps or screen. Use false for a fresh run."]
+            list.append(("record_prototype",
+                         "Record a silent movie to debug motion. Returns chronological timestamped images. Optional steps (up to 60) or screen run on an isolated copy and cannot be combined with live:true.",
+                         ["type": "object", "properties": properties] as [String: Any]))
+        }
+        return list
     }()
 
     /// The same tools for the Node program, which turns each JSON Schema into the Agent
@@ -517,7 +532,7 @@ enum ChatRequest {
         tools(agents: agents, questions: questions).map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
     }
 
-    /// The tools of a chat: the six, the one for asking the person when someone is there to
+    /// The tools of a chat: the seven, the one for asking the person when someone is there to
     /// answer, and those for handing work to agents when it may.
     static func tools(agents: Bool, questions: Bool = false) -> [(name: String, description: String, parameters: Any)] {
         tools + (questions ? [QuestionTool.tool] : []) + (agents ? AgentTools.tools : [])

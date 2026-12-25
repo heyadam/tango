@@ -89,7 +89,7 @@ import PaperModel
         #expect(messages.map { $0["role"] as? String } == ["system", "user"])
         let tools = try #require(body["tools"] as? [[String: Any]])
         let functions = tools.compactMap { $0["function"] as? [String: Any] }
-        #expect(functions.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
+        #expect(functions.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality", "undo", "redo", "record_prototype"])
         // The assistant works on its own document: there is none to choose.
         for function in functions {
             let properties = (function["parameters"] as? [String: Any])?["properties"] as? [String: Any]
@@ -243,6 +243,21 @@ import PaperModel
                 #expect((messages[4]["content"] as? String)?.contains("not shown pictures") == true)
             }
         }
+    }
+
+    @Test func recordingFramesReachTheNextModelTurn() async throws {
+        let server = Server([
+            (200, Self.call("record_prototype", ["seconds": 0.3, "samples": 3])),
+            (200, [Self.words("It stayed still.")]),
+        ])
+        let (_, session) = session(server)
+        await session.send("Check the motion")
+        await finished(session)
+        let messages = try #require(server.bodies.last?["messages"] as? [[String: Any]])
+        let reply = try #require(messages.last { $0["role"] as? String == "tool" })
+        #expect((reply["content"] as? String)?.contains("0.000s, 0.133s, 0.300s") == true)
+        let content = try #require(messages.last?["content"] as? [[String: Any]])
+        #expect(content.count { $0["type"] as? String == "image_url" } == 3)
     }
 
     @Test func aCallThatCannotBeReadIsToldSoAndNothingOfItStays() async throws {
@@ -409,7 +424,7 @@ import PaperModel
 
     @Test func theToolsDoNotNameWhatIsNotThere() {
         // The assistant has no get_reference to be sent to.
-        #expect(ChatRequest.tools.count == 6)
+        #expect(ChatRequest.tools.count == 11)
         #expect(!ChatRequest.tools.contains { $0.description.contains("get_reference") })
     }
 
@@ -506,7 +521,7 @@ import PaperModel
         // Nothing is kept on OpenAI's side; the sealed thinking travels with the conversation.
         #expect(body["store"] as? Bool == false && body["include"] as? [String] == ["reasoning.encrypted_content"])
         let tools = try #require(body["tools"] as? [[String: Any]])
-        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
+        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality", "undo", "redo", "record_prototype"])
         #expect(tools.allSatisfy { $0["strict"] as? Bool == false && $0["function"] == nil })
         let content = try #require((body["input"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])
         #expect(content.map { $0["type"] as? String } == ["input_text", "input_text", "input_image"])
@@ -571,12 +586,12 @@ import PaperModel
 
     @Test func modelsAreNamedByProvider() {
         typealias Model = AssistantSession.Model
-        #expect(Model(named: "openai:gpt-6.2-astra") == Model(.openAI, "gpt-6.2-astra"))
+        #expect(Model(named: "openai:gpt-6.3-astra") == Model(.openAI, "gpt-6.3-astra"))
         #expect(Model(named: "gemini:gemini-4-argon")?.provider == .gemini)
         #expect(Model(named: "local:mlx-community/Qwen3-Coder")?.rawValue == "mlx-community/Qwen3-Coder")
         #expect(Model(named: "claude:opus") == .opus && Model(named: "openai:") == nil && Model(named: "nobody:x") == nil)
-        #expect(Model(.openAI, "gpt-6.2-astra").title == "gpt-6.2-astra")
-        #expect(Model.name(of: "gpt-6.2-astra") == "gpt-6.2-astra")
+        #expect(Model(.openAI, "gpt-6.3-astra").title == "gpt-6.3-astra")
+        #expect(Model.name(of: "gpt-6.3-astra") == "gpt-6.3-astra")
         // What the defaults keep reads back, Claude's Default included.
         for model in [Model.standard, .opus, Model(.local, "a:b"), Model(.gemini, "gemini-4-argon")] {
             #expect(Model(stored: model.id) == model)
@@ -666,7 +681,7 @@ import PaperModel
     @Test func claudeIsSentTheAssistantsToolsInStart() throws {
         let start = ProcessTransport.outgoing(["type": "start", "systemPrompt": "p"], apiKey: nil)
         let tools = try #require(start["tools"] as? [[String: Any]])
-        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
+        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "profile_scene", "capture_debug_view", "inspect_material", "compare_render_quality", "undo", "redo", "record_prototype"])
         let outsideOnly = Set(AgentServer.tools.compactMap { $0["name"] as? String }).subtracting(tools.compactMap { $0["name"] as? String })
         #expect(outsideOnly == ["get_reference", "list_documents", "new_document", "create_variation", "apply_variation", "clear_variations", "set_window", "mark_baseline", "get_changes", "compare_prototype"])
         for tool in tools {

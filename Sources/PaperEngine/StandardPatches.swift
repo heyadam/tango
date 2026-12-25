@@ -9,7 +9,8 @@ enum StandardPatches {
     static let blendable: [PortType] = [.number, .point, .size, .color]
 
     static var all: [PatchDefinition] {
-        input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components
+        let spatial = SpatialPatches.readers + [SpatialPatches.drag, SpatialPatches.orbit] + SpatialPatches.math + SpatialPatches.dynamics
+        return input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components + spatial
     }
 
     // MARK: Input
@@ -29,6 +30,19 @@ enum StandardPatches {
                 PortSpec("velocity", "Velocity", .point),
                 PortSpec("doubleTap", "Double Tap", .pulse),
                 PortSpec("longPress", "Long Press", .pulse),
+            ]
+        ),
+        PatchDefinition(
+            kind: "scenePick", name: "Scene Pick", category: .input,
+            summary: "Reports the nearest solid object under a touch in a scene, with its world coordinates. Filter taps by object or group.",
+            inputs: [PortSpec("target", "Target", .text, .text(""))],
+            outputs: [
+                PortSpec("tap", "Tap", .pulse), PortSpec("down", "Down", .bool),
+                PortSpec("object", "Object", .text), PortSpec("id", "ID", .text),
+                PortSpec("x", "World X", .number), PortSpec("y", "World Y", .number),
+                PortSpec("z", "World Z", .number), PortSpec("distance", "Distance", .number),
+                PortSpec("position", "World Position", .array), PortSpec("local", "Local Position", .array),
+                PortSpec("normal", "World Normal", .array), PortSpec("hover", "Hover", .bool),
             ]
         ),
         // Layer Size is fed by the runtime too: it reads where layout put the layer.
@@ -634,6 +648,22 @@ enum StandardPatches {
             ctx.outputs[0] = .number(point.x)
             ctx.outputs[1] = .number(point.y)
         },
+        PatchDefinition(
+            kind: "oceanSample", name: "Ocean Sample", category: .math,
+            summary: "Follows one point on an Ocean in local scene units. Share its Time and wave settings to float an object or camera.",
+            inputs: ["x", "z", "time", "waveHeight", "wavelength", "windDirection", "choppiness", "seed", "scaleY"].map {
+                let input = SceneObject.input($0)!
+                return PortSpec(input.id, input.name, .number, input.defaultValue)
+            },
+            outputs: [PortSpec("x", "X", .number), PortSpec("y", "Y", .number), PortSpec("z", "Z", .number)]
+        ) { ctx in
+            let ocean = OceanWaves(
+                time: ctx.number(2), height: ctx.number(3), scaleY: Float(ctx.number(8).clampedFinite(0...1e4)),
+                wavelength: ctx.number(4), direction: ctx.number(5), choppiness: ctx.number(6), seed: ctx.number(7)
+            )
+            let p = ocean.position(x: ctx.number(0), z: ctx.number(1))
+            for i in 0..<3 { ctx.outputs[i] = .number(Double(p[i])) }
+        },
     ]
 
     static func binary(
@@ -989,6 +1019,12 @@ enum StandardPatches {
     static let hapticStyles = ["Tap", "Alignment", "Level Change"]
     static let soundNames = ["Tink", "Pop", "Glass", "Ping", "Hero", "Funk", "Bottle", "Purr", "Submarine", "Shutter"]
 
+    private static let microphonePorts: [PortSpec] = {
+        var ports = AudioReading.ports
+        ports.insert(PortSpec("available", "Available", .bool), at: 1)
+        return ports
+    }()
+
     static let device: [PatchDefinition] = [
         PatchDefinition(
             kind: "camera",
@@ -1045,9 +1081,9 @@ enum StandardPatches {
             kind: "microphone",
             name: "Microphone",
             category: .device,
-            summary: "Reports how loud it is around the device, from 0 (silence) to 1.",
-            outputs: [PortSpec("level", "Level", .number), PortSpec("available", "Available", .bool)]
-        ).device(.microphone, outputs: ["microphone.level", "microphone.available"]),
+            summary: "Measures microphone level and peak from 0 to 1, low, mid and high band levels, the strongest frequency in Hz, and a 32-point waveform.",
+            outputs: microphonePorts
+        ).device(.microphone, outputs: microphonePorts.map { "microphone." + $0.id }),
         PatchDefinition(
             kind: "location",
             name: "Location",
